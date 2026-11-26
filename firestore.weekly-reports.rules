@@ -3,6 +3,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Exclude seasonManagement and all nested paths from any broader legacy allow rule.
+    match /seasonManagement/{path=**} {
+      allow read, write: if false;
+    }
     // Confidential coaching is accessed only by the authenticated admin API.
     // Exclude coachObservations from every broader legacy allow rule before enabling it.
     match /coachObservations/{observationId} {

@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Bot, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, Code2, Download, Flag, History, Lightbulb, MessageCircle, Pause, Play, Plus, Save, Target, Timer } from 'lucide-react';
 import { EmptyState, InterfaceButton } from '../components/InterfacePrimitives';
 import { browserStorage } from '../utils/browserStorage';
@@ -9,9 +9,9 @@ import './TrainingHubView.css';
 const trackIcons = { robot: Bot, code: Code2, innovation: Lightbulb, presentation: MessageCircle };
 const statusLabels = { ready: 'Pronto para começar', running: 'Foco no que importa', paused: 'Uma pausa para respirar', reflection: 'Tempo de registrar', completed: 'Mais um passo na evolução' };
 
-export default function TrainingHubView({ scope, onNavigate }) {
+export default function TrainingHubView({ scope, onNavigate, generalSeason = false, storage = browserStorage }) {
   const storageKey = trainingStorageKey(scope);
-  const [workspace, dispatch] = useReducer(reduceTrainingWorkspace, storageKey, (key) => readTrainingWorkspace(browserStorage.getItem(key)));
+  const [workspace, dispatch] = useReducer(reduceTrainingWorkspace, storageKey, (key) => readTrainingWorkspace(storage.getItem(key)));
   const [now, setNow] = useState(Date.now);
   const [message, setMessage] = useState('');
   const goalField = useRef(null);
@@ -25,7 +25,7 @@ export default function TrainingHubView({ scope, onNavigate }) {
   const elapsed = session.durationSeconds - remaining;
   const totalSeconds = history.reduce((sum, item) => sum + item.durationSeconds - item.remainingSeconds, 0);
 
-  useEffect(() => { browserStorage.setItem(storageKey, JSON.stringify(workspace)); }, [storageKey, workspace]);
+  useEffect(() => { storage.setItem(storageKey, JSON.stringify(workspace)); }, [storage, storageKey, workspace]);
   useEffect(() => {
     if (session.status !== 'running') return;
     const tick = () => { const time = Date.now(); setNow(time); dispatch({ type: 'tick', now: time }); };
@@ -38,7 +38,12 @@ export default function TrainingHubView({ scope, onNavigate }) {
     if (session.status === 'reflection') notesField.current?.focus({ preventScroll: true });
   }, [session.status]);
 
-  const send = (action) => { const time = Date.now(); setNow(time); setMessage(''); dispatch({ ...action, now: time }); };
+  const send = useCallback((action) => {
+    const time = Date.now();
+    setNow(time);
+    setMessage('');
+    dispatch({ ...action, now: time });
+  }, []);
   const start = () => {
     if (!session.goal.trim()) { setMessage('Escreva um objetivo para dar direção ao seu treino.'); goalField.current?.focus(); return; }
     send({ type: 'start' });
@@ -79,10 +84,10 @@ export default function TrainingHubView({ scope, onNavigate }) {
             {started && !finished && <InterfaceButton onClick={() => send({ type: 'finish' })}><Flag size={16} />Concluir e registrar</InterfaceButton>}
             {finished && <InterfaceButton variant="primary" onClick={() => { send({ type: 'new' }); requestAnimationFrame(() => goalField.current?.focus()); }}><Plus size={17} />Planejar outro treino</InterfaceButton>}
           </div>
-          <div className="ng-training__timer-note"><CircleHelp size={14} /><span>Este é o tempo de foco do encontro. Os cronômetros de round continuam na área do robô.</span></div>
+          <div className="ng-training__timer-note"><CircleHelp size={14} /><span>{generalSeason ? "Use este tempo para executar e registrar o teste que você planejou." : "Este é o tempo de foco do encontro. Os cronômetros de round continuam na área do robô."}</span></div>
         </section>
 
-        <div className="ng-training__connections"><p className="ng-eyebrow">Continue construindo</p><button type="button" onClick={() => onNavigate(track.destination)}><span><TrackIcon size={18} /><strong>{track.destinationLabel}</strong></span><ArrowRight size={16} /></button><button type="button" onClick={() => onNavigate('logbook')}><span><BookOpen size={18} /><strong>Levar aprendizados ao diário</strong></span><ArrowRight size={16} /></button></div>
+        <div className="ng-training__connections"><p className="ng-eyebrow">Continue construindo</p><button type="button" onClick={() => onNavigate(generalSeason ? 'kanban' : track.destination)}><span><TrackIcon size={18} /><strong>{generalSeason ? 'Abrir quadro de tarefas' : track.destinationLabel}</strong></span><ArrowRight size={16} /></button><button type="button" onClick={() => onNavigate('logbook')}><span><BookOpen size={18} /><strong>Levar aprendizados ao diário</strong></span><ArrowRight size={16} /></button></div>
         <p className="ng-training__local-note"><Save size={14} />Seu planejamento e os últimos 20 treinos ficam neste navegador, separados por perfil e temporada. Exporte para guardar uma cópia.</p>
       </aside>
     </div>

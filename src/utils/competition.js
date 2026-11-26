@@ -16,7 +16,7 @@ export function validCompetitionDateTime(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) && validDate(value.slice(0, 10));
 }
 
-export function newCompetitionPlan() {
+export function newCompetitionPlan({ generalSeason = false } = {}) {
   return {
     version: 1,
     event: { name: 'Próxima competição', program: '', category: '', date: '', location: '', rulebookUrl: '', rulebookVersion: '', matchSeconds: null },
@@ -29,7 +29,7 @@ export function newCompetitionPlan() {
       { id: 'roles', title: 'Horários e responsabilidades combinados', group: 'team', owner: '', checked: false },
     ],
     schedule: [],
-    criteria: [
+    criteria: generalSeason ? [] : [
       { id: 'robot', title: 'Robô testado', weight: 1, status: 'todo', owner: '', evidence: '', evidenceUrl: '' },
       { id: 'project', title: 'Projeto e evidências organizados', weight: 1, status: 'todo', owner: '', evidence: '', evidenceUrl: '' },
       { id: 'presentation', title: 'Apresentação ensaiada', weight: 1, status: 'todo', owner: '', evidence: '', evidenceUrl: '' },

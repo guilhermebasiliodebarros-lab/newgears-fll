@@ -55,8 +55,11 @@ export async function runPublicShowcaseTests() {
     students: [{
       id: 'student-1',
       name: 'Ana',
-      badges: ['robot_driver'],
-      badgeAchievements: [{ badgeId: 'robot_driver', awardedAt: '2026-06-02T12:00:00.000Z' }],
+      badges: ['robot_driver', 'badge_beggar', 'Fantamas', 'Bateria 2%'],
+      badgeAchievements: [
+        { badgeId: 'robot_driver', awardedAt: '2026-06-02T12:00:00.000Z' },
+        { badgeId: 'badge_beggar', awardedAt: '2026-06-03T12:00:00.000Z', xpAmount: 0 },
+      ],
     }],
     teamSeasonStats: { successfulWeeks: 2 },
     trainingPhotos: gallery,
@@ -64,6 +67,7 @@ export async function runPublicShowcaseTests() {
   });
 
   assert.equal(achievements[0].title, 'Piloto do Robo');
+  assert.deepEqual(achievements.filter((item) => item.type === 'Badge individual'), [achievements[0]]);
   assert.ok(achievements.some((item) => item.id === 'successful-weeks'));
   assert.ok(achievements.some((item) => item.id === 'community-impact'));
 

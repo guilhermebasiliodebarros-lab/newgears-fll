@@ -16,7 +16,7 @@ const tasks = [{ id: 'sensor', text: 'Validar a leitura do sensor de cor', parti
 const events = [{ id: 'practice', title: 'Treino e testes na mesa', date: '2026-11-18', time: '14:00', location: 'Sala de robótica' }, { id: 'rehearsal', title: 'Ensaio de apresentação', date: '2026-11-20', time: '13:30' }];
 const tabs = [{ id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, description: 'Prioridades e próximos passos da equipe.' }, { id: 'training', label: 'Central de treino', icon: <Timer size={16} />, description: 'Objetivo, checklist e tempo de foco para o encontro.' }];
 
-function Harness() {
+export default function Harness() {
   const query = new URLSearchParams(location.search);
   const [area, setArea] = useState(query.get('area') || 'training');
   const [profile, setProfile] = useState(query.get('profile') || 'ana');

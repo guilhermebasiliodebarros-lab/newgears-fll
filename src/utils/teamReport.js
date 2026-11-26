@@ -1,6 +1,7 @@
 import { backupValue } from "./backup.js";
 import { ATTENDANCE_LABELS, sessionEntries } from "./teamProcesses.js";
 import { getPresentationEvaluationCriteria } from "./finalSprintEvaluations.js";
+import { isRetiredBadge } from "./studentBadges.js";
 
 const STATUS = {
   todo: "A fazer",
@@ -454,7 +455,11 @@ export function buildTeamReport({
         ],
         [
           "Conquistas registradas",
-          String(Array.isArray(student.badges) ? student.badges.length : 0),
+          String(
+            Array.isArray(student.badges)
+              ? student.badges.filter((badgeId) => archived || !isRetiredBadge(badgeId)).length
+              : 0,
+          ),
         ],
       ],
     })),

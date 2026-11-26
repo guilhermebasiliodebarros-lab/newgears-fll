@@ -1,3 +1,5 @@
+import { isRetiredBadge } from './studentBadges.js';
+
 export const PUBLIC_BADGE_LABELS = Object.freeze({
   pitstop: 'Pit Stop F1',
   engineer: 'Engenheiro Minimalista',
@@ -131,7 +133,8 @@ export const buildPublicAchievements = ({
   totalImpactPeople = 0,
 } = {}) => {
   const individualAchievements = students.flatMap((student) => {
-    const activeBadges = new Set(Array.isArray(student?.badges) ? student.badges : []);
+    const badges = Array.isArray(student?.badges) ? student.badges : [];
+    const activeBadges = new Set(badges.filter((badgeId) => !isRetiredBadge(badgeId)));
     const datedAchievements = Array.isArray(student?.badgeAchievements) ? student.badgeAchievements : [];
     const datedBadgeIds = new Set(datedAchievements.map((item) => item?.badgeId).filter(Boolean));
 

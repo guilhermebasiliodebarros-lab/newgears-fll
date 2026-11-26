@@ -60,6 +60,30 @@ Tarefas, agenda, avaliações, chamadas, aplicações do rodízio, diário, trei
 
 O encerramento grava uma trava no banco. A equipe aguarda a conclusão e o técnico pode **Retomar encerramento** após uma queda de conexão. As escolhas originais e o ID da próxima temporada são reaproveitados. Cópias de pendências usam IDs determinísticos para evitar duplicação na retomada.
 
+## Nova gestão da temporada
+
+Antes da virada, abra **Gestão → Testar próxima temporada** no perfil do técnico. Você pode alternar entre técnico e aluno, editar os destinatários, confirmar uma ocorrência, consultar a caixa de e-mails de teste e simular a troca de integrante e a virada. A prévia usa dados fictícios em armazenamento de sessão do navegador. Para abri-la sem login em desenvolvimento, execute `npm run dev` e acesse `http://127.0.0.1:5173/test/fixtures/next-season.html`.
+
+Em **Encerrar temporada**, mantenha marcada a opção **Ativar a nova gestão no próximo ciclo**. A confirmação final associa a versão da gestão e a data de início ao novo ciclo. Quando a data chegar, o painel **Hoje** concentra a chamada, as prioridades, os pedidos de ajuda e o fechamento das atividades. O treino vai das 07h às 11h, com pausa das 09h às 09h30 e lanche até as 09h20. O aluno pede ao técnico antes de sair para água ou banheiro. Depois das 11h, o período fica livre até as aulas às 12h40.
+
+No perfil novo, **Hoje** abre o **Kanban**, o **Diário**, a **Agenda** e, para o técnico, **Alunos**. Uma tarefa tem responsável, prazo e critério de conclusão. Na Agenda, selecione o título de uma entrega para abrir o cartão. O aluno pode vincular ao Diário uma tarefa aprovada e inserir o resultado no texto. O técnico consulta esses registros por aluno e semana. O relatório semanal permite inserir os próprios fechamentos da semana no resumo.
+
+Treino, chamada, rodízio e acompanhamento da equipe funcionam antes da escolha do torneio. A Central de competição começa com a modalidade em aberto e a lista de critérios vazia. Quando houver regulamento, abra **Central de competição → Configurar competição**. Os materiais da temporada encerrada ficam disponíveis pelo histórico. Na prévia, alunos, tarefas, compromissos e diários são fictícios.
+
+### Testar a entrega de e-mail antes da virada
+
+Em **Testar próxima temporada → Caixa de teste**, informe seu endereço e use **Enviar pelo sistema** para receber um exemplo identificado como teste. O servidor gera a mensagem com datas fictícias. Esta ação é independente da confirmação de ocorrências, dos destinatários cadastrados e da ativação da nova temporada.
+
+- **Neste computador**, use o campo **Chave do Resend para este teste** para informar sua chave de envio do Resend. O servidor local usa a credencial em memória somente para aquela tentativa, e o formulário limpa o campo em seguida. Para reaproveitar a configuração, salve `EMAIL_API_KEY` no arquivo `.env.local` e clique em **Verificar novamente**. O remetente padrão do teste é `onboarding@resend.dev`, que pode enviar ao e-mail da própria conta Resend. Para outro destino, defina `EMAIL_FROM` com o remetente do seu domínio verificado. [Remetente de teste do Resend](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain)
+- **No site publicado**, configure a chave no ambiente do Cloudflare Pages e acesse pela conta Firebase do técnico vinculada à equipe. O teste envia apenas ao endereço dessa conta. Uma resposta de sucesso exibe o protocolo aceito pelo Resend. A chegada é conferida na caixa de entrada ou no spam.
+- **Pelo aplicativo de e-mail**, o botão abre um rascunho endereçado a você. O envio é manual e usa sua conta de e-mail. A caixa de avisos simulados continua disponível mais abaixo para conferir como ficariam os avisos individuais.
+
+Em **Convivência**, confirme ou anule um registro após revisar o fato. A contagem usa a data do fato nos últimos 14 dias corridos, com virada à meia-noite de Brasília. Orientações e registros em análise ficam no histórico. A terceira confirmação no período abre uma revisão que continua visível até a decisão. Após ouvir o aluno e revisar o caso com a coordenação, o técnico pode manter o integrante ou confirmar o desligamento e escolher um suplente preparado. O sistema preserva os registros, ajusta os acessos e atualiza o rodízio quando há um suplente. Confira tarefas abertas e o primeiro treino em seguida.
+
+Em **Avisos e suplentes**, cadastre o técnico, os endereços da gestão e o e-mail de cada aluno. Ao ativar os avisos, a confirmação envia mensagens individuais com a data do fato, a contagem e o dia em que a ocorrência mais antiga cai da janela. Os detalhes ficam no painel autenticado. Use **Ver aviso por e-mail** no registro para conferir a fila ou reprocessar uma falha. Para incluir um suplente, comece com um cadastro inativo em **Integrantes**, adicione-o à lista e indique quando estiver preparado.
+
+Para habilitar registros reais, conclua o [acesso autenticado](auth-migration.md), integre o bloco `seasonManagement` de `firestore.weekly-reports.rules` e exclua essa árvore das permissões legadas abrangentes. Publique o frontend e a função juntos e defina `TEAM_MANAGEMENT_ENABLED=true` no ambiente do Cloudflare. A API usa as credenciais Firebase dos relatórios e, para envio, `EMAIL_API_KEY`, `EMAIL_FROM` com domínio verificado no Resend e `APP_URL`. Cadastre os destinatários e valide a entrega com contas de teste antes de avisar alunos. Registros de convivência arquivados são acessíveis ao técnico na seleção de temporada, em **Convivência**.
+
 ## Bloqueios de tarefas
 
 O Kanban oferece **Bloquear** para o técnico e para os participantes de cada tarefa. Registre o motivo, a categoria e, se necessário, quem pode ajudar ou qual tarefa precisa terminar primeiro. A tarefa permanece em sua etapa e recebe destaque; o filtro **Somente bloqueadas** ajuda a localizar impedimentos.

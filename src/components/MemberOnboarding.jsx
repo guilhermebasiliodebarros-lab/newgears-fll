@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Compass } from 'lucide-react';
 import { onboardingKey, readOnboarding, writeOnboardingStep } from '../utils/memberOnboarding';
 
-export default function MemberOnboarding({ student, seasonId, reportsEnabled, onNavigate }) {
+export default function MemberOnboarding({ student, seasonId, reportsEnabled, generalSeason = false, onNavigate }) {
   const key = onboardingKey(student.id, seasonId);
-  return <OnboardingSteps key={key} storageKey={key} student={student} reportsEnabled={reportsEnabled} onNavigate={onNavigate} />;
+  return <OnboardingSteps key={key} storageKey={key} student={student} reportsEnabled={reportsEnabled} generalSeason={generalSeason} onNavigate={onNavigate} />;
 }
-function OnboardingSteps({ storageKey: key, student, reportsEnabled, onNavigate }) {
+function OnboardingSteps({ storageKey: key, student, reportsEnabled, generalSeason = false, onNavigate }) {
   const read = () => { try { return readOnboarding(localStorage, key).completed; } catch { return []; } };
   const [completed, setCompleted] = useState(read);
   const [storageError, setStorageError] = useState(false);
@@ -22,7 +22,7 @@ function OnboardingSteps({ storageKey: key, student, reportsEnabled, onNavigate 
     catch { setCompleted(fallback); setStorageError(true); }
   };
   const steps = [
-    { id: 'station', title: 'Conhecer minha estação', text: student.station ? `Sua estação é ${student.station}. Veja sua missão e combine com o técnico como contribuir.` : 'Sua estação ainda não foi definida. Converse com o técnico para combinar onde começar.', tab: 'mission', action: 'Ver minha missão' },
+    { id: 'station', title: 'Conhecer minha estação', text: student.station ? `Sua estação é ${student.station}. Combine com o técnico sua contribuição da semana.` : 'Sua estação ainda não foi definida. Converse com o técnico para combinar onde começar.', tab: generalSeason ? 'kanban' : 'mission', action: generalSeason ? 'Ver minhas tarefas' : 'Ver minha missão' },
     { id: 'tasks', title: 'Localizar minhas tarefas', text: 'Confira os responsáveis, os prazos e a etapa de cada atividade. Se precisar de ajuda, registre um impedimento na tarefa.', tab: 'kanban', action: 'Abrir minhas tarefas' },
     { id: 'learning', title: 'Registrar meu primeiro aprendizado', text: 'No diário, conte o que tentou, o resultado e o que aprendeu. Você pode aproveitar evidências de tarefas concluídas.', tab: 'logbook', action: 'Escrever no diário' },
     { id: 'deliveries', title: 'Entender as entregas da semana', text: reportsEnabled ? 'Combine o prazo com o técnico. O diário guarda seus aprendizados; os relatórios semanais compartilham o documento PDF ou Word. Rascunho salvo neste dispositivo ainda não é uma entrega.' : 'Confira tarefas e prazos com o técnico e registre seus aprendizados no diário. Os relatórios em PDF ou Word ficam disponíveis quando o acesso autenticado for ativado. Rascunho salvo neste dispositivo ainda não é uma entrega.', tab: reportsEnabled ? 'weekly_reports' : 'kanban', action: reportsEnabled ? 'Conhecer os relatórios' : 'Conferir tarefas e prazos' },

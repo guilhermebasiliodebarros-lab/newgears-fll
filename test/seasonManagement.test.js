@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { handleManagementRequest } from '../server/management/api.js';
+import { activeManagementProfile, nextManagementProfile, occurrenceWindow, teamDay } from '../src/utils/seasonManagement.js';
+
+const date = '2027-02-17';
+const now = new Date(date + 'T13:00:00Z');
+const season = 'cycle';
+const root = 'seasonManagement/' + season;
+const workspacePath = 'settings/workspace_season';
+const profile = nextManagementProfile({ managementVersion: 1, startDate: '2027-02-01' }, season);
+const coach = { uid: 'coach', role: 'admin', name: 'Técnico' };
+const student = { uid: 'member', studentId: 'ana', role: 'student', name: 'Ana' };
+const other = { uid: 'other', studentId: 'other', role: 'student', name: 'Outro aluno' };
+const env = { TEAM_MANAGEMENT_ENABLED: 'true', EMAIL_API_KEY: 'test-key', EMAIL_FROM: 'New Gears <avisos@example.test>', APP_URL: 'https://example.test/' };
+
+function inMemoryStore(initial) {
+  const items = structuredClone(initial);
+  const get = (path) => {
+    const item = items[path];
+    return item ? { ...structuredClone(item), id: path.split('/').at(-1) } : null;
+  };
+  let pending = Promise.resolve();
+  return {
+    items, get,
+    list: (path) => Object.keys(items).filter((key) => key.startsWith(path + '/') && !key.slice(path.length + 1).includes('/')).map(get),
+    byDay: (path, day) => Object.keys(items).filter((key) => key.startsWith(path + '/days/' + day + '__')).map(get),
+    async transaction(work) {
+      const run = pending.then(async () => {
+        const writes = [];
+        const answer = await work({ get, set: (...args) => writes.push(args) });
+        for (const [path, value, merge] of writes) items[path] = { ...(merge ? items[path] : {}), ...structuredClone(value) };
+        return answer;
+      });
+      pending = run.catch(() => {});
+      return run;
+    },
+  };
+}
+
+function initialState() {
+  return {
+    [workspacePath]: { activeSeasonId: season, managementProfile: profile, planningConfig: { participantIds: ['ana', 'other'], captainIds: [], traineeIds: [] } },
+    'students/ana': { name: 'Ana', status: 'active' },
+    'students/other': { name: 'Outro aluno', status: 'active' },
+    'students/nina': { name: 'Nina', status: 'inactive' },
+  };
+}
+
+function harness(store, fetcher = async () => new Response(null, { status: 201 })) {
+  return async (data, { as = coach, get = {}, scope = season, clock = now, configuration = env } = {}) => {
+    const query = new URLSearchParams({ season: scope, ...get });
+    const request = new Request('https://example.test/api/team-management?' + query, data ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    } : {});
+    const response = await handleManagementRequest(request, configuration, { store, now: clock, authenticate: async () => as, fetch: fetcher });
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+    return { status: response.status, data: await response.json() };
+  };
+}
+
+const incident = (id, occurredOn = date) => ({ action: 'record', id, studentId: 'ana', date: occurredOn, time: '08:45', facts: 'O trabalho foi interrompido pelo jogo durante o treino. Registro ' + id, status: 'pending', rule: 'distraction' });
+const confirm = (id) => ({ action: 'confirm', id, studentId: 'ana', followUp: 'Aluno orientado a retomar a atividade.' });
+const resolution = (id) => ({ action: 'resolve', id, studentId: 'ana', decision: 'removed', replacementId: 'nina', reason: 'Decisão conferida com os registros do ciclo.', heardStudent: true, reviewedBySchool: true });
+
+export async function runSeasonManagementTests() {
+  assert.equal(teamDay(new Date('2027-02-18T02:59:00Z')), date);
+  assert.equal(teamDay(new Date('2027-02-18T03:00:00Z')), '2027-02-18');
+  assert.equal(activeManagementProfile({ activeSeasonId: 'other', managementProfile: profile }), null);
+  assert.equal(nextManagementProfile({ startDate: date }, season), null);
+  assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], date).nextExpiry, '2027-02-18');
+  assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], '2027-02-18').count, 0);
+
+  const store = inMemoryStore(initialState());
+  const requests = [];
+  let rejectMail = false;
+  const call = harness(store, async (_, options) => {
+    requests.push({ payload: JSON.parse(options.body), key: options.headers['Idempotency-Key'] });
+    return new Response(null, { status: rejectMail ? 429 : 201 });
+  });
+  assert.equal((await call(incident('inactive'), { configuration: {} })).status, 503);
+  assert.equal((await call(incident('legacy'), { scope: 'old' })).status, 409);
+  assert.equal((await call(incident('student-cannot'), { as: student })).status, 403);
+  assert.equal((await call({ ...incident('pause'), time: '09:10' })).status, 400);
+  assert.equal((await call({ ...incident('orientation'), time: '09:10', status: 'orientation' })).status, 200);
+  assert.equal((await call(incident('future', '2027-02-18'))).status, 400);
+  assert.equal((await call({ action: 'save-contacts', coachEmail: 'coach@example.test', managementEmails: ['management@example.test'], emailEnabled: true })).status, 200);
+  assert.equal((await call({ action: 'student-email', studentId: 'ana', email: 'ana@example.test' })).status, 200);
+  assert.equal((await call({ action: 'reserve', studentId: 'nina', ready: true, note: 'Pronta para integrar a equipe.' })).status, 200);
+
+  await call(incident('one', '2027-02-04'));
+  await call(confirm('one'));
+  await call(incident('two', '2027-02-14'));
+  const second = await call(confirm('two'));
+  assert.equal(second.data.mail.status, 'sent');
+  assert.equal(requests[1].payload.length, 3);
+  assert.deepEqual(requests[1].payload.map((item) => item.to), [['ana@example.test'], ['coach@example.test'], ['management@example.test']]);
+  assert.match(requests[1].payload[0].text, /18\/02\/2027.*00h/);
+  assert.doesNotMatch(requests[1].payload[0].text, /interrompido|Ana|coach@example/);
+
+  await call(incident('three'));
+  await call(incident('three'));
+  assert.equal(requests.length, 2);
+  const own = (await call(null, { as: student, get: { section: 'conduct', studentId: 'other' } })).data.member;
+  assert.equal(own.occurrences.at(-1).id, 'three');
+  assert.equal('email' in own, false);
+  assert.equal('recorded' in own.occurrences[0], false);
+  assert.equal((await call(null, { as: other, get: { section: 'conduct', studentId: 'ana' } })).data.member.occurrences.length, 0);
+  assert.equal((await call(null, { as: student, get: { section: 'directory' } })).status, 403);
+  assert.equal((await call({ action: 'respond', id: 'three', studentId: 'other', response: 'Eu pedi autorização antes da atividade.' }, { as: student })).status, 200);
+
+  rejectMail = true;
+  const third = await call(confirm('three'));
+  assert.equal(third.data.member.cases[0].status, 'open');
+  assert.equal(third.data.mail.status, 'failed');
+  assert.equal(store.items['students/ana'].status, 'active');
+  await call(confirm('three'));
+  assert.equal(requests.length, 3);
+  rejectMail = false;
+  store.items[root + '/mail/ana__three'].status = 'sending';
+  const mailQuery = { section: 'mail', studentId: 'ana', id: 'three' };
+  assert.equal((await call(null, { get: mailQuery })).data.mail.status, 'sending');
+  const retryTime = new Date(now.getTime() + 120_000);
+  assert.equal((await call(null, { get: mailQuery, clock: retryTime })).data.mail.status, 'queued');
+  const retry = await call({ action: 'mail', id: 'three', studentId: 'ana' }, { clock: retryTime });
+  assert.equal(retry.data.mail.status, 'sent');
+  assert.deepEqual(requests[2], requests[3]);
+  assert.equal((await call({ ...resolution('three'), reviewedBySchool: false })).status, 400);
+
+  await call({ action: 'void', studentId: 'ana', id: 'three', reason: 'O fato foi conferido e anulado.' });
+  assert.equal((await call(resolution('three'))).status, 409);
+  await call({ ...incident('replacement'), time: '10:20' });
+  await call(confirm('replacement'));
+  const revisionDay = new Date('2027-02-25T14:00:00Z');
+  const resolved = await call(resolution('replacement'), { clock: revisionDay });
+  assert.equal(resolved.status, 200);
+  assert.equal(store.items['students/ana'].status, 'inactive');
+  assert.equal(store.items['students/nina'].status, 'active');
+  assert.deepEqual(store.items[workspacePath].planningConfig.participantIds, ['other', 'nina']);
+  assert.equal((await call({ action: 'help', message: 'Preciso de instrução.' }, { as: student })).status, 409);
+  assert.equal((await call({ action: 'help', message: 'Preciso de instrução.' }, { as: other })).status, 200);
+  await call({ action: 'answer-help', studentId: 'other', date, response: 'Confira o teste anterior.' });
+  await call({ action: 'closing', delivered: 'Medi o robô.', learned: 'Entendi a posição do sensor.', next: 'Testar novamente.' }, { as: other });
+  const day = await call(null, { get: { section: 'daily', date } });
+  assert.equal(day.data.records[0].help.response, 'Confira o teste anterior.');
+  assert.equal(day.data.records[0].closing.next, 'Testar novamente.');
+  const week = { section: 'weekly-closings', date: '2027-02-15', studentId: 'ana' };
+  const ownClosings = (await call(null, { as: other, get: week })).data.closings;
+  assert.equal(ownClosings[0].closing.delivered, 'Medi o robô.');
+  assert.equal('help' in ownClosings[0], false);
+  assert.equal((await call(null, { as: student, get: week })).data.closings.length, 0);
+
+  store.items['teamSeasons/' + season] = { managementProfile: profile, status: 'archived' };
+  store.items[workspacePath].activeSeasonId = 'next';
+  assert.equal((await call(null, { get: { section: 'conduct', studentId: 'ana' } })).data.member.cases.at(-1).status, 'removed');
+  assert.equal((await call(null, { as: other, get: { section: 'conduct' } })).status, 409);
+  assert.equal((await call(incident('read-only'))).status, 409);
+
+  const backdated = inMemoryStore(initialState());
+  const backdate = harness(backdated);
+  for (const [id, occurredOn] of [['late-one', '2027-02-01'], ['late-two', '2027-02-02'], ['late-three', '2027-02-08']]) {
+    await backdate(incident(id, occurredOn));
+    await backdate(confirm(id));
+  }
+  const history = await backdate(null, { get: { section: 'conduct', studentId: 'ana' } });
+  assert.equal(history.data.member.cases[0].through, '2027-02-08');
+  assert.equal(backdated.items[root + '/members/ana'].cases[0].status, 'open');
+}

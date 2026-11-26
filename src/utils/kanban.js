@@ -20,4 +20,6 @@ export const buildInitialKanbanTaskDraft = (station, dueDate = '') => ({
   priority: 'normal',
   gearReward: 0,
   estimatedMinutes: '',
+  completionCriteria: '',
+  participantId: '',
 });

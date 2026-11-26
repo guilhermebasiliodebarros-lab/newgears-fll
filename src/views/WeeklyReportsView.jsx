@@ -11,12 +11,14 @@ import WeeklyDeliveryPanel from '../components/WeeklyDeliveryPanel';
 import { reportCalendarWeek, reportWeekIndex } from '../utils/learningProgress';
 import { teamCsv } from '../utils/teamExport';
 import { downloadBlob } from '../utils/download';
+import { managementClient } from '../services/seasonManagement';
+import { useManagementResource } from './season-management/useManagementResource';
 
 const fieldClass = 'w-full rounded-xl border border-white/15 bg-[#101520] p-3 text-sm text-white outline-none focus:border-cyan-300';
 const dateLabel = (value, includeTime = false) => value ? new Date(value.length === 10 ? `${value}T12:00:00Z` : value).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', ...(includeTime ? { hour: '2-digit', minute: '2-digit' } : {}) }) : '';
 const emptyFilters = { search: '', student: '', week: '', month: '', year: '' };
 
-function ReportForm({ report, user, defaultWeek, tasks, seasonId, onClose, onSaved }) {
+function ReportForm({ report, user, defaultWeek, tasks, seasonId, managementClosings, onClose, onSaved }) {
   const today = localReportDate();
   const [details, setDetails] = useState({ title: report?.title || '', week: report?.week || defaultWeek || `Semana de ${dateLabel(weekStartFor(today))}`, reportDate: report?.reportDate || today, description: report?.description || '' });
   const [linkedTaskIds, setLinkedTaskIds] = useState(report?.linkedTaskIds || []);
@@ -29,6 +31,12 @@ function ReportForm({ report, user, defaultWeek, tasks, seasonId, onClose, onSav
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [showClosings, setShowClosings] = useState(false);
+  const [closingsApi] = useState(() => managementClosings ? managementClient(seasonId) : null);
+  const week = weekStartFor(details.reportDate);
+  const closings = useManagementResource(closingsApi, { section: 'weekly-closings', date: week }, Boolean(closingsApi && showClosings && week));
+  const closingText = (closings.data?.closings || []).map(({ date, closing }) => [dateLabel(date), 'Resultado: ' + closing.delivered, 'Aprendizado: ' + closing.learned, 'Próximo passo: ' + closing.next].join('\n')).join('\n\n');
+  const proposedDescription = [details.description.trim(), closingText].filter(Boolean).join('\n\n');
   const inputRef = useRef(null);
   const closeRef = useRef(null);
   useEffect(() => {
@@ -76,6 +84,18 @@ function ReportForm({ report, user, defaultWeek, tasks, seasonId, onClose, onSav
           <label className="block text-xs font-bold text-gray-300">Título do relatório<input name="title" required maxLength={160} disabled={saving} value={details.title} onChange={(event) => { const value = event.target.value; setDetails((current) => ({ ...current, title: value })); }} className={`${fieldClass} mt-2`} placeholder="Ex.: Pesquisa sobre sensores do robô" /></label>
           <div className="grid gap-4 sm:grid-cols-2"><label className="block text-xs font-bold text-gray-300">Semana<input name="week" required maxLength={80} disabled={saving} value={details.week} onChange={(event) => { const value = event.target.value; setDetails((current) => ({ ...current, week: value })); }} className={`${fieldClass} mt-2`} placeholder="Ex.: Semana 3" /></label><label className="block text-xs font-bold text-gray-300">Data do relatório<input name="reportDate" type="date" required disabled={saving} value={details.reportDate} onChange={(event) => { const value = event.target.value; setDetails((current) => ({ ...current, reportDate: value })); }} className={`${fieldClass} mt-2`} /></label></div>
           <label className="block text-xs font-bold text-gray-300">Descrição / resumo (opcional)<textarea name="description" maxLength={4000} rows={3} disabled={saving} value={details.description} onChange={(event) => { const value = event.target.value; setDetails((current) => ({ ...current, description: value })); }} className={`${fieldClass} mt-2 resize-y`} placeholder="Conte rapidamente o que pesquisou, desenvolveu ou testou." /></label>
+          {managementClosings && <div className="space-y-2 rounded-xl border border-white/10 p-3 text-sm">
+            <button type="button" aria-expanded={showClosings} disabled={!week || saving} className="font-bold text-cyan-200" onClick={() => setShowClosings(!showClosings)}>{showClosings ? 'Fechar meus fechamentos' : 'Ver meus fechamentos da semana'}</button>
+            {showClosings && <>
+              {closings.loading && <p role="status">Carregando fechamentos…</p>}
+              {closings.error && <p role="alert">{closings.error} <button type="button" className="underline" onClick={closings.refresh}>Tentar novamente</button></p>}
+              {closings.data && !closingText && <p>Você não registrou fechamentos nessa semana.</p>}
+              {closingText && <><p className="whitespace-pre-wrap text-slate-300">{closingText}</p>
+                <button type="button" disabled={saving || proposedDescription.length > 4000 || details.description.includes(closingText)} className="rounded-lg border border-cyan-300/30 px-3 py-2 font-semibold text-cyan-100 disabled:opacity-50" onClick={() => setDetails((current) => ({ ...current, description: proposedDescription }))}>Inserir no resumo</button>
+                {proposedDescription.length > 4000 && <p>O resumo ficaria maior do que o limite de 4.000 caracteres.</p>}
+              </>}
+            </>}
+          </div>}
           <input name="document" ref={inputRef} type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" disabled={saving} onChange={(event) => { if (event.target.files?.[0]) selectFile(event.target.files[0]); }} />
           <button type="button" disabled={saving} onClick={() => inputRef.current?.click()} onDragOver={(event) => { event.preventDefault(); if (!saving) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length !== 1) { setError('Selecione apenas um arquivo por relatório.'); return; } selectFile(event.dataTransfer.files[0]); }} className={`flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center disabled:opacity-60 ${dragging ? 'border-cyan-300 bg-cyan-300/10' : 'border-white/20 bg-black/15 hover:border-cyan-300/50'}`}>
             <Upload size={25} className="text-cyan-200" /><span className="text-sm font-bold text-white">{file ? file.name : report ? 'Clique ou arraste para substituir o arquivo' : 'Clique ou arraste seu relatório aqui'}</span><span className="text-xs text-gray-400">{file ? formatReportSize(file.size) : 'PDF, DOC ou DOCX · até 10 MB'}</span>
@@ -92,7 +112,7 @@ function ReportForm({ report, user, defaultWeek, tasks, seasonId, onClose, onSav
   );
 }
 
-export default function WeeklyReportsView({ user, workspace, defaultWeek, focusedReportId = '', students = [], seasonId = 'legacy', reportDueDay = 5, tasks = [], initialOnlyUnread = false, onOpenTask }) {
+export default function WeeklyReportsView({ user, workspace, defaultWeek, focusedReportId = '', students = [], seasonId = 'legacy', reportDueDay = 5, tasks = [], initialOnlyUnread = false, onOpenTask, managementActive = false }) {
   const { readIds, loading, error, enabled, retry } = workspace;
   const focusedReport = focusedReportId ? workspace.reports.find((report) => report.id === focusedReportId) : null;
   const viewedSeasonId = focusedReport ? focusedReport.seasonId || 'legacy' : seasonId;
@@ -164,7 +184,7 @@ export default function WeeklyReportsView({ user, workspace, defaultWeek, focuse
           {manage && <div className="mt-4 border-t border-white/5 pt-3 text-xs text-gray-400"><p>E-mail: {({ sent: 'envio concluído', sending: 'processando', failed: 'falha no envio', not_configured: 'aguardando configuração', pending: 'aguardando envio' })[report.emailStatus] || 'aguardando envio'}</p>{report.emailStatus !== 'sent' && <button disabled={busy} onClick={() => runAction(report, async () => { const result = await notifyWeeklyReport(report.id); setNotice({ success: result.emailStatus === 'sent', message: result.emailStatus === 'sent' ? 'Envio de e-mail concluído.' : result.message || 'Envio em processamento.' }); })} className="mt-2 font-bold text-cyan-200 hover:underline disabled:opacity-50">Tentar e-mail novamente</button>}</div>}
         </article>;
       })}</section>
-      {formReport !== undefined && <ReportForm report={formReport} user={user} defaultWeek={defaultWeek} tasks={tasks} seasonId={formReport ? formReport.seasonId || "legacy" : seasonId} onClose={() => setFormReport(undefined)} onSaved={saved} />}
+      {formReport !== undefined && <ReportForm key={seasonId + '/' + managementActive} report={formReport} user={user} defaultWeek={defaultWeek} tasks={tasks} seasonId={formReport ? formReport.seasonId || "legacy" : seasonId} managementClosings={managementActive && user.type === 'student' && (!formReport || formReport.seasonId === seasonId)} onClose={() => setFormReport(undefined)} onSaved={saved} />}
     </div>
   );
 }

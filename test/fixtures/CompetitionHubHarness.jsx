@@ -31,7 +31,7 @@ const runs = [270, 300, 290, 315, 310, 305, 320, 315].map((score, index) => ({ i
 const photo = (label, color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="${color}"/><rect x="110" y="110" width="580" height="380" rx="40" fill="#172033" stroke="#b9aaff" stroke-width="4"/><text x="400" y="300" text-anchor="middle" fill="#e9e5ff" font-size="32" font-family="sans-serif">${label}</text><text x="400" y="350" text-anchor="middle" fill="#9facc3" font-size="20" font-family="sans-serif">IMAGEM DE TESTE · DADOS FICTÍCIOS</text></svg>`)}`;
 const gallery = [{ id: 'demo-one', image: photo('Montagem de demonstração', '#1c273c'), title: 'Montagem de demonstração', detail: 'Imagem ilustrativa para conferir a galeria.', date: '2026-11-18', showInPublicGallery: true }, { id: 'demo-two', image: photo('Teste de demonstração', '#28213c'), title: 'Teste de demonstração', detail: 'Segunda imagem ilustrativa para testar a navegação.', date: '2026-11-17', showInPublicGallery: true }];
 
-function Harness() {
+export default function Harness() {
   const [role, setRole] = useState('admin');
   const [view, setView] = useState('competition');
   const [menu, setMenu] = useState(false);

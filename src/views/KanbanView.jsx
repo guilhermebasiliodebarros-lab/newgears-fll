@@ -10,10 +10,11 @@ import { normalizeKanbanTasks } from '../utils/workspaceRecords';
 import DraftForm from '../components/DraftForm';
 import TaskDetailsEditor from '../components/TaskDetailsEditor';
 import WorkloadPanel from '../components/WorkloadPanel';
+import { getAgendaDayOffset } from '../utils/agenda';
 
 export default function KanbanView({
   initialAttention = 'all', initialTaskId = '',
-  user, seasonId = 'legacy', onSaveCapacity, initialShowWorkload = false,
+  user, seasonId = 'legacy', onSaveCapacity, initialShowWorkload = false, criteriaEnabled = false, taskStore,
   focusRequest = 0,
   onFocusRequestHandled,
   assignTaskToStudent,
@@ -133,15 +134,14 @@ export default function KanbanView({
 
       const getDeadlineStatus = (date) => {
           if (!date) return null;
-          const due = parseLocalDateValue(date, true);
-          if (!due) return null;
-          const diffTime = due.getTime() - localTodayStart.getTime();
-          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          const diffDays = getAgendaDayOffset(date, localTodayStart);
+          if (!Number.isFinite(diffDays)) return null;
           
           const parts = date.split('-');
           const dateStr = parts.length === 3 ? `${parts[2]}/${parts[1]}` : date;
 
           if (diffDays < 0) return { color: 'text-red-500', border: 'border-red-500', icon: <AlertTriangle size={12}/>, text: `Atrasado (${dateStr})`, isOverdue: true };
+          if (criteriaEnabled && diffDays === 0) return { color: 'text-amber-200', border: 'border-amber-400', icon: <Timer size={12}/>, text: `Hoje (${dateStr})` };
           if (diffDays <= 2) return { color: 'text-yellow-500', border: 'border-yellow-500', icon: <Timer size={12}/>, text: `Prazo Curto (${dateStr})` };
           return { color: 'text-gray-500', border: 'border-white/5', icon: <Calendar size={12}/>, text: dateStr };
       };
@@ -293,15 +293,16 @@ export default function KanbanView({
                       {duration && <span className="text-[10px] font-bold text-green-500 flex items-center gap-1 mt-0.5 bg-green-500/10 px-1.5 py-0.5 rounded border border-green-500/20" title="Tempo total levado"><Clock size={10}/> {duration}</span>}
                   </div>
                   {editingTaskId === t.id ? (
-                      <><p className="text-sm text-gray-200">{t.text}</p><TaskDetailsEditor key={t.id} task={t} db={db} user={user} seasonId={seasonId} onClose={() => setEditingTaskId(null)} /></>
+                      <><p className="text-sm text-gray-200">{t.text}</p><TaskDetailsEditor key={t.id} task={t} db={db} store={taskStore} user={user} seasonId={seasonId} criteriaEnabled={criteriaEnabled} onClose={() => setEditingTaskId(null)} /></>
                   ) : (
                       <>
                           <p className="text-sm text-gray-200 leading-relaxed">{t.text}</p>
-                          <TaskGearReward key={`${t.id}:${t.gearReward || 0}:${t.gearRewardPaidAt || ''}`} task={t} />
+                          <TaskGearReward key={`${t.id}:${t.gearReward || 0}:${t.gearRewardPaidAt || ''}`} task={t} store={taskStore} />
                           {t.block && !t.block.resolvedAt && <div className="rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-xs text-amber-100"><p className="font-bold">Avanço bloqueado</p><p className="mt-1 whitespace-pre-wrap break-words">{t.block.reason}</p>{t.block.helpFromId && <p className="mt-2">Apoio: {students.find((student) => student.id === t.block.helpFromId)?.name || 'Integrante da equipe'}</p>}{t.block.dependencyId && <p className="mt-1">Depende de: {tasks.find((task) => task.id === t.block.dependencyId)?.text || 'Tarefa anterior'}</p>}</div>}
                           {t.blockHistory?.length > 0 && <details className="text-[10px] text-slate-400"><summary className="cursor-pointer">Histórico de impedimentos</summary>{t.blockHistory.slice().reverse().map((entry, index) => <p key={index} className="mt-1">{entry.action === 'blocked' ? 'Bloqueada' : 'Liberada'} por {entry.actor} · {new Date(entry.date).toLocaleString('pt-BR')} · {entry.reason}</p>)}</details>}
                           {t.createdBy && <p className="mt-2 text-[10px] text-slate-500">Criada por {t.createdBy}</p>}
                           {t.estimatedMinutes > 0 && <p className="mt-1 text-xs text-cyan-200">Esforço estimado total: {t.estimatedMinutes} min</p>}
+                          {t.completionCriteria && <p className="mt-2 text-sm text-cyan-100"><strong>Critério de conclusão:</strong> {t.completionCriteria}</p>}
                           {t.evidence && <details className="mt-2 rounded-xl border border-white/10 p-2 text-xs text-slate-300"><summary className="cursor-pointer font-bold">Resultado e evidências</summary><p className="mt-2 whitespace-pre-wrap break-words">{t.evidence}</p>{/^https?:\/\//i.test(t.evidenceUrl || '') && <a href={t.evidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block text-cyan-200 underline">Abrir evidência</a>}</details>}
                           {t.feedback && <p className="mt-2 rounded-xl bg-amber-300/10 p-2 text-xs text-amber-100">Ajustes solicitados: {t.feedback}</p>}
                           {t.history?.length > 0 && <details className="mt-2 text-[10px] text-slate-400"><summary className="cursor-pointer">Histórico da revisão</summary>{t.history.slice().reverse().map((entry, index) => <p key={index} className="mt-1">{entry.actor} · {({ todo: 'A fazer', doing: 'Fazendo', review: 'Em revisão', done: 'Feito' })[entry.to]} · {new Date(entry.date).toLocaleString('pt-BR')}{entry.feedback ? ` · ${entry.feedback}` : ''}</p>)}</details>}
@@ -585,7 +586,8 @@ export default function KanbanView({
               <div className="self-start rounded-[28px] border border-white/10 bg-[#151520] p-6 shadow-2xl">
                   <div>
                       <p className="text-[10px] uppercase tracking-[0.22em] text-gray-500 font-bold">Quadro de tarefas</p>
-                      <h2 className="text-2xl md:text-3xl font-black text-white mt-2 leading-tight">Busca e leitura rapida do kanban</h2>
+                      <h2 className="text-2xl md:text-3xl font-black text-white mt-2 leading-tight">{criteriaEnabled ? 'Kanban da equipe' : 'Busca e leitura rapida do kanban'}</h2>
+                      {criteriaEnabled && <button type="button" className="ng-button ng-button--primary mt-4" onClick={() => taskComposer.current?.focus()}>Nova tarefa</button>}
                       {isAdmin && <div className="mt-4"><button type="button" aria-expanded={showWorkload} onClick={() => setShowWorkload((value) => !value)} className="ng-button min-h-11">{showWorkload ? "Recolher carga de trabalho" : "Ver carga de trabalho da equipe"}</button>{showWorkload && <div className="mt-4"><WorkloadPanel students={students} tasks={tasks} today={localTodayStr} onSaveCapacity={onSaveCapacity} onOpenTask={(id) => { setAttention("linked"); setSelectedTaskId(id); setShowWorkload(false); }} /></div>}</div>}
                       <label className="mt-4 block text-sm text-slate-300">Mostrar tarefas<select aria-label="Filtrar tarefas por pendência" value={attention} onChange={(event) => setAttention(event.target.value)} className="ml-2 min-h-11 rounded-xl border border-white/15 bg-[#101520] p-2 text-white"><option value="all">Todas</option>{selectedTaskId && <option value="linked">Tarefa vinculada ao registro</option>}<option value="blocked">Bloqueadas</option><option value="urgent">Vencidas ou para hoje</option><option value="review">Aguardando revisão</option>{!isAdmin && <option value="mine">Minhas tarefas abertas</option>}</select></label>
                       <label className="mt-4 flex min-h-11 items-center gap-2 text-sm text-amber-100"><input type="checkbox" checked={onlyBlocked} onChange={(event) => setOnlyBlocked(event.target.checked)} />Somente bloqueadas ({tasks.filter((task) => task.block && !task.block.resolvedAt && task.status !== 'done').length})</label>
@@ -617,7 +619,7 @@ export default function KanbanView({
                           {hasActiveFilters && (
                               <button
                                   type="button"
-                                  onClick={() => setSearchTerm('')}
+                                  onClick={() => { setSearchTerm(''); setAttention('all'); setOnlyBlocked(false); }}
                                   className="absolute right-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-white/10"
                               >
                                   <X size={12} /> Limpar
@@ -727,10 +729,13 @@ export default function KanbanView({
 
                           {column.id === 'todo' && (
                               <DraftForm kind="kanban-task" values={kanbanTaskDraft} onDiscard={() => setKanbanTaskDraft(buildInitialKanbanTaskDraft(isAdmin ? null : viewAsStudent?.station, localTodayStr))} onSubmit={handleAddTaskSubmit} onKeyDown={stopKanbanInputKeyDown} className="mb-4 space-y-2">
+                                  {criteriaEnabled && <label className="block text-sm text-slate-300">Critério de conclusão<input name="completionCriteria" required maxLength={320} value={kanbanTaskDraft.completionCriteria} onChange={(event) => updateKanbanTaskDraft('completionCriteria', event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white" /></label>}
+                                  {criteriaEnabled && isAdmin && <label className="block text-sm text-slate-300">Responsável<select aria-label="Responsável" name="participantId" value={kanbanTaskDraft.participantId} required onChange={(event) => updateKanbanTaskDraft('participantId', event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white"><option value="">Selecione</option>{students.map((student) => <option key={student.id} value={student.id}>{student.name}</option>)}</select></label>}
                                   <fieldset disabled={creationState.saving} className="min-w-0 space-y-2">
                                   <label className="block text-xs text-slate-300">Esforço estimado total (minutos)<input name="estimatedMinutes" type="number" min="1" max="2400" value={kanbanTaskDraft.estimatedMinutes ?? ""} onChange={(event) => updateKanbanTaskDraft("estimatedMinutes", event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white" placeholder="Sem estimativa" /></label>
                                   {isAdmin && <label className="block text-[11px] font-bold text-amber-100">Gears por participante ao aprovar<input name="taskGearReward" aria-label="Gears da nova tarefa" type="number" min="0" max={GEAR_GRANT_MAX} step="1" value={kanbanTaskDraft.gearReward} onChange={(event) => updateKanbanTaskDraft('gearReward', event.target.value)} className="mt-1 w-full rounded-lg border border-amber-200/20 bg-black/30 p-2 text-sm text-white" /><span className="mt-1 block font-normal text-slate-400">0 = sem recompensa. Cada participante recebe o valor uma única vez.</span></label>}
                                   <input
+                                      aria-label="Objetivo da tarefa"
                                       name="taskText"
                                       value={kanbanTaskDraft.text}
                                       onChange={(e) => updateKanbanTaskDraft('text', e.target.value)}

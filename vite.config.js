@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { giroAIDevPlugin } from './server/giro/vite.js'
 import { diagnosticsDevPlugin } from './server/diagnostics/vite.js'
+import { mailTestDevPlugin } from './server/management/mailTestVite.js'
 import { readFileSync } from 'node:fs'
 
 const voiceRuntime = JSON.parse(readFileSync(new URL('./node_modules/onnxruntime-web/package.json', import.meta.url), 'utf8'))
@@ -19,7 +20,7 @@ const voiceCDNPlugin = {
 }
 
 export default defineConfig({
-  plugins: [react(), giroAIDevPlugin(), diagnosticsDevPlugin(), voiceCDNPlugin],
+  plugins: [react(), giroAIDevPlugin(), diagnosticsDevPlugin(), mailTestDevPlugin(), voiceCDNPlugin],
   define: { __GIRO_VOICE_WASM_URL__: JSON.stringify(voiceWasmURL), 'import.meta.env.VITE_APP_BUILD': JSON.stringify(new Date().toISOString()) },
   optimizeDeps: { include: ['@huggingface/transformers'] },
   worker: { format: 'es' },

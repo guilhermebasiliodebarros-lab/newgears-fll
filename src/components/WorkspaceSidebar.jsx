@@ -12,16 +12,25 @@ const subscribeDesktop = (notify) => {
   return () => media.removeEventListener('change', notify);
 };
 const getDesktop = () => window.matchMedia(desktopQuery).matches;
-const groups = [
+const originalGroups = [
   { label: 'Principal', ids: ['overview', 'competition', 'training'] },
   { label: 'Minha rotina', ids: ['mission', 'feedback', 'sprint', 'kanban', 'agenda', 'weekly_reports', 'logbook'] },
   { label: 'Projeto e robô', ids: ['strategy', 'rounds', 'rubrics', 'giro_knowledge'] },
   { label: 'Equipe', ids: ['students', 'rotation', 'evaluations', 'discipline', 'showcase'] },
   { label: 'Conquistas e personalização', ids: ['shop'] },
-  { label: 'Gestão', ids: ['operations', 'history', 'season_history', 'report_recipients'] },
+  { label: 'Gestão', ids: ['preview_next_season', 'operations', 'history', 'season_history', 'report_recipients'] },
 ];
 
-export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onClose, profile, avatar, meta, onProfile, onLogout, brand, accountKey = 'session' }) {
+const managementGroups = [
+  { label: 'Rotina da equipe', ids: ['overview', 'kanban', 'logbook', 'agenda', 'students'] },
+  { label: 'Treino e acompanhamento', ids: ['training', 'rotation', 'weekly_reports', 'feedback', 'discipline'] },
+  { label: 'Competição', ids: ['competition', 'giro_knowledge'] },
+  { label: 'Gestão', ids: ['management_contacts', 'preview_next_season', 'season_history', 'operations', 'history', 'report_recipients', 'showcase'] },
+  { label: 'Personalização', ids: ['shop'] },
+];
+
+export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onClose, profile, avatar, meta, onProfile, onLogout, brand, accountKey = 'session', managementActive = false }) {
+  const groups = managementActive ? managementGroups : originalGroups;
   const desktop = useSyncExternalStore(subscribeDesktop, getDesktop);
   const sidebarRef = useRef(null);
   const mobileOpen = open && !desktop;

@@ -567,7 +567,7 @@ const BenchStudentManagementDrawer = ({
 
 export const StudentManagementPanel = ({
   students,
-  tasks = [], planning, assignments = [], assignmentsLoading, assignmentsError, onOpenWorkload,
+  tasks = [], planning, generalSeason = false, assignments = [], assignmentsLoading, assignmentsError, onOpenWorkload,
   initialOnlyIncomplete = false,
   getCurrentLevel,
   canManage,
@@ -732,7 +732,7 @@ export const StudentManagementPanel = ({
         />
       )}
 
-      {accessStudent && <StudentAccessDialog student={accessStudent} students={students} tasks={tasks} planning={planning} assignments={assignments} assignmentsLoading={assignmentsLoading} assignmentsError={assignmentsError} onConfirm={onSetStudentAccess} onClose={() => setAccessStudent(null)} />}
+      {accessStudent && <StudentAccessDialog generalSeason={generalSeason} student={accessStudent} students={students} tasks={tasks} planning={planning} assignments={assignments} assignmentsLoading={assignmentsLoading} assignmentsError={assignmentsError} onConfirm={onSetStudentAccess} onClose={() => setAccessStudent(null)} />}
     </div>
   );
 };

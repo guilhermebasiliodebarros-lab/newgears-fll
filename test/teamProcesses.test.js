@@ -97,12 +97,13 @@ export async function runTeamProcessesTests() {
   assert.deepEqual(delivery.map((row) => row.status), ['Entregue', 'Dispensado', 'Atrasado']);
   assert.equal(delivery[0].dueDate, '2027-01-08');
 
-  const options = { currentName: 'Old season', nextName: 'Next season', studentIds: ['a'], startDate: '2027-01-04', carryTasks: true, carryEvents: false };
+  const options = { currentName: 'Old season', nextName: 'Next season', studentIds: ['a'], startDate: '2027-01-04', carryTasks: true, carryEvents: false, managementVersion: 1 };
   memory.records.set('tasks/dependency', { status: 'doing', seasonId: 'season' });
   memory.records.get('tasks/t').block = { dependencyId: 'dependency', category: 'dependency', reason: 'Waiting for dependency', helpFromId: 'b' };
   memory.failNextBatch();
   await assert.rejects(transitionSeason({ ...context, options, weeklyStats: {}, planningConfig: config, reportCount: 0 }), /Connection interrupted/);
   assert.equal(memory.records.get('settings/workspace_season').activeSeasonId, 'season');
+  assert.equal(memory.records.get('settings/workspace_season').managementProfile, undefined);
   memory.failNextArchiveCommit();
   await assert.rejects(transitionSeason({ ...context, options, weeklyStats: {}, planningConfig: config, reportCount: 0 }), /Archive commit interrupted/);
   const lockedId = memory.records.get('settings/workspace_season').transitionLock.nextSeasonId;
@@ -111,6 +112,8 @@ export async function runTeamProcessesTests() {
   assert.equal(next.id, lockedId); assert.equal([...memory.records.keys()].filter((path) => path.startsWith('tasks/') && path.endsWith('__t')).length, 1);
   assert.equal(memory.records.get('settings/workspace_season').activeSeasonId, next.id);
   assert.equal(memory.records.get('settings/workspace_season').transitionLock, null);
+  assert.deepEqual(memory.records.get('settings/workspace_season').managementProfile, { version: 1, seasonId: next.id, startDate: options.startDate });
+  assert.deepEqual(memory.records.get('teamSeasons/' + next.id).managementProfile, next.managementProfile);
   assert.equal(memory.records.get('students/b').status, 'inactive');
   assert.equal(memory.records.get('students/a').xp, 40);
   assert.equal(memory.records.get('students/a').submission, null);

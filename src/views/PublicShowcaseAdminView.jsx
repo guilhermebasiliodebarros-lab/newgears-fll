@@ -274,7 +274,7 @@ export default function PublicShowcaseAdminView({
                 value={draftSettings.tournamentName}
                 onChange={(event) => updateSetting('tournamentName', event.target.value)}
                 className="mt-2 w-full rounded-lg border border-white/10 bg-black/20 p-3 text-sm text-white outline-none focus:border-yellow-300/50"
-                placeholder="Ex: Regional FLL Curitiba"
+                placeholder="Ex.: Torneio de robótica da escola"
               />
             </label>
 

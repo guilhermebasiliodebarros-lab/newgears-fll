@@ -7,11 +7,11 @@ import { captureDraftFields, clearSubmittedDraft, formDraftKey, readFormDraft, r
 export default function DraftForm({ kind, recordId, scope, ...props }) {
   const experience = useContext(GearShopContext);
   const key = formDraftKey(scope || experience?.draftScope || 'local', kind, recordId);
-  return <DraftFormFields key={key} storageKey={key} kind={kind} {...props} />;
+  return <DraftFormFields key={key} storageKey={key} kind={kind} storage={experience?.draftStorage} {...props} />;
 }
 
-function DraftFormFields({ storageKey: key, kind, values, fileNamesOverride, onSubmit, onDiscard, children, ...props }) {
-  const [initial] = useState(() => { try { return readFormDraft(localStorage, key); } catch { return null; } });
+function DraftFormFields({ storageKey: key, storage, kind, values, fileNamesOverride, onSubmit, onDiscard, children, ...props }) {
+  const [initial] = useState(() => { try { return readFormDraft(storage ?? localStorage, key); } catch { return null; } });
   const [notice, setNotice] = useState(initial ? 'Rascunho recuperado neste dispositivo. Ainda não foi enviado.' : 'Seu texto será guardado como rascunho neste dispositivo.');
   const [saveState, setSaveState] = useState(initial ? 'draft' : 'idle');
   const [savedAt, setSavedAt] = useState(initial?.savedAt || '');
@@ -54,7 +54,7 @@ function DraftFormFields({ storageKey: key, kind, values, fileNamesOverride, onS
     const next = { version: 1, requestId: latest.current?.requestId || crypto.randomUUID(), revision: crypto.randomUUID(), savedAt: new Date().toISOString(), fields, files: effectiveFiles };
     latest.current = next;
     try {
-      const stored = writeFormDraft(localStorage, key, next);
+      const stored = writeFormDraft(storage ?? localStorage, key, next);
       queueMicrotask(() => { setStorageError(!stored); if (stored) { setSaveState('draft'); setSavedAt(next.savedAt); setNotice('Rascunho salvo neste dispositivo. Ainda não foi enviado.'); } else setSaveState('unavailable'); });
     } catch { queueMicrotask(() => { setStorageError(true); setSaveState('unavailable'); }); }
   });
@@ -71,7 +71,7 @@ function DraftFormFields({ storageKey: key, kind, values, fileNamesOverride, onS
     };
     latest.current = next;
     let stored = false;
-    try { stored = writeFormDraft(localStorage, key, next); } catch { /* Storage can be blocked by the browser. */ }
+    try { stored = writeFormDraft(storage ?? localStorage, key, next); } catch { /* Storage can be blocked by the browser. */ }
     setStorageError(!stored);
     if (stored) { setNotice('Rascunho salvo neste dispositivo. Ainda não foi enviado.'); setSaveState('draft'); setSavedAt(next.savedAt); }
     else setSaveState('unavailable');
@@ -86,7 +86,7 @@ function DraftFormFields({ storageKey: key, kind, values, fileNamesOverride, onS
   };
 
   const discard = () => {
-    try { localStorage.removeItem(key); } catch { setStorageError(true); return; }
+    try { (storage ?? localStorage).removeItem(key); } catch { setStorageError(true); return; }
     restoring.current = true;
     restoreDraftFields(form.current, baseline.current || []);
     for (const input of form.current.querySelectorAll('input[type=file]')) input.value = '';
@@ -111,7 +111,7 @@ function DraftFormFields({ storageKey: key, kind, values, fileNamesOverride, onS
         setSaveState('confirmed');
         completion.current = { fields: latest.current?.revision !== submitted.revision ? latest.current?.fields : null };
         try {
-          clearSubmittedDraft(localStorage, key, submitted);
+          clearSubmittedDraft(storage ?? localStorage, key, submitted);
           if (latest.current?.requestId === submitted.requestId && latest.current?.revision === submitted.revision) {
             latest.current = null; setFiles([]); setNotice('Confirmado no sistema. Nenhum rascunho pendente.');
           } else { setSaveState('draft'); setNotice('Registro confirmado no sistema. Suas alterações mais recentes continuam como rascunho neste dispositivo.'); }

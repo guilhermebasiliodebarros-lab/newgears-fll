@@ -1,5 +1,6 @@
 import { collection, collectionGroup, doc, getDocs, runTransaction, writeBatch } from 'firebase/firestore';
 import { attendanceContribution, isActiveStudent, sessionEntries, SEASON_COLLECTIONS, defaultPlanning, validDate, ATTENDANCE_LABELS } from '../utils/teamProcesses.js';
+import { activeManagementProfile, nextManagementProfile } from '../utils/seasonManagement.js';
 import { DEFAULT_PROJECT_SUMMARY, PROJECT_MAIN_DOC_ID } from '../utils/projectSummary.js';
 const firestoreAdapter = { collection, collectionGroup, doc, getDocs, runTransaction, writeBatch };
 
@@ -130,6 +131,7 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
     await batch.commit();
   }
   const now = new Date().toISOString();
+  const managementProfile = nextManagementProfile(lock.options, lock.nextSeasonId);
   const captainIds = (planningConfig.captainIds || []).filter((id) => selected.has(id));
   const traineeIds = (planningConfig.traineeIds || []).filter((id) => selected.has(id));
   const nextPlanning = { ...defaultPlanning(chosen), startDate: lock.options.startDate, captainIds, traineeIds, participantIds: chosen.map((student) => student.id).filter((id) => !captainIds.includes(id) && !traineeIds.includes(id)), trainingDays: planningConfig.trainingDays, reportDueDay: planningConfig.reportDueDay };
@@ -144,9 +146,10 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
       const student = item.data();
       return { id: item.id, name: student.name || 'Aluno', turma: student.turma || '', specialty: student.specialty || '', station: student.station || '', status: student.status || 'active', xp: Number(student.xp) || 0, badges: student.badges || [], totalClasses: student.totalClasses || 0, attendedClasses: student.attendedClasses || 0 };
     });
-    transaction.set(doc(db, 'teamSeasons', seasonId), { name: lock.options.currentName, status: 'archived', closedAt: now, recordCounts: counts, teamSnapshot: snapshot, weeklyStatsSnapshot: weeklyStats, planningConfig, nextSeasonId: lock.nextSeasonId }, { merge: true });
-    transaction.set(doc(db, 'teamSeasons', lock.nextSeasonId), { name: lock.options.nextName, status: 'active', startedAt: now, previousSeasonId: seasonId, createdBy: actor, recordCounts: {} });
-    transaction.set(settingsRef, { activeSeason: 'rotation', activeSeasonId: lock.nextSeasonId, activeSeasonName: lock.options.nextName, startedAt: now, planningConfig: nextPlanning, transitionLock: null }, { merge: true });
+    const archivedManagement = activeManagementProfile(settings.data());
+    transaction.set(doc(db, 'teamSeasons', seasonId), { name: lock.options.currentName, status: 'archived', closedAt: now, recordCounts: counts, teamSnapshot: snapshot, weeklyStatsSnapshot: weeklyStats, planningConfig, nextSeasonId: lock.nextSeasonId, ...(archivedManagement ? { managementProfile: archivedManagement } : {}) }, { merge: true });
+    transaction.set(doc(db, 'teamSeasons', lock.nextSeasonId), { name: lock.options.nextName, status: 'active', startedAt: now, previousSeasonId: seasonId, createdBy: actor, recordCounts: {}, ...(managementProfile ? { managementProfile } : {}) });
+    transaction.set(settingsRef, { activeSeason: 'rotation', activeSeasonId: lock.nextSeasonId, activeSeasonName: lock.options.nextName, startedAt: now, planningConfig: nextPlanning, managementProfile, transitionLock: null }, { merge: true });
     transaction.set(doc(db, 'settings', 'team_stats'), { successfulWeekIds: [], successfulWeeks: 0 });
     if (project.exists()) transaction.set(doc(db, 'teamSeasons', seasonId, 'workspace', 'project'), { seasonId, title: 'Projeto de inovação', data: project.data() });
     workspaceSettings.filter((item) => item.exists()).forEach((item) => transaction.set(doc(db, 'teamSeasons', seasonId, 'workspace', item.id), { seasonId, title: ({ weekly_missions: 'Metas da semana', rubric_innovation: 'Rubrica de inovação', rubric_robot_design: 'Rubrica de design do robô' })[item.id], data: item.data() }));
@@ -154,5 +157,5 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
     currentRoster.filter((item) => item.exists()).forEach((item) => transaction.set(doc(db, 'teamSeasons', seasonId, 'students', item.id), { name: item.data().name || 'Aluno', submission: item.data().submission || null, seasonId }));
     currentRoster.filter((item) => item.exists()).forEach((item) => transaction.update(item.ref, selected.has(item.id) ? { status: 'active', archivedAt: null, archivedBy: null, submission: null } : { status: 'inactive', archivedAt: item.data().archivedAt || now, archivedBy: actor }));
   });
-  return { id: lock.nextSeasonId, name: lock.options.nextName };
+  return { id: lock.nextSeasonId, name: lock.options.nextName, ...(managementProfile ? { managementProfile } : {}) };
 }

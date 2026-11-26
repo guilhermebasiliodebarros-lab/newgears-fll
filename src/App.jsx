@@ -48,13 +48,16 @@ import { buildRotationSchedule, resolvePlanningConfig, validatePlanning, isActiv
 import Countdown from './components/Countdown';
 import LogoNewGears from './components/LogoNewGears';
 import WorkspaceSidebar from './components/WorkspaceSidebar';
+import { seasonTab } from './utils/workspaceNavigation';
+import { TaskFeedback } from './views/season-management/TeamTools';
 import { workshopMember } from './utils/gearWorkshop';
 import { WorkspaceHero, WorkspaceSectionHeading, WorkspaceScene, WorkspaceContent, WorkspaceCollapsible, WorkspacePanelToolbar, SeasonModeControl } from './components/WorkspaceChrome';
 const StrategyView = lazy(() => import('./views/StrategyView'));
 const RoundsView = lazy(() => import('./views/RoundsView'));
 const LogbookView = lazy(() => import('./views/LogbookView'));
 const KanbanView = lazy(() => import('./views/KanbanView'));
-import { normalizeTaskRecord, normalizeEventRecord, normalizeWorkspaceRecord, recordDay, recordDate } from './utils/workspaceRecords';
+import { normalizeTaskRecord, normalizeEventRecord, normalizeWorkspaceRecord, recordDay } from './utils/workspaceRecords';
+import { getLogbookEntryDate, sortLogbookEntries, getLogbookStudentId, getLogbookEntryWordCount, getLogbookEntryPreview, getLogbookEntryTags, buildLogbookWeekOptions, groupLogbookEntriesByWeek } from './utils/logbook';
 import { deleteRobotRound, applyOfficialCode, saveEvaluation } from './services/workspaceMutations';
 const ScoreEvolutionChart = lazy(() => import('./components/ScoreEvolutionChart'));
 import { ScoreEvolutionChartContext } from './hooks/useScoreEvolutionChartContext';
@@ -66,8 +69,11 @@ import { setStudentAccess } from './services/studentAccess';
 import { INACTIVE_STUDENT_MESSAGE, resolveLegacyStudentLogin } from './utils/studentAccess';
 import { browserStorage } from './utils/browserStorage';
 import { reportClientIssue, setDiagnosticsContext } from './services/clientDiagnostics';
+import { activeManagementProfile, MANAGEMENT_VERSION, teamDay } from './utils/seasonManagement';
 const AgendaView = lazy(() => import('./views/AgendaView'));
 const TrainingHubView = lazy(() => import('./views/TrainingHubView'));
+const ManagementDemo = lazy(() => import('./views/season-management/ManagementDemo'));
+const ManagementLive = lazy(() => import('./views/season-management/ManagementLive'));
 const CompetitionWorkspaceView = lazy(() => import('./views/CompetitionWorkspaceView'));
 const FinalSprintView = lazy(() => import('./views/FinalSprintView'));
 import { FINAL_SPRINT_FRONTS } from './constants/finalSprintFronts';
@@ -80,6 +86,7 @@ const PublicTvModeView = lazy(() => import('./views/PublicTvModeView'));
 import { STATION_KEYS } from './constants/workspace';
 import { DEFAULT_PROJECT_SUMMARY, PROJECT_MAIN_DOC_ID, resolveProjectSummary } from './utils/projectSummary';
 import { buildTrainingGallery, DEFAULT_PUBLIC_SHOWCASE_SETTINGS, resolvePublicShowcaseSettings } from './utils/publicShowcase';
+import { isRetiredBadge, normalizeBadgeKey, RETIRED_BADGE_ALIASES } from './utils/studentBadges';
 import { FINAL_SPRINT_REPORT_NOTE_MAX_LENGTH, PRESENTATION_EVALUATION_CRITERIA, PRESENTATION_EVALUATION_CRITERIA_VERSION, WEEKLY_EVALUATION_CRITERIA, getFinalSprintEvaluationWeek, getStudentTournamentSelection, parseFinalSprintReportScore } from './utils/finalSprintEvaluations';
 import {
   SCHOOL_REPORT_STAGE_CONFIG,
@@ -100,7 +107,6 @@ import {
   ChevronRight, 
   ChevronDown,
   ChevronLeft,
-  Pause,
   Upload, 
   Bot, 
   Cpu, 
@@ -126,7 +132,6 @@ import {
   Battery, 
   BatteryFull, 
   BatteryMedium, 
-  BatteryLow, 
   BatteryWarning, 
   BatteryCharging,
   Wrench, 
@@ -157,8 +162,7 @@ import {
   TrendingUp,  // <--- Provavelmente vai pedir em seguida (Tendência de alta)
   Flag,
   Tag,
-  MailCheck,
-  Ghost,
+  Mail,
   MessageSquare, // <--- O Culpado de agora (Comentários)
   Share2,        // <--- Provavelmente usado para compartilhar estratégia
   Download,      // <--- Provavelmente usado para baixar PDF
@@ -177,7 +181,6 @@ import {
   AlertCircle,   // <--- O Culpado de agora (Erro/Aviso)
   Check,         // <--- Provavelmente vai pedir em seguida (Sucesso/Visto)
   Info,          // <--- Provavelmente vai pedir em seguida (Informação)
-  HelpCircle,    // <--- Provavelmente vai pedir em seguida (Ajuda)
   XCircle,
   CheckSquare, // <--- O Culpado de agora (Checkbox marcado)
   Square,
@@ -357,18 +360,8 @@ const readStoredUser = () => {
   }
 };
 
-const normalizeLooseToken = (value) => {
-  if (typeof value !== 'string') return '';
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-};
-
 const BADGE_TOKEN_ALIASES = {
+  ...RETIRED_BADGE_ALIASES,
   pitstop: 'pitstop',
   pit_stop: 'pitstop',
   pit_stop_f1: 'pitstop',
@@ -467,39 +460,10 @@ const BADGE_TOKEN_ALIASES = {
   mestre_do_reset: 'field_reset_master',
   pressure_driver: 'pressure_driver',
   piloto_de_pressao: 'pressure_driver',
-  badge_beggar: 'badge_beggar',
-  badge_do_mendigo: 'badge_beggar',
-  mendigo_de_badge: 'badge_beggar',
-  laugh_only: 'laugh_only',
-  so_risada: 'laugh_only',
-  professional_laughter: 'laugh_only',
-  risada_profissional: 'laugh_only',
-  premium_laziness: 'premium_laziness',
-  preguica_premium: 'premium_laziness',
-  little_work_fc: 'little_work_fc',
-  pouco_trabalho_fc: 'little_work_fc',
-  chair_referee: 'chair_referee',
-  fiscal_de_cadeira: 'chair_referee',
-  disappeared_at_crunch_time: 'disappeared_at_crunch_time',
-  sumiu_na_hora_h: 'disappeared_at_crunch_time',
-  audience_coach: 'audience_coach',
-  coach_da_arquibancada: 'audience_coach',
-  maybe_master: 'maybe_master',
-  mestre_do_talvez: 'maybe_master',
-  battery_two_percent: 'battery_two_percent',
-  bateria_dois_por_cento: 'battery_two_percent',
-  decorative_presence: 'decorative_presence',
-  presenca_decorativa: 'decorative_presence',
-  secretary: 'secretary',
-  secretario: 'secretary',
-  secretaria: 'secretary',
-  ghost: 'ghost',
-  fantasma: 'ghost',
-  fantamas: 'ghost',
 };
 
 const normalizeBadgeToken = (value) => {
-  const token = normalizeLooseToken(value);
+  const token = normalizeBadgeKey(value);
   if (!token) return '';
   return BADGE_TOKEN_ALIASES[token] || token;
 };
@@ -509,7 +473,7 @@ const normalizeStudentBadges = (badges) => {
 
   if (Array.isArray(badges)) return unique(badges);
   if (typeof badges === 'string') {
-    const looseToken = normalizeLooseToken(badges);
+    const looseToken = normalizeBadgeKey(badges);
     const separatorParts = badges.split(/[,;|]+/).map((item) => item.trim()).filter(Boolean);
 
     if (BADGE_TOKEN_ALIASES[looseToken]) return unique([badges]);
@@ -547,7 +511,7 @@ const normalizeStudentRecord = (student) => {
     station: typeof student.station === 'string' ? student.station : '',
     xp: Number.isFinite(Number(student.xp)) ? Number(student.xp) : 0,
     joinedAt: recordDay(student.joinedAt),
-    badges: normalizeStudentBadges(student.badges),
+    badges: normalizeStudentBadges(student.badges).filter((badgeId) => !isRetiredBadge(badgeId)),
     xpLossNotifications: normalizeXpLossNotifications(student.xpLossNotifications),
   };
 };
@@ -592,7 +556,6 @@ const formatShortDateLabel = (dateValue) => {
 const XP_LOSS_ALERT_REPEAT_MS = 5 * 60 * 1000;
 const XP_LOSS_DELETE_WAIT_DAYS = 5;
 const BADGE_XP_BONUS = 100;
-const getBadgeXpBonus = (badge) => Number.isFinite(badge?.xpBonus) ? badge.xpBonus : BADGE_XP_BONUS;
 const LEADER_PENALTY_XP = -5;
 const XP_SOURCE_LABELS = {
   badge: 'Badge',
@@ -970,15 +933,6 @@ const SchoolGradesForm = ({ data, onSubmit }) => {
   );
 };
 
-const getLogbookEntryDate = (entry) => {
-      return recordDate(entry?.date) || new Date(0);
-  };
-const sortLogbookEntries = (entries) => [...entries].sort((left, right) => getLogbookEntryDate(right) - getLogbookEntryDate(left));
-const getLogbookStudentId = (entry) => {
-      if (!entry?.refPath) return null;
-      const pathParts = entry.refPath.split('/');
-      return pathParts.length > 1 ? pathParts[1] : null;
-  };
 const buildLocalDate = (year, monthIndex, day, hour = 12, minute = 0, second = 0, millisecond = 0) =>
       new Date(year, monthIndex, day, hour, minute, second, millisecond);
 const parseLocalDateValue = (dateString, endOfDay = false) => {
@@ -999,6 +953,15 @@ const parseLocalDateValue = (dateString, endOfDay = false) => {
       );
   };
 const getCurrentLevel = (xp) => studentLevel(xp, LEVELS);
+
+const tokenForCoach = () => auth?.currentUser?.getIdToken();
+
+function initialWorkspaceTab() {
+  const query = new URLSearchParams(window.location.search);
+  if (query.has('report')) return 'weekly_reports';
+  if (query.get('area') === 'convivencia') return 'discipline';
+  return 'overview';
+}
 
 function App() {
   const workspaceNow = useWorkspaceClock();
@@ -1079,18 +1042,22 @@ function App() {
   };
   const [isPublicMode, setIsPublicMode] = useState(() => getStandaloneView() === 'public');
   const [focusedReportId, setFocusedReportId] = useState(() => new URLSearchParams(window.location.search).get('report') || '');
-  const [adminTab, setAdminTabValue] = useState(() => new URLSearchParams(window.location.search).has('report') ? 'weekly_reports' : 'overview');
+  const [requestedAdminTab, setAdminTabValue] = useState(initialWorkspaceTab);
   const [workspaceSeason, setWorkspaceSeason] = useState(() => browserStorage.getItem('newgears_workspace_season') === 'rotation' ? 'rotation' : 'final');
   const [isSavingWorkspaceSeason, setIsSavingWorkspaceSeason] = useState(false);
   const [activeTeamSeasonId, setActiveTeamSeasonId] = useState(() => browserStorage.getItem('newgears_active_season_id') || null);
   const [activeTeamSeasonName, setActiveTeamSeasonName] = useState(() => browserStorage.getItem('newgears_active_season_name') || 'Temporada atual');
   const [seasonLifecycleReady, setSeasonLifecycleReady] = useState(() => Boolean(browserStorage.getItem('newgears_active_season_id')));
   const [workspaceSeasonLoaded, setWorkspaceSeasonLoaded] = useState(false);
+  const [managementProfile, setManagementProfile] = useState(null);
+  const managementActive = Boolean(workspaceSeasonLoaded && managementProfile && managementProfile.seasonId === activeTeamSeasonId);
   const [seasonRecords, setTeamSeasons] = useState([]);
   const teamSeasons = currentUser?.type === 'admin' && isAdmin ? seasonRecords : [];
   const [isTransitioningSeason, setIsTransitioningSeason] = useState(false);
   const [seasonTransitionLock, setSeasonTransitionLock] = useState(null);
-  const [studentTab, setStudentTabValue] = useState(() => new URLSearchParams(window.location.search).has('report') ? 'weekly_reports' : 'overview');
+  const [requestedStudentTab, setStudentTabValue] = useState(initialWorkspaceTab);
+  const adminTab = seasonTab(requestedAdminTab, managementActive);
+  const studentTab = seasonTab(requestedStudentTab, managementActive);
   const setAdminTab = useCallback((next) => {
     if (next !== adminTab) setAdminPanelState((previous) => previous.dashboard ? { ...previous, dashboard: false } : previous);
     setAdminTabValue(next);
@@ -1134,17 +1101,17 @@ function App() {
 
 
   const [finalSprintAssignmentsRetry, setFinalSprintAssignmentsRetry] = useState(0);
-  const evaluationWorkspace = useSeasonEvaluations({ db, user: currentUser, technical: currentUser?.type === 'admin' && isAdmin, studentId: viewAsStudent?.id, seasonId: activeTeamSeasonId, ready: workspaceSeasonLoaded });
+  const evaluationWorkspace = useSeasonEvaluations({ db, user: currentUser, technical: currentUser?.type === 'admin' && isAdmin, studentId: viewAsStudent?.id, seasonId: activeTeamSeasonId, ready: workspaceSeasonLoaded && !managementActive });
   const finalSprintEvaluations = evaluationWorkspace.records;
 
   const [selectionRetry, setSelectionRetry] = useState(0);
 
   const assignmentWorkspace = useTeamRecords({ db, user: currentUser, studentId: viewAsStudent?.id, technical: isAdmin, seasonId: seasonLifecycleReady ? activeTeamSeasonId : null,
-    enabled: isAdmin ? ['sprint', 'students'].includes(adminTab) : studentTab === 'sprint', attempt: finalSprintAssignmentsRetry, collectionName: 'finalSprintAssignments' });
+    enabled: !managementActive && (isAdmin ? ['sprint', 'students'].includes(adminTab) : studentTab === 'sprint'), attempt: finalSprintAssignmentsRetry, collectionName: 'finalSprintAssignments' });
   const finalSprintAssignments = assignmentWorkspace.records;
   const finalSprintAssignmentsState = assignmentWorkspace;
   const selectionWorkspace = useTeamRecords({ db, user: currentUser, studentId: viewAsStudent?.id, technical: isAdmin, seasonId: seasonLifecycleReady ? activeTeamSeasonId : null,
-    enabled: workspaceSeasonLoaded, attempt: selectionRetry, collectionName: 'finalSprintSelectionScores' });
+    enabled: workspaceSeasonLoaded && !managementActive, attempt: selectionRetry, collectionName: 'finalSprintSelectionScores' });
   const finalSprintSelections = selectionWorkspace.records;
   const selectionReadError = selectionWorkspace.error;
   const [tournamentDraftState, setTournamentDraftState] = useState({ seasonId: '', loading: true, error: false, record: null });
@@ -1251,7 +1218,7 @@ function App() {
     || isJudgeMode
     || isCommandCenterMode
     || ((adminTab === 'strategy' || studentTab === 'strategy') && ['innovation', 'prototype', 'judge_practice'].includes(strategySubTab))
-    || dashboardNeedsStrategyData;
+    || (!managementActive && dashboardNeedsStrategyData);
   const shouldLoadRobotWorkspaceData =
     isTvOnlyView
     || isPublicMode
@@ -1264,7 +1231,7 @@ function App() {
     || studentTab === 'rounds'
     || ['roundForm', 'missionForm', 'attachmentForm', 'attachmentView', 'robotForm', 'robotView', 'codeForm', 'codeView', 'pitstop'].includes(modal.type)
     || ((adminTab === 'strategy' || studentTab === 'strategy') && ['robot_design', 'judge_practice'].includes(strategySubTab))
-    || dashboardNeedsRobotData;
+    || (!managementActive && dashboardNeedsRobotData);
   useEffect(() => {
     setDiagnosticsContext({ area: currentUser?.type ? (isAdmin ? adminTab : studentTab) : isPublicMode ? 'public' : isTvOnlyView || isPublicTvMode ? 'tv' : 'startup', role: currentUser?.type === 'admin' ? 'technical' : currentUser?.type === 'student' ? 'student' : 'visitor' });
   }, [currentUser?.type, isAdmin, adminTab, studentTab, isPublicMode, isTvOnlyView, isPublicTvMode]);
@@ -1783,18 +1750,6 @@ function App() {
     { id: 'pit_anchor', name: 'Ancora do Pit', icon: <Megaphone size={20}/>, color: 'text-yellow-200', desc: 'Segurou a apresentacao no pit com presenca, ordem e escuta.' },
     { id: 'field_reset_master', name: 'Mestre do Reset', icon: <BatteryCharging size={20}/>, color: 'text-teal-200', desc: 'Deixou robo, anexos e mesa prontos para repetir teste sem bagunca.' },
     { id: 'pressure_driver', name: 'Piloto de Pressao', icon: <Gamepad2 size={20}/>, color: 'text-red-300', desc: 'Executou round sob pressao mantendo ritmo, foco e tomada de decisao.' },
-    { id: 'badge_beggar', name: 'Badge do Mendigo', icon: <HelpCircle size={20}/>, color: 'text-zinc-300', desc: 'Pediu badge com tanta persistencia que ganhou uma badge para pedir menos.', xpBonus: 0 },
-    { id: 'laugh_only', name: 'So Risada', icon: <Smile size={20}/>, color: 'text-pink-200', desc: 'Ficou rindo do caos e ajudou pelo menos o clima da equipe.', xpBonus: 0 },
-    { id: 'premium_laziness', name: 'Preguica Premium', icon: <Pause size={20}/>, color: 'text-slate-300', desc: 'Economizou energia com uma dedicacao quase olimpica.', xpBonus: 0 },
-    { id: 'little_work_fc', name: 'Pouco Trabalho FC', icon: <BatteryLow size={20}/>, color: 'text-orange-200', desc: 'Entregou pouco, opinou muito e saiu com estilo questionavel.', xpBonus: 0 },
-    { id: 'chair_referee', name: 'Fiscal de Cadeira', icon: <Eye size={20}/>, color: 'text-cyan-200', desc: 'Acompanhou tudo sentado, julgando com muita propriedade.', xpBonus: 0 },
-    { id: 'disappeared_at_crunch_time', name: 'Sumiu na Hora H', icon: <EyeOff size={20}/>, color: 'text-violet-200', desc: 'Foi visto antes do trabalho comecar e depois virou misterio.', xpBonus: 0 },
-    { id: 'audience_coach', name: 'Coach da Arquibancada', icon: <Megaphone size={20}/>, color: 'text-yellow-200', desc: 'Deu instrucoes valiosas sem correr o risco de executar nenhuma.', xpBonus: 0 },
-    { id: 'maybe_master', name: 'Mestre do Talvez', icon: <HelpCircle size={20}/>, color: 'text-blue-200', desc: 'Prometeu ajudar daqui a pouco, em algum momento, talvez.', xpBonus: 0 },
-    { id: 'battery_two_percent', name: 'Bateria 2%', icon: <BatteryWarning size={20}/>, color: 'text-red-200', desc: 'Chegou no treino com energia suficiente para respirar e reclamar.', xpBonus: 0 },
-    { id: 'decorative_presence', name: 'Presenca Decorativa', icon: <UserCircle size={20}/>, color: 'text-gray-300', desc: 'Esteve presente no ambiente. A produtividade ainda esta em analise.', xpBonus: 0 },
-    { id: 'secretary', name: 'Secretário', icon: <MailCheck size={20}/>, color: 'text-sky-200', desc: 'Se tem pendência, já mandou e-mail. Cobra, questiona e acompanha tudo: a caixa de entrada que lute!', xpBonus: 0 },
-    { id: 'ghost', name: 'Fantasma', icon: <Ghost size={20}/>, color: 'text-violet-200', desc: 'Entrou na call no modo invisível e se apresentou: “Oi, eu sou o fantasma.” Câmera misteriosa, presença confirmada!', xpBonus: 0 },
   ];
 
   // --- DESAFIO DE INGLÊS: Função do Técnico ---
@@ -1832,7 +1787,7 @@ function App() {
     if (!badge) return;
     try {
       const result = await changeStudentBadge({ db, user: currentUser, studentId: student.id, seasonId: activeTeamSeasonId, badgeId,
-        badgeName: badge.name, bonus: getBadgeXpBonus(badge), removing: hasStudentBadge(student, badgeId), normalizeBadges: normalizeStudentBadges, normalizeAchievementId: (entry) => normalizeBadgeToken(entry.badgeId || entry.id || entry.badgeName) });
+        badgeName: badge.name, bonus: BADGE_XP_BONUS, removing: hasStudentBadge(student, badgeId), normalizeBadges: normalizeStudentBadges, normalizeAchievementId: (entry) => normalizeBadgeToken(entry.badgeId || entry.id || entry.badgeName) });
       syncStudentLocally(result.student);
       void recordActivity({ action: result.amount < 0 ? 'corrigiu uma conquista' : 'entregou uma conquista', category: 'team', title: badge.name, entityId: student.id });
       showNotification('Conquista atualizada.', 'success', { label: 'Desfazer', onClick: async () => {
@@ -2268,64 +2223,6 @@ function App() {
       return true;
   };
 
-  const getLogbookEntryWordCount = (entry) => {
-      if (entry?.wordCount) return entry.wordCount;
-      return (entry?.text || '').trim().split(/\s+/).filter(Boolean).length;
-  };
-
-  const getLogbookEntryPreview = (entry, maxLength = 200) => {
-      const text = entry?.text?.trim() || '';
-      if (text.length <= maxLength) return text;
-      return `${text.slice(0, maxLength).trim()}...`;
-  };
-
-  const getLogbookEntryTags = (entry) => {
-      if (Array.isArray(entry?.tags) && entry.tags.length > 0) return entry.tags;
-      return Array.from(new Set(((entry?.text || '').match(/#[^\s#]+/g) || []).map((tag) => tag.toLowerCase())));
-  };
-
-  const buildLogbookWeekOptions = (entries) => {
-      const options = sortLogbookEntries(entries).reduce((acc, entry) => {
-          const value = String(entry.weekId ?? 'general');
-          if (acc.some((option) => option.value === value)) return acc;
-
-          acc.push({
-              value,
-              label: entry.weekName || `Semana ${entry.weekId || 'Geral'}`
-          });
-          return acc;
-      }, []);
-
-      if (currentWeekData && !options.some((option) => option.value === String(currentWeekData.id))) {
-          options.unshift({ value: String(currentWeekData.id), label: currentWeekData.weekName || 'Semana atual' });
-      }
-
-      return [{ value: 'all', label: 'Todas as semanas' }, ...options];
-  };
-
-  const groupLogbookEntriesByWeek = (entries) => {
-      const grouped = sortLogbookEntries(entries).reduce((acc, entry) => {
-          const key = String(entry.weekId ?? 'general');
-
-          if (!acc[key]) {
-              acc[key] = {
-                  key,
-                  weekId: entry.weekId ?? 0,
-                  weekName: entry.weekName || `Semana ${entry.weekId || 'Geral'}`,
-                  entries: []
-              };
-          }
-
-          acc[key].entries.push(entry);
-          return acc;
-      }, {});
-
-      return Object.values(grouped).sort((left, right) => {
-          if ((right.weekId || 0) !== (left.weekId || 0)) return (right.weekId || 0) - (left.weekId || 0);
-          return getLogbookEntryDate(right.entries[0]) - getLogbookEntryDate(left.entries[0]);
-      });
-  };
-
   const eventsToday = events.filter(e => e.date === localTodayStr);
   const eventsTomorrow = events.filter(e => e.date === localTomorrowStr);
   const urgentEventsCount = eventsToday.length + eventsTomorrow.length;
@@ -2441,6 +2338,7 @@ function App() {
 
     const unsubWorkspaceSeason = onSnapshot(doc(db, "settings", "workspace_season"), (docSnap) => {
         const seasonData = docSnap.exists() ? docSnap.data() : {};
+        setManagementProfile(activeManagementProfile(seasonData));
         const season = seasonData.activeSeason || 'final';
         setPlanningConfig(seasonData.planningConfig || null);
         setSeasonTransitionLock(seasonData.transitionLock || null);
@@ -2955,10 +2853,12 @@ function App() {
   // --- ACTIONS ---
 
   // --- FUNÇÕES DO KANBAN (TAREFAS) ---
-  const createKanbanTask = async ({ text, dueDate = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes, author, draftId, ...extraData }) => {
+  const createKanbanTask = async ({ text, dueDate = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes, completionCriteria = '', participantId, author, draftId, ...extraData }) => {
       if (!text) return;
 
-      const resolvedAuthor = author || (isAdmin ? "Tecnico" : (viewAsStudent?.name || "Equipe"));
+      const assignedStudent = isAdmin && participantId ? students.find((student) => student.id === participantId) : null;
+      if (participantId && !assignedStudent) throw new Error('Escolha um integrante ativo para a tarefa.');
+      const resolvedAuthor = assignedStudent?.name || author || (isAdmin ? "Tecnico" : (viewAsStudent?.name || "Equipe"));
 
       const taskRef = draftId ? doc(db, 'tasks', draftId) : doc(collection(db, "tasks"));
       const taskData = {
@@ -2969,12 +2869,13 @@ function App() {
           author: resolvedAuthor,
           createdBy: isAdmin ? adminProfile?.name || 'Técnico' : viewAsStudent?.name || 'Equipe',
           createdById: currentUser?.uid || viewAsStudent?.id || '',
-          participants: students.filter((student) => resolvedAuthor.split(',').map((name) => name.trim()).includes(student.name)).map((student) => ({ id: student.id, name: student.name })),
+          participants: (assignedStudent ? [assignedStudent] : students.filter((student) => resolvedAuthor.split(',').map((name) => name.trim()).includes(student.name))).map((student) => ({ id: student.id, name: student.name })),
           dueDate,
           tag,
           priority,
           gearReward: isAdmin ? validateTaskGearReward(Number(gearReward)) : 0,
           estimatedMinutes: parseEffortMinutes(estimatedMinutes),
+          ...(completionCriteria ? { completionCriteria } : {}),
           ...extraData
       };
       await runTransaction(db, async (transaction) => {
@@ -2995,11 +2896,14 @@ function App() {
       });
   };
 
-  const handleAddTask = async ({ text, dueDate = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes }, { draftId } = {}) => {
+  const handleAddTask = async ({ text, dueDate = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes, completionCriteria = '', participantId }, { draftId } = {}) => {
       const normalizedText = text.trim();
       if (!normalizedText) return false;
 
       try {
+          const criteria = completionCriteria.trim();
+          if (managementActive && (!criteria || criteria.length > 320)) throw new Error('Escreva o critério de conclusão em até 320 caracteres.');
+          if (managementActive && isAdmin && !participantId) throw new Error('Selecione o responsável pela nova tarefa.');
           await createKanbanTask({
               text: normalizedText,
               dueDate,
@@ -3007,6 +2911,8 @@ function App() {
               priority,
               gearReward,
               estimatedMinutes,
+              completionCriteria: criteria,
+              participantId,
               draftId,
           });
           return true;
@@ -3055,6 +2961,7 @@ function App() {
   // --- FUNCOES DA LIDERANCA ---
   const handleWeeklyLeaderPenaltySubmit = async (event) => {
       event.preventDefault();
+      if (managementActive) return;
 
       if (!isWeeklyLeader || !viewAsStudent?.id) {
           showNotification("Apenas o lider da semana pode aplicar essa penalizacao.", "error");
@@ -3501,6 +3408,7 @@ const handleDeleteRound = async (id) => {
       
       // Verifica se estamos editando ou criando
       const isEditing = modal.data?.id;
+      const registerStandby = managementActive && !isEditing && fd.has('registerStandby');
 
       // A imagem agora já vem processada e redimensionada pelo Crop e está em modal.data.avatarImage
       const avatarImage = modal.data?.avatarImage || null;
@@ -3514,7 +3422,7 @@ const handleDeleteRound = async (id) => {
           password: fd.get('password'), 
           avatarImage: avatarImage, // Novo campo para a foto
           // Mantém os outros campos se estiver editando
-          ...(!isEditing ? { status: 'active', xp: 0, totalClasses: 0, attendedClasses: 0, station: null, submission: null, badges: [], englishChallengeUnlocked: false, joinedAt: new Date().toISOString() } : {}),
+          ...(!isEditing ? { status: registerStandby ? 'inactive' : 'active', xp: 0, totalClasses: 0, attendedClasses: 0, station: null, submission: null, badges: [], englishChallengeUnlocked: false, joinedAt: new Date().toISOString() } : {}),
 
       };
 
@@ -3527,7 +3435,7 @@ const handleDeleteRound = async (id) => {
           } else {
               // Cria novo aluno
               await addDoc(collection(db, "students"), studentData);
-              showNotification("Aluno cadastrado com acesso!"); 
+              showNotification(registerStandby ? 'Cadastro inativo salvo. Inclua-o em Avisos e suplentes.' : 'Aluno cadastrado com acesso!');
           }
           void recordActivity({
               action: isEditing ? 'atualizou o perfil de um integrante' : 'cadastrou um novo integrante',
@@ -4661,17 +4569,18 @@ const handleDeleteRound = async (id) => {
 
   const handleSeasonTransition = async (event) => {
     event.preventDefault();
-    if (!isAdmin || !workspaceSeasonLoaded || isTransitioningSeason) return;
+    if (currentUser?.type !== 'admin' || !isAdmin || !workspaceSeasonLoaded || isTransitioningSeason) return;
     const form = new FormData(event.currentTarget);
-    const options = seasonTransitionLock?.options || { currentName: String(form.get('currentSeasonName') || '').trim(), nextName: String(form.get('nextSeasonName') || '').trim(), studentIds: form.getAll('nextStudentIds').map(String), startDate: String(form.get('nextStartDate') || ''), carryTasks: form.has('carryTasks'), carryEvents: form.has('carryEvents'), carryProject: form.has('carryProject') };
+    const options = seasonTransitionLock?.options || { currentName: String(form.get('currentSeasonName') || '').trim(), nextName: String(form.get('nextSeasonName') || '').trim(), studentIds: form.getAll('nextStudentIds').map(String), startDate: String(form.get('nextStartDate') || ''), carryTasks: form.has('carryTasks'), carryEvents: form.has('carryEvents'), carryProject: form.has('carryProject'), managementVersion: form.has('nextManagement') ? MANAGEMENT_VERSION : 0 };
     if (!options.currentName || !options.nextName || !validDate(options.startDate) || !options.studentIds.length || !form.has('reviewedTransition')) { showNotification('Confira os nomes, a data e os integrantes da próxima equipe.', 'error'); return; }
     if (reportsWorkspace.enabled && (reportsWorkspace.loading || reportsWorkspace.error)) { showNotification('Aguarde os relatórios carregarem antes de encerrar.', 'error'); return; }
     setIsTransitioningSeason(true);
     try {
       const next = await transitionSeason({ db, seasonId: activeTeamSeasonId || 'legacy', options, actor: adminProfile?.name || 'Técnico', weeklyStats: teamSeasonStats, planningConfig: effectivePlanning, reportCount: reportsWorkspace.reports.filter((item) => (item.seasonId || 'legacy') === (activeTeamSeasonId || 'legacy')).length });
       setActiveTeamSeasonId(next.id); setActiveTeamSeasonName(next.name); setSeasonLifecycleReady(true); setWorkspaceSeason('rotation');
+      setManagementProfile(next.managementProfile || null);
       browserStorage.setItem('newgears_active_season_id', next.id); browserStorage.setItem('newgears_active_season_name', next.name); browserStorage.setItem('newgears_workspace_season', 'rotation');
-      setModal({ type: null, data: null }); setAdminTab('rotation'); showNotification('Temporada arquivada e próximo ciclo preparado.');
+      setModal({ type: null, data: null }); setAdminTab(next.managementProfile ? 'overview' : 'rotation'); showNotification('Temporada arquivada e próximo ciclo preparado.');
     } catch (error) { showNotification(error.message + ' Reabra o encerramento para retomar, se necessário.', 'error'); }
     finally { setIsTransitioningSeason(false); }
   };
@@ -4707,9 +4616,12 @@ const handleDeleteRound = async (id) => {
 
   const trainingWorkspaceTab = { id: 'training', label: 'Central de treino', icon: <Timer size={16} />, description: 'Planeje um objetivo, treine com foco e registre suas descobertas com checklist e cronômetro.' };
   const competitionWorkspaceTab = { id: 'competition', label: 'Central de competição', icon: <Trophy size={16} />, description: 'Modalidade configurável, programação do evento, checklist do pit e preparação com evidências.' };
+  const conductWorkspaceTab = { id: 'discipline', label: 'Convivência', icon: <Shield size={16} />, description: 'Combinados, ocorrências confirmadas e revisão de permanência.' };
   const adminWorkspaceTabs = [
       { id: 'giro_knowledge', label: 'Biblioteca do Giro', icon: <BookOpen size={16} />, description: 'Cadastre rúbricas, orientações do torneio e materiais para o Giro consultar.', pill: 'Materiais', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
-      { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, description: 'Resumo da equipe, indicadores e preparação para o torneio.' },
+      { id: 'overview', label: managementActive ? 'Hoje' : 'Visão geral', icon: <LayoutDashboard size={16} />, description: managementActive ? 'Programação, chamada, prioridades e fechamento do treino.' : 'Resumo da equipe, indicadores e preparação para o torneio.' },
+      ...(currentUser?.type === 'admin' ? [{ id: 'preview_next_season', label: 'Testar próxima temporada', icon: <Flag size={16} />, description: 'Prévia com dados fictícios para técnico e aluno.' }] : []),
+      ...(currentUser?.type === 'admin' && managementActive ? [{ id: 'management_contacts', label: 'Avisos e suplentes', icon: <Mail size={16} />, description: 'Endereços de avisos e integrantes em formação para uma vaga.' }] : []),
       trainingWorkspaceTab,
       competitionWorkspaceTab,
       { id: 'shop', label: 'Loja New Gears', icon: <Sparkles size={16} />, description: 'Conheça o Giro e personalize seu perfil com Gears conquistados nas contribuições.', pill: 'Giro', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
@@ -4722,9 +4634,9 @@ const handleDeleteRound = async (id) => {
       { id: 'strategy', label: 'Estrategia', icon: <Lightbulb size={16} />, description: 'Projeto, impacto, ideias e narrativa que os juizes entendem rapido.', pillTone: 'border-purple-500/20 bg-purple-500/10 text-purple-200', activeClass: 'bg-purple-500 text-white shadow-lg shadow-purple-900/20', inactiveClass: 'text-gray-400 hover:text-purple-300 hover:bg-purple-500/10' },
       { id: 'rounds', label: 'Robo', icon: <ListTodo size={16} />, description: 'Saidas, anexos, codigo e evolucao do robo em linguagem de equipe.', pillTone: 'border-blue-500/20 bg-blue-500/10 text-blue-200', activeClass: 'bg-blue-600 text-white shadow-lg shadow-blue-900/20', inactiveClass: 'text-gray-400 hover:text-blue-300 hover:bg-blue-500/10' },
       { id: 'rubrics', label: 'Rubricas FLL', icon: <Scale size={16} />, description: 'Acompanhamento dos critérios FLL atuais. Para outras modalidades, configure a Central de competição.', pill: `${overallRubricAverage}/4`, pillTone: 'border-gray-400/20 bg-gray-400/10 text-gray-100', activeClass: 'bg-gray-300 text-black shadow-lg shadow-gray-900/20', inactiveClass: 'text-gray-400 hover:text-white hover:bg-white/5' },
-      { id: 'discipline', label: 'Disciplina', icon: <Shield size={16} />, description: 'Perdas de XP, reincidencia e ranking de consistencia da equipe.', badge: (pendingLeaderPenaltyRequests.length + disciplineAlerts.length) > 0 ? pendingLeaderPenaltyRequests.length + disciplineAlerts.length : null, pillTone: pendingLeaderPenaltyRequests.length > 0 || disciplineAlerts.length > 0 ? 'border-red-500/20 bg-red-500/10 text-red-200' : 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200', activeClass: 'bg-red-500 text-white shadow-lg shadow-red-900/20', inactiveClass: 'text-gray-400 hover:text-red-300 hover:bg-red-500/10' },
+      ...(managementActive ? (currentUser?.type === 'admin' ? [conductWorkspaceTab] : []) : [{ id: 'discipline', label: 'Disciplina', icon: <Shield size={16} />, description: 'Perdas de XP, reincidencia e ranking de consistencia da equipe.', badge: (pendingLeaderPenaltyRequests.length + disciplineAlerts.length) > 0 ? pendingLeaderPenaltyRequests.length + disciplineAlerts.length : null, pillTone: pendingLeaderPenaltyRequests.length > 0 || disciplineAlerts.length > 0 ? 'border-red-500/20 bg-red-500/10 text-red-200' : 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200', activeClass: 'bg-red-500 text-white shadow-lg shadow-red-900/20', inactiveClass: 'text-gray-400 hover:text-red-300 hover:bg-red-500/10' }]),
       { id: 'kanban', label: 'Kanban', icon: <ClipboardList size={16} />, description: 'Fluxo da semana, prioridades e entregas sem cara de planilha.', badge: urgentTasksCount > 0 ? urgentTasksCount : null, pillTone: 'border-orange-500/20 bg-orange-500/10 text-orange-200', activeClass: 'bg-orange-500 text-white shadow-lg shadow-orange-900/20', inactiveClass: 'text-gray-400 hover:text-orange-300 hover:bg-orange-500/10' },
-      { id: 'logbook', label: 'Diario', icon: <Book size={16} />, description: 'Memoria viva do time com testes, aprendizados e mini vitorias.', pillTone: 'border-yellow-500/20 bg-yellow-500/10 text-yellow-200', activeClass: 'bg-yellow-500 text-black shadow-lg shadow-yellow-900/20', inactiveClass: 'text-gray-400 hover:text-yellow-300 hover:bg-yellow-500/10' },
+      { id: 'logbook', label: 'Diário', icon: <Book size={16} />, description: 'Memoria viva do time com testes, aprendizados e mini vitorias.', pillTone: 'border-yellow-500/20 bg-yellow-500/10 text-yellow-200', activeClass: 'bg-yellow-500 text-black shadow-lg shadow-yellow-900/20', inactiveClass: 'text-gray-400 hover:text-yellow-300 hover:bg-yellow-500/10' },
       { id: 'agenda', label: 'Agenda', icon: <CalendarDays size={16} />, description: 'Prazos, encontros e checkpoints da equipe em modo missao.', badge: urgentEventsCount > 0 ? urgentEventsCount : null, pillTone: 'border-indigo-500/20 bg-indigo-500/10 text-indigo-200', activeClass: 'bg-indigo-500 text-white shadow-lg shadow-indigo-900/20', inactiveClass: 'text-gray-400 hover:text-indigo-300 hover:bg-indigo-500/10' },
       { id: 'showcase', label: 'Vitrine', icon: <MonitorPlay size={16} />, description: 'Curadoria das fotos, torneio e QR Codes exibidos para a escola.', pill: `${galleryPhotos.length} fotos`, pillTone: 'border-yellow-500/20 bg-yellow-500/10 text-yellow-200', activeClass: 'bg-yellow-500 text-black shadow-lg shadow-yellow-900/20', inactiveClass: 'text-gray-400 hover:text-yellow-300 hover:bg-yellow-500/10' },
       { id: 'history', label: 'Historico', icon: <History size={16} />, description: 'Registro coletivo com autor, data e alteracoes feitas no sistema.', pillTone: 'border-cyan-500/20 bg-cyan-500/10 text-cyan-200', activeClass: 'bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-900/20', inactiveClass: 'text-gray-400 hover:text-cyan-300 hover:bg-cyan-500/10' },
@@ -4733,7 +4645,8 @@ const handleDeleteRound = async (id) => {
   ].filter((tab) => !['history', 'report_recipients', 'season_history', 'operations', 'giro_knowledge'].includes(tab.id) || currentUser?.type === 'admin');
 
   const studentWorkspaceTabs = [
-      { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, description: 'Seu perfil, conquistas, progresso e resumo da equipe.' },
+      { id: 'overview', label: managementActive ? 'Hoje' : 'Visão geral', icon: <LayoutDashboard size={16} />, description: managementActive ? 'Suas tarefas, a programação e o fechamento do treino.' : 'Seu perfil, conquistas, progresso e resumo da equipe.' },
+      ...(managementActive ? [conductWorkspaceTab] : []),
       trainingWorkspaceTab,
       competitionWorkspaceTab,
       { id: 'shop', label: 'Loja New Gears', icon: <Sparkles size={16} />, description: 'Conheça o Giro e personalize seu perfil com Gears conquistados nas contribuições.', pill: 'Giro', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
@@ -4744,8 +4657,8 @@ const handleDeleteRound = async (id) => {
       { id: 'strategy', label: 'Estrategia', icon: <Lightbulb size={16} />, description: 'Entenda o projeto, o impacto e o caminho competitivo do time.', pillTone: 'border-purple-500/20 bg-purple-500/10 text-purple-200', activeClass: 'bg-purple-500 text-white shadow-lg shadow-purple-900/20', inactiveClass: 'text-gray-400 hover:text-purple-300 hover:bg-purple-500/10' },
       { id: 'rubrics', label: 'Rubricas FLL', icon: <Scale size={16} />, description: 'Consulte os critérios FLL atuais. A Central de competição acompanha outras modalidades.', pill: `${overallRubricAverage}/4`, pillTone: 'border-gray-400/20 bg-gray-400/10 text-gray-100', activeClass: 'bg-gray-300 text-black shadow-lg shadow-gray-900/20', inactiveClass: 'text-gray-400 hover:text-white hover:bg-white/5' },
       { id: 'rounds', label: 'Robo', icon: <ListTodo size={16} />, description: 'Rounds, estrategia de mesa, codigo e anexos do robo.', pillTone: 'border-blue-500/20 bg-blue-500/10 text-blue-200', activeClass: 'bg-blue-600 text-white shadow-lg shadow-blue-900/20', inactiveClass: 'text-gray-400 hover:text-blue-300 hover:bg-blue-500/10' },
-      { id: 'kanban', label: STUDENT_TASKS_LABEL, icon: <ClipboardList size={16} />, description: 'Seu quadro da semana para agir sem se perder nas entregas.', badge: urgentTasksCount > 0 ? urgentTasksCount : null, pillTone: 'border-orange-500/20 bg-orange-500/10 text-orange-200', activeClass: 'bg-orange-500 text-white shadow-lg shadow-orange-900/20', inactiveClass: 'text-gray-400 hover:text-orange-300 hover:bg-orange-500/10' },
-      { id: 'logbook', label: 'Diario', icon: <Book size={16} />, description: 'Guarde o que aprendeu, testou e melhorou na temporada.', pillTone: 'border-yellow-500/20 bg-yellow-500/10 text-yellow-200', activeClass: 'bg-yellow-500 text-black shadow-lg shadow-yellow-900/20', inactiveClass: 'text-gray-400 hover:text-yellow-300 hover:bg-yellow-500/10' },
+      { id: 'kanban', label: managementActive ? 'Kanban' : STUDENT_TASKS_LABEL, icon: <ClipboardList size={16} />, description: 'Seu quadro da semana para agir sem se perder nas entregas.', badge: urgentTasksCount > 0 ? urgentTasksCount : null, pillTone: 'border-orange-500/20 bg-orange-500/10 text-orange-200', activeClass: 'bg-orange-500 text-white shadow-lg shadow-orange-900/20', inactiveClass: 'text-gray-400 hover:text-orange-300 hover:bg-orange-500/10' },
+      { id: 'logbook', label: 'Diário', icon: <Book size={16} />, description: 'Guarde o que aprendeu, testou e melhorou na temporada.', pillTone: 'border-yellow-500/20 bg-yellow-500/10 text-yellow-200', activeClass: 'bg-yellow-500 text-black shadow-lg shadow-yellow-900/20', inactiveClass: 'text-gray-400 hover:text-yellow-300 hover:bg-yellow-500/10' },
       { id: 'agenda', label: 'Agenda', icon: <CalendarDays size={16} />, description: 'Prazos, encontros e marcos importantes da equipe.', badge: urgentEventsCount > 0 ? urgentEventsCount : null, pillTone: 'border-indigo-500/20 bg-indigo-500/10 text-indigo-200', activeClass: 'bg-indigo-500 text-white shadow-lg shadow-indigo-900/20', inactiveClass: 'text-gray-400 hover:text-indigo-300 hover:bg-indigo-500/10' },
   ];
 
@@ -4769,10 +4682,10 @@ const handleDeleteRound = async (id) => {
 
   const getWorkspaceSceneTopPadding = (tabId) => workspaceSceneTopPaddingMap[tabId] || 'pt-10 md:pt-12';
 
-  const currentWorkspaceTabs = isAdmin ? adminWorkspaceTabs : studentWorkspaceTabs;
+  const currentWorkspaceTabs = (isAdmin ? adminWorkspaceTabs : studentWorkspaceTabs).filter((tab) => seasonTab(tab.id, managementActive) === tab.id);
   const currentWorkspaceTab = currentWorkspaceTabs.find((tab) => tab.id === (isAdmin ? adminTab : studentTab));
   const trainingScope = JSON.stringify([currentUser?.type, currentUser?.studentId || currentUser?.data?.id || currentUser?.uid || currentUser?.name, activeTeamSeasonId || 'legacy']);
-  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} students={students} scoreHistory={scoreHistory} onNavigate={navigateWorkspace} /></Suspense>;
+  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} generalSeason={managementActive} students={students} scoreHistory={scoreHistory} onNavigate={navigateWorkspace} /></Suspense>;
   const workspaceProfileStudent = viewAsStudent || (currentUser?.type === 'student' ? currentUser.data || { name: currentUser.name } : null);
   const navigateWorkspace = (tabId, { keepAttention = false } = {}) => {
       setQuickAction('');
@@ -6236,14 +6149,13 @@ const handleFileSelect = (e) => {
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
                         {BADGES_LIST.map(badge => {
                             const hasBadge = hasStudentBadge(modal.data, badge.id);
-                            const badgeXp = getBadgeXpBonus(badge);
                             return (
                                 <div key={badge.id} className={`relative flex min-h-[132px] flex-col items-center rounded-xl border p-3 text-center transition-all ${hasBadge ? 'bg-gradient-to-br from-white/5 to-transparent border-yellow-500/30' : 'bg-black/40 border-white/5 opacity-55 grayscale'}`}>
                                     <div className={`mb-2 ${hasBadge ? badge.color : 'text-gray-500'}`}>{badge.icon}</div>
                                     <span className="text-[10px] font-bold text-white leading-tight">{badge.name}</span>
                                     <p className={`mt-2 text-[10px] leading-snug ${hasBadge ? 'text-gray-300' : 'text-gray-500'}`}>{badge.desc}</p>
-                                    <span className={`mt-auto rounded-full border px-2 py-0.5 text-[9px] font-black ${badgeXp > 0 ? 'border-yellow-500/20 bg-yellow-500/10 text-yellow-100' : 'border-white/10 bg-white/5 text-gray-400'}`}>
-                                      {badgeXp > 0 ? `+${badgeXp} XP` : '0 XP'}
+                                    <span className="mt-auto rounded-full border border-yellow-500/20 bg-yellow-500/10 px-2 py-0.5 text-[9px] font-black text-yellow-100">
+                                      +{BADGE_XP_BONUS} XP
                                     </span>
                                     {hasBadge && <div className="absolute top-2 right-2 w-1.5 h-1.5 bg-green-500 rounded-full shadow-[0_0_5px_rgba(34,197,94,1)]"></div>}
                                 </div>
@@ -6281,7 +6193,7 @@ const handleFileSelect = (e) => {
               <div className="rounded-[24px] border border-cyan-300/15 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(15,23,42,0.5)_58%,rgba(16,185,129,0.08))] p-5">
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-200/75">Ciclo da equipe</p>
                 <h2 className="mt-2 text-2xl font-black text-white">Encerrar e iniciar temporada</h2>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Os registros de tarefas, agenda, rodízio da reta final e avaliações serão marcados como histórico. A próxima temporada começa no modo Rodízio.</p>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Tarefas, agenda, rodízio e avaliações ficam no histórico. Confira quem segue e quais recursos entram no novo ciclo.</p>
               </div>
 
               <form onSubmit={handleSeasonTransition} className="space-y-4">
@@ -6327,7 +6239,7 @@ const handleFileSelect = (e) => {
                   <button type="button" onClick={() => { closeModal(); setAdminTab('season_history'); }} disabled={isTransitioningSeason} className="mr-auto rounded-full border border-cyan-300/15 bg-cyan-300/[0.06] px-4 py-3 text-xs font-bold text-cyan-100 transition hover:bg-cyan-300/10 disabled:opacity-50">Abrir histórico completo</button>
                   <button type="button" onClick={closeModal} disabled={isTransitioningSeason} className="rounded-full border border-white/10 bg-white/5 px-5 py-3 text-xs font-bold text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50">Agora não</button>
                   <button type="submit" disabled={isTransitioningSeason || !workspaceSeasonLoaded} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-300 to-emerald-300 px-5 py-3 text-xs font-black text-slate-950 shadow-lg shadow-cyan-950/20 transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60">
-                    {isTransitioningSeason ? <><Loader2 size={15} className="animate-spin" /> Arquivando…</> : !workspaceSeasonLoaded ? 'Carregando temporada…' : <><RotateCcw size={15} /> Arquivar e iniciar Rodízio</>}
+                    {isTransitioningSeason ? <><Loader2 size={15} className="animate-spin" /> Arquivando…</> : !workspaceSeasonLoaded ? 'Carregando temporada…' : <><RotateCcw size={15} /> Arquivar e iniciar próximo ciclo</>}
                   </button>
                 </div>
               </form>
@@ -6367,6 +6279,8 @@ const handleFileSelect = (e) => {
         <input name="specialty" defaultValue={modal.data?.specialty || ''} className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-white outline-none transition focus:border-emerald-400/50 focus:ring-2 focus:ring-emerald-400/10" placeholder="Ex.: engenharia, pesquisa, organização" />
         <p className="mt-2 text-[11px] leading-relaxed text-gray-500">A área em que o aluno mais contribui. Use isso para orientar a estação fixa.</p>
     </div>
+
+    {managementActive && !modal.data?.id && <label className="flex items-start gap-2 rounded-2xl border border-white/10 p-3 text-sm text-slate-200"><input className="mt-1" name="registerStandby" type="checkbox" /> Cadastrar sem acesso ativo, para a lista de suplentes</label>}
 
     <div className="rounded-[24px] border border-amber-400/10 bg-amber-400/[0.035] p-4">
         <div className="mb-3 flex items-center gap-2 text-amber-200">
@@ -7440,9 +7354,19 @@ const handleFileSelect = (e) => {
   };
 
   const openLinkedTask = (taskId) => { setAttentionTarget((current) => ({ kind: "linked", taskId, revision: current.revision + 1 })); navigateWorkspace("kanban", { keepAttention: true }); };
+  const managementDate = teamDay(new Date(workspaceNow));
+  const managementCanUsePrivate = reportsWorkspace.enabled && (currentUser?.type === 'admin' || !isAdmin);
+  const renderManagement = (section) => <Suspense fallback={<LazyPanelFallback label="Abrindo a gestão da temporada…" />}>
+    <ManagementLive key={trainingScope + '/' + section} section={section} profile={managementProfile} seasons={teamSeasons} name={activeTeamSeasonName} date={managementDate}
+      technical={currentUser?.type === 'admin'} authenticated={managementCanUsePrivate} student={viewAsStudent} students={allStudents} tasks={tasks} events={events} tokenForCoach={tokenForCoach}
+      attendance={attendanceSessions.find((session) => session.date === managementDate)}
+      isTrainingDay={effectivePlanning.trainingDays.includes(new Date(managementDate + 'T12:00:00Z').getUTCDay()) && rotationSchedule.some((week) => managementDate >= week.startDate && managementDate <= week.endDate)}
+      onNavigate={(id) => id === 'attendance' ? setModal({ type: 'attendance' }) : navigateWorkspace(id)}
+      onNewTask={() => { setTaskComposerRequest((value) => value + 1); navigateWorkspace('kanban'); }} onOpenTask={openLinkedTask} />
+  </Suspense>;
 
   const kanbanViewProps = {
-      user: currentUser, seasonId: activeTeamSeasonId || "legacy", initialShowWorkload: attentionTarget.kind === "workload",
+      user: currentUser, seasonId: activeTeamSeasonId || "legacy", criteriaEnabled: managementActive, initialShowWorkload: attentionTarget.kind === "workload",
       onSaveCapacity: (studentId, minutes, expected) => saveWeeklyCapacity({ db, user: currentUser, studentId, minutes, expected }),
       initialTaskId: attentionTarget.taskId || "",
       initialAttention: ['blocked', 'urgent', 'review', 'mine', 'linked'].includes(attentionTarget.kind) ? attentionTarget.kind : 'all',
@@ -7470,6 +7394,7 @@ const handleFileSelect = (e) => {
   };
 
   const logbookViewProps = {
+      generalSeason: managementActive,
       quickFocus: quickAction === 'diary', onQuickFocusHandled: completeQuickAction,
       tasks, student: viewAsStudent, onOpenTask: openLinkedTask,
       seasonId: activeTeamSeasonId || 'legacy',
@@ -7498,12 +7423,13 @@ const handleFileSelect = (e) => {
       getLogbookStudentId,
       getLogbookEntryPreview,
       sortLogbookEntries,
-      buildLogbookWeekOptions,
+      buildLogbookWeekOptions: (entries) => buildLogbookWeekOptions(entries, currentWeekData),
       handleDeleteLogbookEntry,
       handleLogbookSubmit
   };
 
   const agendaViewProps = {
+      seasonTools: managementActive ? { tasks, students, date: managementDate, onOpenTask: openLinkedTask } : null,
       events,
       agendaSearchQuery,
       setAgendaSearchQuery,
@@ -7608,7 +7534,7 @@ const handleFileSelect = (e) => {
 
   // --- RENDER PRINCIPAL (SÓ CHEGA AQUI SE ESTIVER LOGADO) ---
   return (
-    <ScoreEvolutionChartContext.Provider value={{ db, rounds, scoreHistory, showNotification, user: currentUser, seasonId: activeTeamSeasonId || 'legacy' }}><GearExperienceProvider key={`${currentUser.type}:${currentUser.studentId || currentUser.data?.id || currentUser.uid || currentUser.name}:${activeTeamSeasonId || 'legacy'}`} db={db} user={currentUser} student={viewAsStudent} teamMembers={students.filter(isActiveStudent).map(workshopMember)} seasonId={activeTeamSeasonId || 'legacy'} isLiteMode={isLiteMode} companionContext={{ page: isAdmin ? adminTab : studentTab, today, tasks, events, readiness: commandCenterReadinessScore }} onNavigate={(page) => { const tabs = isAdmin ? adminWorkspaceTabs : studentWorkspaceTabs; if (tabs.some((tab) => tab.id === page)) { if (isAdmin) setAdminTab(page); else setStudentTab(page); } }} aiContext={{ season: activeTeamSeasonName, project: projectSummary, robots: robotVersions, attachments, codes: codeSnippets }} onOpenKnowledge={() => setAdminTab('giro_knowledge')} onOpenShop={() => isAdmin ? setAdminTab('shop') : setStudentTab('shop')}>
+    <ScoreEvolutionChartContext.Provider value={{ db, rounds, scoreHistory, showNotification, user: currentUser, seasonId: activeTeamSeasonId || 'legacy' }}><GearExperienceProvider key={`${currentUser.type}:${currentUser.studentId || currentUser.data?.id || currentUser.uid || currentUser.name}:${activeTeamSeasonId || 'legacy'}`} db={db} user={currentUser} student={viewAsStudent} teamMembers={students.filter(isActiveStudent).map(workshopMember)} seasonId={activeTeamSeasonId || 'legacy'} isLiteMode={isLiteMode} companionContext={{ page: isAdmin ? adminTab : studentTab, today, tasks, events, generalSeason: managementActive, readiness: managementActive ? undefined : commandCenterReadinessScore }} onNavigate={(page) => { const tabs = isAdmin ? adminWorkspaceTabs : studentWorkspaceTabs; if (tabs.some((tab) => tab.id === page)) { if (isAdmin) setAdminTab(page); else setStudentTab(page); } }} aiContext={{ season: activeTeamSeasonName, project: projectSummary, robots: robotVersions, attachments, codes: codeSnippets }} onOpenKnowledge={() => setAdminTab('giro_knowledge')} onOpenShop={() => isAdmin ? setAdminTab('shop') : setStudentTab('shop')}>
     <div className={`newgears-shell newgears-workspace min-h-screen text-white selection:bg-yellow-300 selection:text-slate-950 pb-20 relative overflow-hidden ${isLiteMode ? 'newgears-lite-mode' : ''}`}>
       {/* Estilo da Animação de Fundo */}
       <div className="newgears-floating-layer">
@@ -7739,7 +7665,6 @@ const handleFileSelect = (e) => {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {BADGES_LIST.map(badge => {
                 const hasBadge = hasStudentBadge(badgeStudent, badge.id);
-                const badgeXp = getBadgeXpBonus(badge);
                 return (
                   <button
                     key={badge.id}
@@ -7759,8 +7684,8 @@ const handleFileSelect = (e) => {
                     <p className={`mt-2 text-center text-[10px] leading-snug ${hasBadge ? 'text-gray-300' : 'text-gray-500'}`}>
                       {badge.desc}
                     </p>
-                    <span className={`mt-auto rounded-full border px-2 py-0.5 text-[9px] font-black ${badgeXp > 0 ? 'border-yellow-500/20 bg-yellow-500/10 text-yellow-100' : 'border-white/10 bg-white/5 text-gray-400'}`}>
-                      {badgeXp > 0 ? `+${badgeXp} XP` : '0 XP'}
+                    <span className="mt-auto rounded-full border border-yellow-500/20 bg-yellow-500/10 px-2 py-0.5 text-[9px] font-black text-yellow-100">
+                      +{BADGE_XP_BONUS} XP
                     </span>
                     {hasBadge && (
                        <div className="absolute top-2 right-2">
@@ -7797,6 +7722,7 @@ const handleFileSelect = (e) => {
           key={`${currentUser.type}:${currentUser.studentId || currentUser.data?.id || currentUser.uid || currentUser.name}`}
           accountKey={`${currentUser.type}:${currentUser.studentId || currentUser.data?.id || currentUser.uid || currentUser.name}`}
           tabs={currentWorkspaceTabs}
+          managementActive={managementActive}
           activeId={isAdmin ? adminTab : studentTab}
           onNavigate={navigateWorkspace}
           open={workspaceMenuOpen}
@@ -7825,11 +7751,11 @@ const handleFileSelect = (e) => {
             <div className="workspace-tools__panel flex items-center gap-2 md:gap-3 flex-wrap justify-start">
               
               {/* --- CONTADOR COMPACTO --- */}
-              <Countdown 
+              {!managementActive && <Countdown
                   targetDate={showcaseSettings.tournamentTarget}
                   title="TORNEIO" 
                   compact={true} 
-              />
+              />}
 
               <button
                 onClick={toggleVisualTheme}
@@ -7881,7 +7807,7 @@ const handleFileSelect = (e) => {
                       {teamMoods.length > 0 ? `${teamAverage}%` : 'Check-in'}
                   </span>
               </button>
-              {isAdmin && (
+              {!managementActive && isAdmin && (
                 <button
                   onClick={toggleAdminHeroPanel}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all border ${
@@ -7909,21 +7835,21 @@ const handleFileSelect = (e) => {
                   <span className="font-bold text-xs">{adminPanelState.compact ? 'Layout Completo' : 'Modo Compacto'}</span>
                 </button>
               )}
-              <button
+              {!managementActive && <button
                 onClick={toggleDashboardPanel}
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-all border ${isDashboardPanelVisible ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 shadow-[0_0_15px_rgba(34,211,238,0.15)]' : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'}`}
                 title={isDashboardPanelVisible ? `Ocultar resumo (${visibleWorkspacePanelCount} blocos ativos)` : 'Mostrar resumo rapido'}
               >
                   <LayoutDashboard size={18} />
                   <span className="font-bold text-xs">{isDashboardPanelVisible ? `Resumo (${visibleWorkspacePanelCount})` : 'Resumo Rapido'}</span>
-              </button>
+              </button>}
               {/* --- BOTÃƒÆ’O MODO TV (TODOS PODEM ACESSAR) --- */}
-              <button 
+              {!managementActive && <button
                 onClick={openTvMode} 
                 className="bg-fuchsia-500/10 border border-fuchsia-500/20 text-fuchsia-400 p-2 rounded-full hover:bg-fuchsia-500 hover:text-white transition-all md:px-4 md:py-2 md:rounded-lg flex items-center gap-2 shadow-[0_0_15px_rgba(217,70,239,0.15)]"
               >
                   <MonitorPlay size={18} /> <span className="hidden md:inline text-xs font-bold uppercase tracking-wider">Modo TV</span>
-              </button>
+              </button>}
 
               {/* 2. BOTÃO MÁGICO DAS CAPITÃS (Sofia e Heloise) */}
               {viewAsStudent && (viewAsStudent.name === 'Sofia' || viewAsStudent.name === 'Heloise') && (
@@ -8012,12 +7938,13 @@ const handleFileSelect = (e) => {
         <main id="workspace-content" tabIndex={-1} aria-label={currentWorkspaceTab?.label} className={`newgears-stage workspace-section-anchor max-w-[1600px] mx-auto animate-in fade-in duration-500 ${adminPanelState.compact ? 'p-4 md:p-6' : 'p-4 md:p-8'}`}>
           {!adminPanelState.compact && adminTab !== 'overview' && <WorkspaceContent render={renderUrgentEventsBanner} />}
 
-          {adminTab !== 'training' && <TrainingQuickActions technical onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("urgent")} />}
-          {adminTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} onNavigate={navigateWorkspace} /></Suspense>}
+          {!managementActive && adminTab !== 'training' && adminTab !== 'preview_next_season' && <TrainingQuickActions technical onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("urgent")} />}
+          {adminTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {adminTab === 'competition' && renderCompetitionWorkspace()}
           <div className="mb-6" hidden={adminTab !== 'overview'}>
-            {adminTab === 'overview' && <><WorkspaceBriefing technical name={adminProfile?.name} students={students} tasks={tasks} events={events} today={localTodayStr} season={activeTeamSeasonName} onNavigate={navigateWorkspace} onOpenTask={openLinkedTask} readiness={commandCenterReadinessScore} onNewTask={() => { setTaskComposerRequest((value) => value + 1); navigateWorkspace('kanban'); }} onNewEvent={() => setModal({ type: 'eventForm' })} /><WorkspaceActionQueue items={adminActionQueueItems} /><TeamLearningGoals tasks={tasks} students={students} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.enabled && !reportsWorkspace.loading && !reportsWorkspace.error} today={today} onNavigate={(page) => isAdmin ? setAdminTab(page) : setStudentTab(page)} /></>}
-            <SectionDisclosure title={"Vis\u00e3o estrat\u00e9gica da equipe"} description="Indicadores completos, conquistas e controles da equipe">
+            {adminTab === 'overview' && managementActive && renderManagement('today')}
+            {adminTab === 'overview' && !managementActive && <><WorkspaceBriefing technical name={adminProfile?.name} students={students} tasks={tasks} events={events} today={localTodayStr} season={activeTeamSeasonName} onNavigate={navigateWorkspace} onOpenTask={openLinkedTask} readiness={commandCenterReadinessScore} onNewTask={() => { setTaskComposerRequest((value) => value + 1); navigateWorkspace('kanban'); }} onNewEvent={() => setModal({ type: 'eventForm' })} /><WorkspaceActionQueue items={adminActionQueueItems} /><TeamLearningGoals tasks={tasks} students={students} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.enabled && !reportsWorkspace.loading && !reportsWorkspace.error} today={today} onNavigate={(page) => isAdmin ? setAdminTab(page) : setStudentTab(page)} /></>}
+            {!managementActive && <SectionDisclosure title={"Vis\u00e3o estrat\u00e9gica da equipe"} description="Indicadores completos, conquistas e controles da equipe">
             <WorkspaceCollapsible isOpen={adminPanelState.hero}>
               <WorkspaceHero
                 eyebrow="Temporada da equipe"
@@ -8033,10 +7960,10 @@ const handleFileSelect = (e) => {
             <div className={`newgears-footer-shell newgears-hud-shell relative z-10 border border-white/10 bg-black/18 ${adminPanelState.compact ? 'p-3 md:p-4' : 'p-4 md:p-5'} ${adminPanelState.hero ? 'mt-2' : ''}`}>
               {adminHeroFooter}
             </div>
-          </SectionDisclosure>
+          </SectionDisclosure>}
           </div>
 
-          {adminTab === 'overview' && !adminPanelState.compact && (
+          {!managementActive && adminTab === 'overview' && !adminPanelState.compact && (
           <WorkspaceCollapsible isOpen={adminPanelState.dashboard}>
             <div className="flex flex-col gap-6 mb-6">
               <WeeklyReportsSummary workspace={reportsWorkspace} onOpen={openWeeklyReports} />
@@ -8126,12 +8053,12 @@ const handleFileSelect = (e) => {
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-[linear-gradient(120deg,rgba(255,255,255,0.045),rgba(0,0,0,0.2))] px-4 py-3 shadow-[0_14px_34px_rgba(0,0,0,0.18)]">
                     <div>
                       <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-300/60">Foco da equipe</p>
-                      <p className="mt-1 text-sm font-bold text-white">{activeTeamSeasonName} · {workspaceSeason === 'rotation' ? 'Rodízio de estações' : 'Reta final e torneio'}</p>
+                      <p className="mt-1 text-sm font-bold text-white">{activeTeamSeasonName} · {managementActive ? 'Rotina de treino' : workspaceSeason === 'rotation' ? 'Rodízio de estações' : 'Reta final e torneio'}</p>
                     </div>
                     <div className="ng-season-actions flex items-center gap-3">
                       {isSavingWorkspaceSeason && <span role="status" className="text-[10px] font-bold text-slate-300">Sincronizando…</span>}
-                      {currentUser?.type === 'admin' && <SeasonModeControl value={workspaceSeason} onChange={handleWorkspaceSeasonChange} disabled={isSavingWorkspaceSeason} />}
-                      {currentUser?.type === 'admin' && db && <button type="button" disabled={!workspaceSeasonLoaded || isTransitioningSeason} onClick={() => setModal({ type: 'seasonTransition', data: null })} className="rounded-full border border-white/10 bg-white/[0.045] px-4 py-2.5 text-[11px] font-bold text-slate-300 transition hover:border-cyan-200/25 hover:bg-cyan-200/10 hover:text-cyan-50 disabled:cursor-wait disabled:opacity-50">{workspaceSeasonLoaded ? 'Encerrar temporada' : 'Carregando temporada…'}</button>}
+                      {adminTab !== 'preview_next_season' && !managementActive && currentUser?.type === 'admin' && <SeasonModeControl value={workspaceSeason} onChange={handleWorkspaceSeasonChange} disabled={isSavingWorkspaceSeason} />}
+                      {adminTab !== 'preview_next_season' && currentUser?.type === 'admin' && db && <button type="button" disabled={!workspaceSeasonLoaded || isTransitioningSeason} onClick={() => setModal({ type: 'seasonTransition', data: null })} className="rounded-full border border-white/10 bg-white/[0.045] px-4 py-2.5 text-[11px] font-bold text-slate-300 transition hover:border-cyan-200/25 hover:bg-cyan-200/10 hover:text-cyan-50 disabled:cursor-wait disabled:opacity-50">{workspaceSeasonLoaded ? 'Encerrar temporada' : 'Carregando temporada…'}</button>}
                     </div>
                   </div>
                   <WorkspaceSectionHeading tab={currentWorkspaceTab} />
@@ -8150,7 +8077,7 @@ const handleFileSelect = (e) => {
                       <Suspense fallback={<LazyPanelFallback label="Carregando gerenciamento dos alunos..." minHeightClass="min-h-[420px]" />}>
                         <StudentManagementPanel
                           key={attentionTarget.revision}
-                          tasks={tasks} planning={effectivePlanning} assignments={finalSprintAssignments} assignmentsLoading={assignmentWorkspace.loading} assignmentsError={assignmentWorkspace.error}
+                          tasks={tasks} planning={effectivePlanning} generalSeason={managementActive} assignments={finalSprintAssignments} assignmentsLoading={assignmentWorkspace.loading} assignmentsError={assignmentWorkspace.error}
                           initialOnlyIncomplete={attentionTarget.kind === "students"}
                           students={allStudents}
                           getCurrentLevel={getCurrentLevel}
@@ -8198,7 +8125,9 @@ const handleFileSelect = (e) => {
                     )}
                     
                     {/* --- VISUALIZAÇÃO KANBAN --- */}
-                    {adminTab === 'discipline' && <WorkspaceContent render={renderDisciplinePanel} />}
+                    {adminTab === 'preview_next_season' && currentUser?.type === 'admin' && <ManagementDemo currentSeasonName={activeTeamSeasonName} tokenForCoach={tokenForCoach} embedded />}
+                    {adminTab === 'management_contacts' && managementActive && currentUser?.type === 'admin' && renderManagement('directory')}
+                    {adminTab === 'discipline' && (managementActive ? currentUser?.type === 'admin' && renderManagement('conduct') : <WorkspaceContent render={renderDisciplinePanel} />)}
                     {adminTab === 'kanban' && <KanbanView key={attentionTarget.revision} {...kanbanViewProps} />}
                     {adminTab === 'logbook' && <LogbookView key={diaryDraftIdentity} {...logbookViewProps} />}
                     {adminTab === 'agenda' && <AgendaView {...agendaViewProps} />}
@@ -8231,17 +8160,19 @@ const handleFileSelect = (e) => {
       {/* --- ÁREA DO ALUNO --- */}
       {!isAdmin && viewAsStudent && (
         <main id="workspace-content" tabIndex={-1} aria-label={currentWorkspaceTab?.label} className="newgears-stage workspace-section-anchor p-4 md:p-8 w-full max-w-[1800px] mx-auto animate-in slide-in-from-bottom-8">
-          {studentTab !== 'training' && <TrainingQuickActions onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("mine")} onDiary={() => { navigateWorkspace("logbook"); setQuickAction("diary"); }} />}
-          {studentTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} onNavigate={navigateWorkspace} /></Suspense>}
+          {!managementActive && studentTab !== 'training' && <TrainingQuickActions onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("mine")} onDiary={() => { navigateWorkspace("logbook"); setQuickAction("diary"); }} />}
+          {studentTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {studentTab === 'competition' && renderCompetitionWorkspace()}
-          {currentUser?.type === "student" && studentTab === "overview" && <MemberOnboarding student={viewAsStudent} seasonId={activeTeamSeasonId || "legacy"} reportsEnabled={reportsWorkspace.enabled} onNavigate={(tab) => { if (tab === "kanban") { openAttention("mine"); return; } navigateWorkspace(tab); if (tab === "logbook") setQuickAction("diary"); }} />}
+          {studentTab === 'discipline' && managementActive && renderManagement('conduct')}
+          {currentUser?.type === "student" && studentTab === "overview" && <MemberOnboarding student={viewAsStudent} generalSeason={managementActive} seasonId={activeTeamSeasonId || "legacy"} reportsEnabled={reportsWorkspace.enabled} onNavigate={(tab) => { if (tab === "kanban") { openAttention("mine"); return; } navigateWorkspace(tab); if (tab === "logbook") setQuickAction("diary"); }} />}
           {studentTab !== 'overview' && <WorkspaceContent render={renderUrgentEventsBanner} />}
 
-          {ownTournamentSelection ? <TournamentSelectionNotice key={`${viewAsStudent.id}__${activeTeamSeasonId || 'legacy'}__${ownTournamentSelection.selectedAt || ownTournamentSelection.createdAt || 'selected'}`} studentName={viewAsStudent.name || 'Integrante'} seasonName={activeTeamSeasonName} isLiteMode={isLiteMode} /> : null}
+          {!managementActive && ownTournamentSelection ? <TournamentSelectionNotice key={`${viewAsStudent.id}__${activeTeamSeasonId || 'legacy'}__${ownTournamentSelection.selectedAt || ownTournamentSelection.createdAt || 'selected'}`} studentName={viewAsStudent.name || 'Integrante'} seasonName={activeTeamSeasonName} isLiteMode={isLiteMode} /> : null}
 
           <div hidden={studentTab !== 'overview'}>
-          {studentTab === 'overview' && <><WorkspaceBriefing name={viewAsStudent.name} student={viewAsStudent} students={students} tasks={tasks} events={events} today={localTodayStr} season={activeTeamSeasonName} onNavigate={navigateWorkspace} onOpenTask={openLinkedTask} level={studentCurrentLevel} nextLevel={studentNextLevel} /><TeamLearningGoals tasks={tasks} students={students} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.enabled && !reportsWorkspace.loading && !reportsWorkspace.error} today={today} onNavigate={(page) => isAdmin ? setAdminTab(page) : setStudentTab(page)} /></>}
-          <SectionDisclosure title="Meu perfil e minhas conquistas" description={"Veja sua evolu\u00e7\u00e3o, detalhes da semana e todos os atalhos"}>
+          {studentTab === 'overview' && managementActive && renderManagement('today')}
+          {studentTab === 'overview' && !managementActive && <><WorkspaceBriefing name={viewAsStudent.name} student={viewAsStudent} students={students} tasks={tasks} events={events} today={localTodayStr} season={activeTeamSeasonName} onNavigate={navigateWorkspace} onOpenTask={openLinkedTask} level={studentCurrentLevel} nextLevel={studentNextLevel} /><TeamLearningGoals tasks={tasks} students={students} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.enabled && !reportsWorkspace.loading && !reportsWorkspace.error} today={today} onNavigate={(page) => isAdmin ? setAdminTab(page) : setStudentTab(page)} /></>}
+          {!managementActive && <><SectionDisclosure title="Meu perfil e minhas conquistas" description={"Veja sua evolu\u00e7\u00e3o, detalhes da semana e todos os atalhos"}>
           <div className="mb-2">
             <WorkspaceCollapsible isOpen={studentPanelState.hero}>
               <WorkspaceHero
@@ -8319,7 +8250,7 @@ const handleFileSelect = (e) => {
                 </div>
               )}
             </div>
-          </WorkspaceCollapsible>
+          </WorkspaceCollapsible></>}
           </div>
 
           {/* ALERTA DE TAREFAS ATRASADAS DO ALUNO */}
@@ -8341,7 +8272,7 @@ const handleFileSelect = (e) => {
           )}
 
     {/* ALERTA DE LÍDER DE GESTÃO */}
-    {isWeeklyLeader && (
+    {!managementActive && isWeeklyLeader && (
         <div className={`mb-6 overflow-hidden rounded-[24px] border p-4 shadow-[0_18px_46px_rgba(0,0,0,0.26)] ${hasWeeklyLeaderPendingWork ? 'border-amber-400/30 bg-[linear-gradient(135deg,rgba(245,158,11,0.18),rgba(124,58,237,0.18),rgba(15,23,42,0.78))]' : 'border-emerald-400/25 bg-[linear-gradient(135deg,rgba(16,185,129,0.16),rgba(34,211,238,0.12),rgba(15,23,42,0.78))]'}`}>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-start gap-4">
@@ -8401,10 +8332,11 @@ const handleFileSelect = (e) => {
                 {/* CONTEÃƒÅ¡DO DA ABA SELECIONADA */}
                 <div hidden={studentTab === 'overview'} className={`newgears-scene-shell px-4 pb-4 md:px-7 md:pb-7 min-h-[500px] ${getWorkspaceSceneTopPadding(studentTab)}`}>
                   <WorkspaceScene sceneId={`student-${studentTab}`} onHome={() => setStudentTab('overview')}><Suspense fallback={<LazyPanelFallback label="Carregando esta área…" />}>
-                    {studentTab === 'weekly_reports' && <WeeklyReportsView key={JSON.stringify([focusedReportId, attentionTarget.revision])} user={currentUser} workspace={reportsWorkspace} tasks={tasks} onOpenTask={openLinkedTask} initialOnlyUnread={attentionTarget.kind === "reports"} students={allStudents} seasonId={activeTeamSeasonId || 'legacy'} reportDueDay={effectivePlanning.reportDueDay} defaultWeek={currentWeekData?.weekName} focusedReportId={focusedReportId} />}
+                    {studentTab === 'weekly_reports' && <WeeklyReportsView key={JSON.stringify([focusedReportId, attentionTarget.revision])} user={currentUser} workspace={reportsWorkspace} tasks={tasks} onOpenTask={openLinkedTask} initialOnlyUnread={attentionTarget.kind === "reports"} students={allStudents} seasonId={activeTeamSeasonId || 'legacy'} reportDueDay={effectivePlanning.reportDueDay} defaultWeek={currentWeekData?.weekName} focusedReportId={focusedReportId} managementActive={managementActive} />}
                     {studentTab === 'shop' && <Suspense fallback={<LazyPanelFallback label="Carregando a loja do Giro…" />}><GearShopView /></Suspense>}
                     {studentTab === 'sprint' && <FinalSprintView {...finalSprintViewProps} />}
-                    {studentTab === 'feedback' && <Suspense fallback={<LazyPanelFallback label="Carregando seu feedback..." minHeightClass="min-h-[420px]" />}><FinalSprintEvaluationsView key={JSON.stringify([currentUser?.type, evaluationDraftScope, attentionTarget.revision])} {...finalSprintEvaluationViewProps} /></Suspense>}
+                    {studentTab === 'feedback' && managementActive && <TaskFeedback tasks={tasks} student={viewAsStudent} students={students} onOpenTask={openLinkedTask} />}
+                    {studentTab === 'feedback' && !managementActive && <Suspense fallback={<LazyPanelFallback label="Carregando seu feedback..." minHeightClass="min-h-[420px]" />}><FinalSprintEvaluationsView key={JSON.stringify([currentUser?.type, evaluationDraftScope, attentionTarget.revision])} {...finalSprintEvaluationViewProps} /></Suspense>}
                     {studentTab === 'mission' && (
                         <>
                           {viewAsStudent.station ? (
@@ -8584,7 +8516,7 @@ const handleFileSelect = (e) => {
                                     </div>
                                   </form>
 
-                                  <form onSubmit={handleWeeklyLeaderPenaltySubmit} className="mt-5 rounded-[24px] border border-red-400/25 bg-red-500/10 p-4">
+                                  {!managementActive && <form onSubmit={handleWeeklyLeaderPenaltySubmit} className="mt-5 rounded-[24px] border border-red-400/25 bg-red-500/10 p-4">
                                     <div className="mb-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                                       <div>
                                         <p className="text-sm font-black text-white flex items-center gap-2">
@@ -8668,7 +8600,7 @@ const handleFileSelect = (e) => {
                                         ))}
                                       </div>
                                     )}
-                                  </form>
+                                  </form>}
                                 </section>
                               )}
 

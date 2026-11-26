@@ -9,7 +9,7 @@ const Field = ({ label, children, wide = false }) => {
   return <div className={wide ? 'ng-competition-editor__wide' : ''}><label htmlFor={id}><span>{label}</span></label>{Children.map(children, (child) => isValidElement(child) && ['input', 'select', 'textarea'].includes(child.type) ? cloneElement(child, { id }) : child)}</div>;
 };
 
-export default function CompetitionEditor({ kind, item, members, onCommit, onClose }) {
+export default function CompetitionEditor({ kind, item, members, onCommit, onClose, generalSeason = false }) {
   const [error, setError] = useState('');
   const submit = (event) => {
     event.preventDefault();
@@ -31,7 +31,7 @@ export default function CompetitionEditor({ kind, item, members, onCommit, onClo
           <Field label="Programa ou modalidade"><input name="program" defaultValue={item.program} placeholder="A definir" maxLength={100} /></Field>
           <Field label="Categoria"><input name="category" defaultValue={item.category} placeholder="A definir" maxLength={80} /></Field>
           <Field label="Data do evento"><input name="date" type="date" defaultValue={item.date} /></Field>
-          <Field label="Tempo do round em segundos"><input name="matchSeconds" type="number" min="10" max="3600" step="1" defaultValue={item.matchSeconds ?? ''} placeholder="A definir pelo regulamento" /></Field>
+          <Field label={generalSeason ? "Duração da prova em segundos (opcional)" : "Tempo do round em segundos"}><input name="matchSeconds" type="number" min="10" max="3600" step="1" defaultValue={item.matchSeconds ?? ''} placeholder="A definir pelo regulamento" /></Field>
           <Field label="Local" wide><input name="location" defaultValue={item.location} maxLength={180} placeholder="Cidade, espaço ou endereço do evento" /></Field>
           <Field label="Link do regulamento" wide><input name="rulebookUrl" type="url" defaultValue={item.rulebookUrl} maxLength={1600} placeholder="https://..." /></Field>
           <Field label="Versão do regulamento" wide><input name="rulebookVersion" defaultValue={item.rulebookVersion} maxLength={80} placeholder="Ex.: revisão publicada em 15/11" /></Field>

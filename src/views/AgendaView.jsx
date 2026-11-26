@@ -1,6 +1,8 @@
 import { AlertTriangle, CalendarDays, CheckCircle, Clock, Flag, MapPin, Pencil, Plus, Search, Trash2, UserCircle, XCircle } from 'lucide-react';
+import { SeasonAgendaHeader } from './season-management/TeamTools';
 
 export default function AgendaView({
+  seasonTools,
   events,
   agendaSearchQuery,
   setAgendaSearchQuery,
@@ -216,7 +218,7 @@ export default function AgendaView({
 
       return (
           <div className="animate-in fade-in duration-500 space-y-8">
-              <section className="relative overflow-visible rounded-[32px] border border-white/10 bg-gradient-to-br from-[#161b33] via-[#151520] to-[#101018] p-6 md:p-8 shadow-[0_25px_80px_rgba(0,0,0,0.28)]">
+              {seasonTools ? <SeasonAgendaHeader {...seasonTools} technical={isAdmin} student={viewAsStudent} onNewEvent={() => setModal({ type: 'eventForm' })} /> : <section className="relative overflow-visible rounded-[32px] border border-white/10 bg-gradient-to-br from-[#161b33] via-[#151520] to-[#101018] p-6 md:p-8 shadow-[0_25px_80px_rgba(0,0,0,0.28)]">
                   <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.20),transparent_30%),radial-gradient(circle_at_bottom_left,rgba(34,197,94,0.12),transparent_28%)] pointer-events-none"></div>
                   <div className="relative z-10 grid gap-6 xl:grid-cols-[1.15fr,0.85fr]">
                       <div>
@@ -270,7 +272,7 @@ export default function AgendaView({
                           ))}
                       </div>
                   </div>
-              </section>
+              </section>}
 
               <section className="rounded-[30px] border border-white/10 bg-[#151520] p-5 md:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.24)]">
                   <div className="grid gap-4 xl:grid-cols-[1fr,260px]">
