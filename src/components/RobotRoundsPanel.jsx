@@ -1,5 +1,7 @@
 import DraftForm from './DraftForm';
+import ExitPracticeChart from './ExitPracticeChart';
 import { attachmentsByRound } from '../utils/attachmentRounds';
+import { averageExitPractice, buildExitPracticeReport, dailyExitPracticeSeries, filterExitPracticeRuns, formatExitChange, formatExitMetric, prepareExitPracticeRuns } from '../utils/exitPractice';
 import React from 'react';
 const RobotTrajectoryPlanner = React.lazy(() => import('./RobotTrajectoryPlanner'));
 import StrategyBoard from './StrategyBoard';
@@ -96,6 +98,8 @@ const MetaChip = ({ children, tone = 'border-white/10 bg-white/5 text-gray-300' 
   </span>
 );
 
+const exitFilterInputClass = 'mt-1 block w-full min-w-0 rounded-xl border border-white/10 bg-[#111722] px-3 py-2.5 text-sm font-bold text-white outline-none [color-scheme:dark] focus:border-emerald-400';
+
 const EmptyState = ({ text }) => (
   <div className="rounded-[24px] border border-dashed border-white/10 bg-black/20 px-6 py-10 text-center text-sm italic text-gray-500">
     {text}
@@ -164,43 +168,20 @@ const RobotRoundsPanel = ({
     .filter((entry) => !entry.roundId && entry.practiceType !== 'exit_practice' && (typeof entry.score === 'number' || typeof entry.time === 'number'))
     .sort((left, right) => new Date(right.date || 0) - new Date(left.date || 0));
 
-  const exitRuns = scoreHistory
-    .filter((entry) => entry.practiceType === 'exit_practice' && Number(entry.exitNumber) >= 1 && Number(entry.exitNumber) <= 8)
-    .sort((left, right) => new Date(right.date || 0) - new Date(left.date || 0));
-  const exitReportRows = Array.from({ length: 8 }, (_, index) => {
-    const exitNumber = index + 1;
-    const runs = exitRuns.filter((entry) => Number(entry.exitNumber) === exitNumber);
-    const chronologicalRuns = [...runs].reverse();
-    const firstRun = chronologicalRuns[0] || null;
-    const latestRun = runs[0] || null;
-    const bestScore = runs.length ? Math.max(...runs.map((entry) => Number(entry.score) || 0)) : null;
-    const bestTime = runs.length ? Math.min(...runs.map((entry) => Number(entry.time) || Number.MAX_SAFE_INTEGER)) : null;
-    const reliabilityRuns = runs.filter((entry) => entry.successes !== null && entry.successes !== undefined && Number.isFinite(Number(entry.successes)));
-    const attempts = reliabilityRuns.reduce((sum, entry) => sum + (Number(entry.attempts) || 1), 0);
-    const successes = reliabilityRuns.reduce((sum, entry) => sum + Number(entry.successes), 0);
-    return { exitNumber, runs, firstRun, latestRun, bestScore, bestTime, attempts, successes };
-  });
-  const [selectedExitChart, setSelectedExitChart] = React.useState(1);
-  const selectedExitRuns = exitRuns
-    .filter((entry) => Number(entry.exitNumber) === Number(selectedExitChart))
-    .sort((left, right) => new Date(left.date || 0) - new Date(right.date || 0))
-    .slice(-20);
-  const exitChartWidth = 900;
-  const exitChartHeight = 270;
-  const exitChartPadding = { top: 28, right: 52, bottom: 42, left: 52 };
-  const exitChartPlotWidth = exitChartWidth - exitChartPadding.left - exitChartPadding.right;
-  const exitChartPlotHeight = exitChartHeight - exitChartPadding.top - exitChartPadding.bottom;
-  const exitChartMaxScore = Math.max(10, ...selectedExitRuns.map((entry) => Number(entry.score) || 0));
-  const exitChartMaxTime = Math.max(10, ...selectedExitRuns.map((entry) => Number(entry.time) || 0));
-  const getExitChartX = (index) => exitChartPadding.left + (selectedExitRuns.length > 1 ? (index / (selectedExitRuns.length - 1)) * exitChartPlotWidth : exitChartPlotWidth / 2);
-  const getExitScoreY = (value) => exitChartPadding.top + exitChartPlotHeight - ((Number(value) || 0) / exitChartMaxScore) * exitChartPlotHeight;
-  const getExitTimeY = (value) => exitChartPadding.top + exitChartPlotHeight - ((Number(value) || 0) / exitChartMaxTime) * exitChartPlotHeight;
-  const exitScorePath = selectedExitRuns.map((entry, index) => `${index === 0 ? 'M' : 'L'} ${getExitChartX(index)} ${getExitScoreY(entry.score)}`).join(' ');
-  const exitTimePath = selectedExitRuns.map((entry, index) => `${index === 0 ? 'M' : 'L'} ${getExitChartX(index)} ${getExitTimeY(entry.time)}`).join(' ');
-  const selectedExitLatest = selectedExitRuns[selectedExitRuns.length - 1] || null;
-  const selectedExitPrevious = selectedExitRuns[selectedExitRuns.length - 2] || null;
-  const selectedExitAverageScore = selectedExitRuns.length ? selectedExitRuns.reduce((sum, entry) => sum + (Number(entry.score) || 0), 0) / selectedExitRuns.length : 0;
-  const selectedExitAverageTime = selectedExitRuns.length ? selectedExitRuns.reduce((sum, entry) => sum + (Number(entry.time) || 0), 0) / selectedExitRuns.length : 0;
+  const [selectedExitChart, setSelectedExitChart] = React.useState('all');
+  const [exitStartDate, setExitStartDate] = React.useState('');
+  const [exitEndDate, setExitEndDate] = React.useState('');
+  const invalidExitPeriod = Boolean(exitStartDate && exitEndDate && exitStartDate > exitEndDate);
+  const exitRuns = React.useMemo(() => prepareExitPracticeRuns(scoreHistory), [scoreHistory]);
+  const exitReportRows = React.useMemo(() => buildExitPracticeReport(exitRuns), [exitRuns]);
+  const exitPeriodRuns = React.useMemo(() => filterExitPracticeRuns(exitRuns, exitStartDate, exitEndDate), [exitRuns, exitStartDate, exitEndDate]);
+  const exitPeriodRows = React.useMemo(() => exitPeriodRuns === exitRuns ? exitReportRows : buildExitPracticeReport(exitPeriodRuns), [exitPeriodRuns, exitRuns, exitReportRows]);
+  const testedExitCount = exitPeriodRows.filter((row) => row.runs.length).length;
+  const selectedExitRow = exitPeriodRows.find((row) => String(row.exitNumber) === selectedExitChart);
+  const selectedExitRuns = selectedExitRow?.runs ?? exitPeriodRuns;
+  const selectedExitLatest = selectedExitRow?.latestRun;
+  const selectedExitPrevious = selectedExitRow?.runs[1];
+  const selectedExitAverage = robotSubTab === 'exits' ? averageExitPractice(selectedExitRuns) : null;
 
   const latestGeneralRun = generalPracticeRuns[0] || null;
   const fullRoundRuns = generalPracticeRuns.filter((entry) => entry.practiceType === 'full_round');
@@ -321,8 +302,8 @@ const RobotRoundsPanel = ({
     },
     {
       id: 'exits',
-      label: 'Treino das saidas',
-      description: 'Treine e documente as oito saidas antes de consolidar os rounds.',
+      label: 'Treino das saídas',
+      description: 'Registre os testes e acompanhe a evolução das saídas.',
       icon: <Flag size={16} />,
       tone: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200',
       activeClass: 'border-emerald-500/30 bg-emerald-500 text-black shadow-[0_18px_40px_rgba(16,185,129,0.18)]',
@@ -976,7 +957,7 @@ const RobotRoundsPanel = ({
         <>
           <section className="newgears-major-panel rounded-[28px] border border-emerald-500/20 bg-gradient-to-br from-[#10251e] via-[#111820] to-[#0f1218] p-6 md:p-8">
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-200/80">Ciclo de projeto e evidencia</p>
-            <h3 className="mt-3 text-3xl font-black text-white">Treino das oito saidas</h3>
+            <h3 className="mt-3 text-3xl font-black text-white">Treino das saídas</h3>
             <p className="mt-3 max-w-4xl text-sm leading-relaxed text-gray-300">Registre cada teste com tempo, pontos, confiabilidade e o que mudou. Assim o relatorio mostra como a equipe testou, ajustou e melhorou o robo e a programacao antes de juntar tudo em rounds.</p>
             <div className="mt-5 flex flex-wrap gap-2 text-xs">
               <MetaChip tone="border-cyan-500/20 bg-cyan-500/10 text-cyan-200"><Timer size={11} /> Tempo por saida</MetaChip>
@@ -985,93 +966,97 @@ const RobotRoundsPanel = ({
             </div>
           </section>
 
-          <section id="exit-practice-chart" className="scroll-mt-5 rounded-[28px] border border-white/10 bg-[#151a25] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.2)] md:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-500">Evolucao por tentativa</p>
-                <h4 className="mt-2 flex items-center gap-2 text-xl font-black text-white"><TrendingUp className="text-emerald-300" /> Pontuacao e tempo da saida</h4>
-                <p className="mt-2 text-xs text-gray-400">Compare os ultimos 20 testes. Pontuacao maior e tempo menor indicam progresso.</p>
-              </div>
-              <label className="min-w-[190px] space-y-1 text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400">Saida no grafico
-                <select value={selectedExitChart} onChange={(event) => setSelectedExitChart(Number(event.target.value))} className="mt-1 block w-full rounded-xl border border-white/10 bg-[#111722] px-3 py-2.5 text-sm font-bold normal-case text-white outline-none focus:border-emerald-400">
-                  {exitReportRows.map((row) => <option key={row.exitNumber} value={row.exitNumber}>Saida {row.exitNumber} ({row.runs.length} testes)</option>)}
+          <section id="exit-practice-chart" aria-labelledby="exit-practice-title" className="min-w-0 scroll-mt-5 rounded-[28px] border border-white/10 bg-[#151a25] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.2)] md:p-6">
+            <h4 id="exit-practice-title" className="flex items-center gap-2 text-xl font-black text-white"><TrendingUp className="text-emerald-300" /> Pontuação e tempo das saídas</h4>
+            <p className="mt-2 text-xs text-gray-400">
+              {selectedExitRow ? `Evolução da Saída ${selectedExitRow.exitNumber} por tentativa.` : 'Médias diárias dos testes de todas as saídas.'}
+            </p>
+
+            <fieldset className="mt-5 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <legend className="sr-only">Filtros dos gráficos das saídas</legend>
+              <label className="min-w-0 text-xs font-bold text-gray-300">Saída no gráfico
+                <select value={selectedExitChart} onChange={(event) => setSelectedExitChart(event.target.value)} className={exitFilterInputClass}>
+                  <option value="all">Todas as saídas</option>
+                  {exitPeriodRows.map((row) => <option key={row.exitNumber} value={row.exitNumber}>Saída {row.exitNumber} ({row.runs.length})</option>)}
                 </select>
               </label>
-            </div>
+              <label className="min-w-0 text-xs font-bold text-gray-300">Data inicial
+                <input type="date" value={exitStartDate} max={exitEndDate || undefined} aria-invalid={invalidExitPeriod || undefined} onChange={(event) => setExitStartDate(event.target.value)} className={exitFilterInputClass} />
+              </label>
+              <label className="min-w-0 text-xs font-bold text-gray-300">Data final
+                <input type="date" value={exitEndDate} min={exitStartDate || undefined} aria-invalid={invalidExitPeriod || undefined} onChange={(event) => setExitEndDate(event.target.value)} className={exitFilterInputClass} />
+              </label>
+              <button type="button" disabled={!exitStartDate && !exitEndDate} onClick={() => { setExitStartDate(''); setExitEndDate(''); }} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm font-bold text-gray-200 hover:bg-white/10 disabled:opacity-50">
+                Limpar período
+              </button>
+            </fieldset>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <MetricCard label="Ultima pontuacao" value={selectedExitLatest ? `${selectedExitLatest.score} pts` : '--'} helper={selectedExitLatest ? formatDateTime(selectedExitLatest.date) : 'Registre o primeiro teste desta saida.'} tone="border-emerald-500/20 bg-emerald-500/10 text-emerald-200" icon={<Trophy size={14} className="text-emerald-300" />} />
-              <MetricCard label="Ultimo tempo" value={selectedExitLatest ? formatSeconds(selectedExitLatest.time) : '--'} helper="Tempo de execucao da saida selecionada" tone="border-cyan-500/20 bg-cyan-500/10 text-cyan-200" icon={<Timer size={14} className="text-cyan-300" />} />
-              <MetricCard label="Variacao do teste anterior" value={selectedExitPrevious && selectedExitLatest ? `${Number(selectedExitLatest.score || 0) - Number(selectedExitPrevious.score || 0) >= 0 ? '+' : ''}${Number(selectedExitLatest.score || 0) - Number(selectedExitPrevious.score || 0)} pts` : '--'} helper={selectedExitPrevious && selectedExitLatest ? `${Number(selectedExitLatest.time || 0) - Number(selectedExitPrevious.time || 0) > 0 ? '+' : ''}${Number(selectedExitLatest.time || 0) - Number(selectedExitPrevious.time || 0)}s no tempo (negativo significa mais rapido)` : 'Precisa de pelo menos dois testes.'} tone="border-purple-500/20 bg-purple-500/10 text-purple-200" icon={<Activity size={14} className="text-purple-300" />} />
-            </div>
-
-            {selectedExitRuns.length === 0 ? (
-              <div className="mt-5 flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-black/20 p-6 text-center">
-                <TrendingUp size={30} className="text-gray-500" />
-                <p className="mt-3 text-sm font-bold text-gray-300">Ainda nao ha testes para a Saida {selectedExitChart}.</p>
-                <p className="mt-1 text-xs text-gray-500">Registre uma tentativa abaixo e a evolucao aparecera aqui.</p>
-              </div>
+            {invalidExitPeriod ? (
+              <p role="status" className="mt-4 rounded-xl border border-rose-400/25 bg-rose-500/10 p-3 text-sm text-rose-200">Escolha uma data final igual ou posterior à data inicial.</p>
             ) : (
               <>
-                <div className="mt-5 flex flex-wrap gap-4 text-xs font-bold text-gray-300">
-                  <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-400" /> Pontuacao</span>
-                  <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-cyan-400" /> Tempo em segundos (menor e melhor)</span>
-                  {selectedExitRuns.length > 1 ? <span className="text-gray-500">Linhas tracejadas mostram as medias da saida.</span> : null}
-                  <span className="text-gray-500">Mostrando {selectedExitRuns.length} de {exitReportRows[selectedExitChart - 1].runs.length} teste(s)</span>
+                <div className="mt-5 grid gap-3 sm:grid-cols-3" aria-live="polite">
+                  {selectedExitRow ? <>
+                    <MetricCard label="Última pontuação" value={formatExitMetric(selectedExitLatest?.score, 'pts')} helper={selectedExitLatest?.dateLabel} tone="border-emerald-500/20 bg-emerald-500/10 text-emerald-200" icon={<Trophy size={14} className="text-emerald-300" />} />
+                    <MetricCard label="Último tempo" value={formatExitMetric(selectedExitLatest?.time, 's')} tone="border-cyan-500/20 bg-cyan-500/10 text-cyan-200" icon={<Timer size={14} className="text-cyan-300" />} />
+                    <MetricCard label="Variação desde o teste anterior" value={formatExitChange(selectedExitLatest, selectedExitPrevious, 'score', 'pts')} helper={selectedExitPrevious && `${formatExitChange(selectedExitLatest, selectedExitPrevious, 'time', 's')} no tempo`} tone="border-purple-500/20 bg-purple-500/10 text-purple-200" icon={<Activity size={14} className="text-purple-300" />} />
+                  </> : <>
+                    <MetricCard
+                      label="Testes no período"
+                      value={exitPeriodRuns.length}
+                      helper={`${testedExitCount} ${testedExitCount === 1 ? 'saída' : 'saídas'} com testes`}
+                      tone="border-purple-500/20 bg-purple-500/10 text-purple-200"
+                      icon={<Activity size={14} className="text-purple-300" />}
+                    />
+                    <MetricCard label="Pontuação média" value={formatExitMetric(selectedExitAverage.score, 'pts')} tone="border-emerald-500/20 bg-emerald-500/10 text-emerald-200" icon={<Trophy size={14} className="text-emerald-300" />} />
+                    <MetricCard label="Tempo médio" value={formatExitMetric(selectedExitAverage.time, 's')} tone="border-cyan-500/20 bg-cyan-500/10 text-cyan-200" icon={<Timer size={14} className="text-cyan-300" />} />
+                  </>}
                 </div>
-                <div className="mt-3 overflow-x-auto rounded-2xl border border-white/5 bg-black/20 p-2">
-                  <svg viewBox={`0 0 ${exitChartWidth} ${exitChartHeight}`} className="h-auto min-w-[680px] w-full" role="img" aria-label={`Evolucao de pontuacao e tempo da Saida ${selectedExitChart}`}>
-                    {[0, 1, 2, 3, 4].map((tick) => {
-                      const fraction = tick / 4;
-                      const y = exitChartPadding.top + fraction * exitChartPlotHeight;
-                      return <g key={tick}>
-                        <line x1={exitChartPadding.left} y1={y} x2={exitChartWidth - exitChartPadding.right} y2={y} stroke="rgba(255,255,255,0.12)" strokeDasharray="4 5" />
-                        <text x={exitChartPadding.left - 10} y={y + 4} textAnchor="end" fill="#a1a1aa" fontSize="10">{Math.round(exitChartMaxScore * (1 - fraction))}</text>
-                        <text x={exitChartWidth - exitChartPadding.right + 10} y={y + 4} textAnchor="start" fill="#a1a1aa" fontSize="10">{Math.round(exitChartMaxTime * (1 - fraction))}s</text>
-                      </g>;
-                    })}
-                    <text x={exitChartPadding.left} y="15" fill="#6ee7b7" fontSize="10" fontWeight="bold">PONTOS</text>
-                    <text x={exitChartWidth - exitChartPadding.right} y="15" textAnchor="end" fill="#67e8f9" fontSize="10" fontWeight="bold">TEMPO</text>
-                    {selectedExitRuns.length > 1 ? <>
-                      <line x1={exitChartPadding.left} y1={getExitScoreY(selectedExitAverageScore)} x2={exitChartWidth - exitChartPadding.right} y2={getExitScoreY(selectedExitAverageScore)} stroke="#34d399" strokeDasharray="4 5" opacity="0.55" />
-                      <line x1={exitChartPadding.left} y1={getExitTimeY(selectedExitAverageTime)} x2={exitChartWidth - exitChartPadding.right} y2={getExitTimeY(selectedExitAverageTime)} stroke="#22d3ee" strokeDasharray="4 5" opacity="0.55" />
-                    </> : null}
-                    {selectedExitRuns.length > 1 ? <>
-                      <path d={exitScorePath} fill="none" stroke="#34d399" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d={exitTimePath} fill="none" stroke="#22d3ee" strokeWidth="3" strokeDasharray="7 5" strokeLinecap="round" strokeLinejoin="round" />
-                    </> : null}
-                    {selectedExitRuns.map((entry, index) => {
-                      const x = getExitChartX(index);
-                      const scoreY = getExitScoreY(entry.score);
-                      const timeY = getExitTimeY(entry.time);
-                      return <g key={entry.id || `${entry.date}-${index}`}>
-                        <circle cx={x} cy={scoreY} r="5" fill="#111722" stroke="#34d399" strokeWidth="3"><title>{`Teste ${index + 1}: ${entry.score} pontos | ${entry.time}s | ${formatDateTime(entry.date)}`}</title></circle>
-                        <circle cx={x} cy={timeY} r="5" fill="#111722" stroke="#22d3ee" strokeWidth="3"><title>{`Teste ${index + 1}: ${entry.time}s | ${entry.score} pontos | ${formatDateTime(entry.date)}`}</title></circle>
-                        {(index === 0 || index === selectedExitRuns.length - 1 || index % 4 === 0) ? <text x={x} y={exitChartHeight - 12} textAnchor="middle" fill="#9ca3af" fontSize="10">{formatDateOnly(entry.date)}</text> : null}
-                      </g>;
-                    })}
-                  </svg>
-                </div>
+
+                {selectedExitRuns.length ? (
+                  <>
+                    {selectedExitRow && <p role="status" className="mt-4 text-xs text-gray-400">{selectedExitRuns.length} {selectedExitRuns.length === 1 ? 'teste' : 'testes'} no período</p>}
+                    <ExitPracticeChart
+                      entries={selectedExitRow ? [...selectedExitRuns].reverse() : dailyExitPracticeSeries(selectedExitRuns)}
+                      average={selectedExitRow ? selectedExitAverage : null}
+                      daily={!selectedExitRow}
+                      label={selectedExitRow ? `Pontuação e tempo da Saída ${selectedExitRow.exitNumber}` : 'Médias diárias de todas as saídas'}
+                    />
+                  </>
+                ) : (
+                  <p role="status" className="mt-5 rounded-2xl border border-dashed border-white/10 bg-black/20 p-8 text-center text-sm font-bold text-gray-300">Nenhum teste encontrado para esta seleção.</p>
+                )}
               </>
             )}
           </section>
 
-          <section className="overflow-hidden rounded-[24px] border border-white/10 bg-[#111722]">
+          {!invalidExitPeriod && <section aria-labelledby="exit-comparison-title" className="min-w-0 overflow-hidden rounded-[24px] border border-white/10 bg-[#111722]">
             <div className="border-b border-white/10 px-5 py-4">
-              <h4 className="text-lg font-black text-white">Relatorio comparativo das saidas</h4>
-              <p className="mt-1 text-xs text-gray-400">A variacao compara o primeiro teste registrado com o mais recente. Tempo menor e pontuacao maior indicam melhora.</p>
+              <h4 id="exit-comparison-title" className="text-lg font-black text-white">Comparativo das saídas</h4>
+              <p className="mt-1 text-xs text-gray-400">A variação compara o primeiro e o último teste de cada saída no período.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[850px] text-left text-xs">
-                <thead className="bg-white/5 text-[10px] uppercase tracking-[0.14em] text-gray-400"><tr><th className="px-4 py-3">Saida</th><th className="px-4 py-3">Testes</th><th className="px-4 py-3">Ultimo resultado</th><th className="px-4 py-3">Versao usada</th><th className="px-4 py-3">Melhor tempo</th><th className="px-4 py-3">Melhor pontuacao</th><th className="px-4 py-3">Variacao desde o inicio</th><th className="px-4 py-3">Confiabilidade</th></tr></thead>
-                <tbody>{exitReportRows.map((row) => {
-                  const scoreDelta = row.runs.length > 1 ? Number(row.latestRun.score || 0) - Number(row.firstRun.score || 0) : null;
-                  const timeDelta = row.runs.length > 1 ? Number(row.latestRun.time || 0) - Number(row.firstRun.time || 0) : null;
-                  return <tr key={row.exitNumber} className="border-t border-white/5 text-gray-200"><td className="px-4 py-3 font-bold text-white">Saida {row.exitNumber}</td><td className="px-4 py-3">{row.runs.length}</td><td className="px-4 py-3">{row.latestRun ? `${row.latestRun.score} pts / ${formatSeconds(row.latestRun.time)}` : '--'}</td><td className="px-4 py-3">{row.latestRun?.robotVersionLabel || '--'}</td><td className="px-4 py-3">{row.bestTime === null ? '--' : formatSeconds(row.bestTime)}</td><td className="px-4 py-3">{row.bestScore === null ? '--' : `${row.bestScore} pts`}</td><td className="px-4 py-3">{scoreDelta === null ? '--' : `${scoreDelta >= 0 ? '+' : ''}${scoreDelta} pts / ${timeDelta > 0 ? '+' : ''}${timeDelta}s`}</td><td className="px-4 py-3">{row.attempts ? `${row.successes}/${row.attempts} (${Math.round((row.successes / row.attempts) * 100)}%)` : '--'}</td></tr>;
-                })}</tbody>
+                <thead className="bg-white/5 text-[10px] uppercase tracking-[0.14em] text-gray-400">
+                  <tr><th className="px-4 py-3">Saída</th><th className="px-4 py-3">Testes</th><th className="px-4 py-3">Último resultado</th><th className="px-4 py-3">Versão usada</th><th className="px-4 py-3">Melhor tempo</th><th className="px-4 py-3">Melhor pontuação</th><th className="px-4 py-3">Variação no período</th><th className="px-4 py-3">Confiabilidade</th></tr>
+                </thead>
+                <tbody>
+                  {exitPeriodRows.map((row) => (
+                    <tr key={row.exitNumber} className="border-t border-white/5 text-gray-200">
+                      <th scope="row" className="px-4 py-3 font-bold text-white">Saída {row.exitNumber}</th>
+                      <td className="px-4 py-3">{row.runs.length}</td>
+                      <td className="px-4 py-3">{row.latestRun ? `${formatExitMetric(row.latestRun.score, 'pts')} / ${formatExitMetric(row.latestRun.time, 's')}` : '—'}</td>
+                      <td className="px-4 py-3">{row.latestRun?.robotVersionLabel || '—'}</td>
+                      <td className="px-4 py-3">{formatExitMetric(row.bestTime, 's')}</td>
+                      <td className="px-4 py-3">{formatExitMetric(row.bestScore, 'pts')}</td>
+                      <td className="px-4 py-3">{row.runs.length > 1 ? `${formatExitChange(row.latestRun, row.firstRun, 'score', 'pts')} / ${formatExitChange(row.latestRun, row.firstRun, 'time', 's')}` : '—'}</td>
+                      <td className="px-4 py-3">{row.attempts ? `${row.successes}/${row.attempts} (${Math.round(row.successes / row.attempts * 100)}%)` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
               </table>
             </div>
-          </section>
+          </section>}
 
           <section className="grid gap-4 xl:grid-cols-2">
             {exitReportRows.map((row) => {
@@ -1079,11 +1064,9 @@ const RobotRoundsPanel = ({
               const timerActive = activeTimer?.roundId === timerKey;
               const latest = row.latestRun;
               const previous = row.runs[1];
-              const scoreDelta = latest && previous ? Number(latest.score || 0) - Number(previous.score || 0) : null;
-              const timeDelta = latest && previous ? Number(latest.time || 0) - Number(previous.time || 0) : null;
               return <article key={row.exitNumber} className="rounded-[24px] border border-white/10 bg-[#151a25] p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-200">Saida {row.exitNumber} de 8</p><h4 className="mt-1 text-xl font-black text-white">Teste individual</h4></div><div className="flex items-center gap-2"><MetaChip>{row.runs.length} teste(s)</MetaChip><button type="button" onClick={() => { setSelectedExitChart(row.exitNumber); document.getElementById('exit-practice-chart')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20">Ver grafico</button></div></div>
-                <div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-xl border border-white/5 bg-black/20 p-3"><p className="text-[9px] uppercase text-gray-500">Melhor</p><p className="mt-1 font-black text-white">{row.bestScore ?? '--'} pts</p></div><div className="rounded-xl border border-white/5 bg-black/20 p-3"><p className="text-[9px] uppercase text-gray-500">Mais rapido</p><p className="mt-1 font-black text-white">{row.bestTime === null ? '--' : formatSeconds(row.bestTime)}</p></div><div className="rounded-xl border border-white/5 bg-black/20 p-3"><p className="text-[9px] uppercase text-gray-500">Ultima variacao</p><p className="mt-1 font-black text-white">{scoreDelta === null ? '--' : `${scoreDelta >= 0 ? '+' : ''}${scoreDelta} pts / ${timeDelta > 0 ? '+' : ''}${timeDelta}s`}</p></div></div>
+                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-200">Saída {row.exitNumber}</p><h4 className="mt-1 text-xl font-black text-white">Teste individual</h4></div><div className="flex items-center gap-2"><MetaChip>{row.runs.length} teste(s)</MetaChip><button type="button" aria-label={`Ver gráfico da saída ${row.exitNumber}`} onClick={() => { setSelectedExitChart(String(row.exitNumber)); document.getElementById('exit-practice-chart')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20">Ver gráfico</button></div></div>
+                <div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-xl border border-white/5 bg-black/20 p-3"><p className="text-[9px] uppercase text-gray-500">Melhor</p><p className="mt-1 font-black text-white">{formatExitMetric(row.bestScore, 'pts')}</p></div><div className="rounded-xl border border-white/5 bg-black/20 p-3"><p className="text-[9px] uppercase text-gray-500">Mais rápido</p><p className="mt-1 font-black text-white">{formatExitMetric(row.bestTime, 's')}</p></div><div className="rounded-xl border border-white/5 bg-black/20 p-3"><p className="text-[9px] uppercase text-gray-500">Última variação</p><p className="mt-1 font-black text-white">{previous ? `${formatExitChange(latest, previous, 'score', 'pts')} / ${formatExitChange(latest, previous, 'time', 's')}` : '—'}</p></div></div>
                 {!readonly ? <DraftForm key={row.exitNumber} kind="exit-test" recordId={row.exitNumber} values={roundFormValues[timerKey]} className="mt-4 space-y-3" onSubmit={(event, options) => onSaveExitPractice(event, row.exitNumber, options)}>
                   <div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Pontuacao<input name="score" type="number" min="0" required className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white" placeholder="Pontos desta saida" /></label><label className="space-y-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Tempo (segundos)<input name="time" type="number" min="1" required value={roundFormValues[timerKey] ?? ''} onChange={(event) => onRoundFormValueChange(timerKey, event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white" placeholder="Cronometre ou informe" /></label></div>
                   <div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Tentativas de confiabilidade<input name="attempts" type="number" min="1" defaultValue="1" required className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white" /></label><label className="space-y-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Acertos (opcional)<input name="successes" type="number" min="0" className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white" placeholder="Deixe vazio se nao mediu" /></label></div>
@@ -1097,7 +1080,7 @@ const RobotRoundsPanel = ({
                   <label className="block space-y-1 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">Aprendizado / proximo passo<textarea name="learning" rows="2" className="mt-1 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs text-white" placeholder="O resultado confirmou a hipotese? O que testar depois?" /></label>
                   <div className="flex flex-wrap gap-2"><button type="button" onClick={() => onToggleTimer({ id: timerKey, name: `Saida ${row.exitNumber}` })} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${timerActive ? 'bg-red-500 text-white' : 'border border-white/10 bg-white/5 text-gray-200'}`}>{timerActive ? <Square size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}{timerActive ? 'Parar cronometro' : 'Cronometrar'}</button><button className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-black text-black"><Check size={13} /> Salvar teste</button></div>
                 </DraftForm> : <p className="mt-4 text-xs text-gray-400">Registro em modo de consulta.</p>}
-                {latest ? <div className="mt-4 border-t border-white/10 pt-3 text-xs text-gray-400"><p><span className="font-bold text-white">Ultimo teste:</span> {formatDateTime(latest.date)} por {latest.author || 'Equipe'}.</p>{latest.robotVersionLabel ? <p className="mt-2"><span className="font-bold text-cyan-200">Versao usada:</span> {latest.robotVersionLabel}</p> : null}{latest.strategy ? <p className="mt-2"><span className="font-bold text-yellow-200">Estrategia:</span> {latest.strategy}</p> : null}{latest.contributors ? <p className="mt-2"><span className="font-bold text-emerald-200">Participantes:</span> {latest.contributors}</p> : null}{latest.attachmentUse ? <p className="mt-2"><span className="font-bold text-cyan-200">Anexo:</span> {latest.attachmentUse}</p> : null}{latest.programmingUse ? <p className="mt-2"><span className="font-bold text-blue-200">Codigo/sensor:</span> {latest.programmingUse}</p> : null}{latest.adjustment ? <p className="mt-2"><span className="font-bold text-cyan-200">Ajuste:</span> {latest.adjustment}</p> : null}{latest.learning ? <p className="mt-2"><span className="font-bold text-purple-200">Aprendizado:</span> {latest.learning}</p> : null}</div> : null}
+                {latest ? <div className="mt-4 border-t border-white/10 pt-3 text-xs text-gray-400"><p><span className="font-bold text-white">Último teste</span> · {latest.dateLabel} por {latest.author || 'Equipe'}.</p>{latest.robotVersionLabel ? <p className="mt-2"><span className="font-bold text-cyan-200">Versao usada:</span> {latest.robotVersionLabel}</p> : null}{latest.strategy ? <p className="mt-2"><span className="font-bold text-yellow-200">Estrategia:</span> {latest.strategy}</p> : null}{latest.contributors ? <p className="mt-2"><span className="font-bold text-emerald-200">Participantes:</span> {latest.contributors}</p> : null}{latest.attachmentUse ? <p className="mt-2"><span className="font-bold text-cyan-200">Anexo:</span> {latest.attachmentUse}</p> : null}{latest.programmingUse ? <p className="mt-2"><span className="font-bold text-blue-200">Codigo/sensor:</span> {latest.programmingUse}</p> : null}{latest.adjustment ? <p className="mt-2"><span className="font-bold text-cyan-200">Ajuste:</span> {latest.adjustment}</p> : null}{latest.learning ? <p className="mt-2"><span className="font-bold text-purple-200">Aprendizado:</span> {latest.learning}</p> : null}</div> : null}
               </article>;
             })}
           </section>

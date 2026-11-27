@@ -12,6 +12,7 @@ import {
 import useImage from 'use-image';
 import { collection, query, where, getDocs, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { BIOGLOW_FIELD } from '../constants/bioglowField';
 import { FolderOpen, Image as ImageIcon, Maximize, Minimize, RotateCcw, Trash2, Upload } from 'lucide-react';
 
 const ROUTE_PALETTE = [
@@ -32,7 +33,7 @@ const STAGE_HEIGHT = 450;
 const DEFAULT_SEASON_MAP = {
   id: 'bioglow_local',
   name: 'Bioglow',
-  src: '/Bioglow.png',
+  src: BIOGLOW_FIELD.src,
 };
 const CUSTOM_MAP_STORAGE_KEY = 'newgears_strategy_board_map_v1';
 const MAX_CUSTOM_MAP_LENGTH = 4_500_000;
@@ -182,7 +183,7 @@ const getRouteLabelPosition = (route) => {
   };
 };
 
-const MapImage = ({ src, width, height }) => {
+const MapImage = ({ src, width, height, bioglow }) => {
   const [image, status] = useImage(src);
 
   if (status === 'loading') {
@@ -191,6 +192,10 @@ const MapImage = ({ src, width, height }) => {
 
   if (status === 'error') {
     return <Rect width={width} height={height} fill="#550000" />;
+  }
+
+  if (bioglow) {
+    return <KonvaImage image={image} y={height} width={height} height={width} rotation={-90} crop={BIOGLOW_FIELD.crop} />;
   }
 
   return <KonvaImage image={image} width={width} height={height} />;
@@ -902,7 +907,7 @@ const StrategyBoard = () => {
           ref={stageRef}
         >
           <Layer listening={false}>
-            <MapImage src={activeMapUrl} width={STAGE_WIDTH} height={STAGE_HEIGHT} />
+            <MapImage src={activeMapUrl} width={STAGE_WIDTH} height={STAGE_HEIGHT} bioglow={activeMapId === DEFAULT_SEASON_MAP.id} />
           </Layer>
 
           <Layer>

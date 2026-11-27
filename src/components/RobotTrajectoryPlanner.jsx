@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, Copy, Download, Hand, Image as ImageIcon, MapPin, Pause, Play, Plus, RotateCcw, RotateCw, Save, Trash2, Undo2, Upload } from 'lucide-react';
+import { BIOGLOW_FIELD } from '../constants/bioglowField';
 import useGearShopContext from '../hooks/useGearShopContext';
 import { canEditTrajectory, deleteTrajectory, saveTrajectory, subscribeTrajectories, trajectoryActorId, trajectoryError } from '../services/robotTrajectories';
 import { analyzeTrajectory, importTrajectory, newTrajectory, normalizeHeading, TRAJECTORY_ACTIONS, TRAJECTORY_MAX_POINTS, trajectoriesForExit, trajectoryCollisions, trajectoryCommands, trajectoryDocument, trajectoryExitNumber, trajectoryNumber, trajectoryOutside, trajectoryPath, trajectoryPoint, trajectoryPose, trajectoryTimeline, validateTrajectory } from '../utils/robotTrajectory';
@@ -11,6 +12,8 @@ const inputClass = 'mt-1 w-full min-w-0 rounded-xl border border-white/15 bg-sla
 const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40';
 const makeId = () => crypto.randomUUID();
 const freshDraft = () => ({ id: makeId(), revision: 0, ownerId: '', dirty: false, plan: newTrajectory() });
+const { crop } = BIOGLOW_FIELD;
+const bioglowViewBox = `${crop.y} ${-crop.x - crop.width} ${crop.height} ${crop.width}`;
 
 function restoreDraft(key) {
   try {
@@ -280,7 +283,11 @@ function TrajectoryEditor({ db, user, seasonId, rounds, attachments, robotVersio
             <title>Trajeto planejado: {plan.title || 'novo plano'}</title>
             <defs><pattern id={gridId} width="10" height="10" patternUnits="userSpaceOnUse"><path d="M 10 0 L 0 0 0 10" fill="none" stroke="#334155" strokeWidth="0.25" /></pattern></defs>
             <rect width={settings.width} height={settings.height} fill="#0b1424" />
-            {settings.map === 'bioglow' && <image href="/Bioglow.png" width={settings.width} height={settings.height} preserveAspectRatio="none" />}
+            {settings.map === 'bioglow' && (
+              <svg width={settings.width} height={settings.height} viewBox={bioglowViewBox} preserveAspectRatio="none" overflow="hidden" aria-hidden="true">
+                <image href={BIOGLOW_FIELD.src} width={BIOGLOW_FIELD.width} height={BIOGLOW_FIELD.height} transform="rotate(-90)" />
+              </svg>
+            )}
             <rect width={settings.width} height={settings.height} fill={`url(#${gridId})`} opacity={settings.map === 'bioglow' ? 0.25 : 1} />
             <rect x="0.4" y="0.4" width={settings.width - 0.8} height={settings.height - 0.8} fill="none" stroke="#64748b" strokeWidth="0.8" />
             <text x="3" y={settings.height - 3} fill="#94a3b8" fontSize={3 * scale}>0,0 · X → · Y ↑</text>
