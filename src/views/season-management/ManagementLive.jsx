@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { managementClient } from '../../services/seasonManagement';
 import { ManagementToday } from './ManagementToday';
 import { ManagementConduct } from './ManagementConduct';
+import SeasonXp from './SeasonXp';
 import ManagementDirectory from './ManagementDirectory';
 import './management.css';
 
@@ -18,6 +19,7 @@ export default function ManagementLive({ section, profile, seasons = [], name, t
 
 function ManagementSection({ season, section, technical, authenticated, archiveFor, locked, ...props }) {
   const [api] = useState(() => authenticated && season.id ? managementClient(season.id) : null);
+  if (section === 'xp') return <SeasonXp api={api} technical={technical} season={season} user={props.user} db={props.db} student={props.student} />;
   if (section === 'today') return <ManagementToday {...props} {...{ api, season, technical }} />;
   if (section === 'directory') return technical ? <ManagementDirectory {...props} api={api} /> : null;
   const initialStudentId = technical ? new URLSearchParams(window.location.search).get('integrante') || '' : '';

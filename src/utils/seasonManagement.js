@@ -87,11 +87,15 @@ export function managementEmail(value) {
   return email;
 }
 
-export function managementContacts(input = {}) {
-  const emails = Array.isArray(input.managementEmails) ? input.managementEmails : [];
+export function managementEmailList(input) {
+  const emails = Array.isArray(input) ? input : [];
   if (emails.length > 5) throw new ManagementError('Informe até cinco e-mails da gestão.');
+  return [...new Set(emails.map(managementEmail).filter(Boolean))];
+}
+
+export function managementContacts(input = {}) {
   const coachEmail = managementEmail(input.coachEmail);
-  const managementEmails = [...new Set(emails.map(managementEmail).filter(Boolean))];
+  const managementEmails = managementEmailList(input.managementEmails);
   if (input.emailEnabled === true && (!coachEmail || !managementEmails.length)) throw new ManagementError('Informe o e-mail do técnico e ao menos um da gestão para ativar os avisos.');
   return { coachEmail, managementEmails, emailEnabled: input.emailEnabled === true };
 }
@@ -117,10 +121,20 @@ export function occurrenceEmail(occurrence, window, openedReview, appUrl = '') {
 export const emptyMemberManagement = () => ({ email: '', occurrences: [], cases: [] });
 
 // The delivery check always uses fictional facts, independent of the current season.
-export function sampleOccurrenceMail() {
-  const occurrences = ['2027-02-08', '2027-02-17'].map((date) => ({ id: date, date, time: '08:00', status: 'confirmed' }));
-  const last = occurrences[1];
-  const message = occurrenceEmail(last, occurrenceWindow(occurrences, last.date), false);
+export function sampleOccurrenceMail(trial = { date: '2027-02-17', through: '2027-02-17', first: '2027-02-08', count: 2, openedReview: false }) {
+  const { date, through, first, count, openedReview } = trial || {};
+  if (![date, through].every((value) => typeof value === 'string' && validDate(value) && /^20\d\d-/.test(value))
+    || date > through || !Number.isInteger(count) || count < 0 || count > 200 || typeof openedReview !== 'boolean') {
+    throw new ManagementError('Confira os dados da ocorrência de teste.');
+  }
+  const start = addCalendarDays(through, 1 - OCCURRENCE_DAYS);
+  const inWindow = date >= start;
+  if ((count === 0 && (inWindow || first !== '')) || (count > 0 && (typeof first !== 'string' || !validDate(first)
+    || first < start || first > through || (inWindow && (first > date || (count === 1 && first !== date)))))) {
+    throw new ManagementError('Confira a janela de contagem da ocorrência de teste.');
+  }
+  const window = { start, through, count, nextExpiry: first && addCalendarDays(first, OCCURRENCE_DAYS), lastDay: first && addCalendarDays(first, OCCURRENCE_DAYS - 1) };
+  const message = occurrenceEmail({ date }, window, openedReview);
   return {
     subject: '[TESTE] ' + message.subject,
     text: 'Mensagem de teste de entrega. As datas e ocorrências deste exemplo são fictícias.\n\n' + message.text,

@@ -61,6 +61,7 @@ import { getLogbookEntryDate, sortLogbookEntries, getLogbookStudentId, getLogboo
 import { deleteRobotRound, applyOfficialCode, saveEvaluation } from './services/workspaceMutations';
 const ScoreEvolutionChart = lazy(() => import('./components/ScoreEvolutionChart'));
 import { ScoreEvolutionChartContext } from './hooks/useScoreEvolutionChartContext';
+import { XP_LEVELS } from './utils/seasonXp';
 import { studentAttendanceStats, studentLevel } from './utils/studentMetrics';
 import { adjustStudentXp, undoStudentXp, reviewLeaderPenalty, saveSchoolGrades, claimEnglishReward, changeStudentBadge } from './services/studentXp';
 import { readInlineMedia } from './utils/inlineMedia';
@@ -244,17 +245,7 @@ const LazyOverlayFallback = ({ label = 'Carregando modo...' }) => (
 
 // --- CONFIGURAÇÃO DE NÍVEIS ---
 
-const LEVELS = [
-
-    { name: "Novato", min: 0, max: 999, color: "text-gray-400" },
-
-    { name: "Aprendiz", min: 1000, max: 2499, color: "text-blue-400" },
-
-    { name: "Veterano", min: 2500, max: 4999, color: "text-purple-400" },
-
-    { name: "Mestre FLL", min: 5000, max: 50000, color: "text-yellow-400" }
-
-];
+const legacyLevels = XP_LEVELS.map((level) => level.name === 'Mestre' ? { ...level, name: 'Mestre FLL' } : level);
 // --- LISTA DE TÉCNICOS (ADMINISTRADORES) ---
 const ADMIN_USERS = [
   { user: "Guilherme", pass: "dti2@15!!" },
@@ -952,7 +943,6 @@ const parseLocalDateValue = (dateString, endOfDay = false) => {
         endOfDay ? 999 : 0
       );
   };
-const getCurrentLevel = (xp) => studentLevel(xp, LEVELS);
 
 const tokenForCoach = () => auth?.currentUser?.getIdToken();
 
@@ -1051,6 +1041,8 @@ function App() {
   const [workspaceSeasonLoaded, setWorkspaceSeasonLoaded] = useState(false);
   const [managementProfile, setManagementProfile] = useState(null);
   const managementActive = Boolean(workspaceSeasonLoaded && managementProfile && managementProfile.seasonId === activeTeamSeasonId);
+  const levels = managementActive ? XP_LEVELS : legacyLevels;
+  const getCurrentLevel = (xp) => studentLevel(xp, levels);
   const [seasonRecords, setTeamSeasons] = useState([]);
   const teamSeasons = currentUser?.type === 'admin' && isAdmin ? seasonRecords : [];
   const [isTransitioningSeason, setIsTransitioningSeason] = useState(false);
@@ -1815,9 +1807,9 @@ function App() {
           const currentXp = viewAsStudent.xp;
 
           // 1. Descobre o nível atual baseado no XP do aluno
-          const currentLevelObj = getCurrentLevel(currentXp);
+          const currentLevelObj = studentLevel(currentXp, levels);
           // Encontra a posição numérica desse nível (0 = Novato, 1 = Aprendiz, etc)
-          const currentLevelIndex = LEVELS.findIndex(l => l.name === currentLevelObj.name);
+          const currentLevelIndex = levels.indexOf(currentLevelObj);
           
           // 2. Busca na memória qual foi o último nível que esse aluno assistiu
           const storageKey = `last_seen_level_${viewAsStudent.id}`;
@@ -1867,7 +1859,7 @@ function App() {
           // Se deslogar, limpa a memória temporária do XP
           prevXpRef.current = null;
       }
-  }, [isLiteMode, reducedMotion, viewAsStudent, showNotification]);
+  }, [isLiteMode, reducedMotion, viewAsStudent, showNotification, levels]);
 
   const getTodayMoodDate = () => gearDay();
 
@@ -2255,7 +2247,7 @@ function App() {
 
   const getAttendanceStats = (student) => studentAttendanceStats(student)
 
-  const getNextLevel = (xp) => { const current = getCurrentLevel(xp); const next = LEVELS[LEVELS.indexOf(current) + 1]; return next ? next : null; }
+  const getNextLevel = (xp) => { const current = getCurrentLevel(xp); const next = levels[levels.indexOf(current) + 1]; return next ? next : null; }
 
  // 1. Sincronização com Firebase (Carrega os dados)
   useEffect(() => {
@@ -2278,7 +2270,9 @@ function App() {
     };
 
     const unsubStudents = createListener("students", (records, metadata) => {
-      setStudents(records);
+      const ownId = currentUser?.studentId || currentUser?.data?.id;
+      const maskPeers = managementActive && currentUser?.type !== "admin";
+      setStudents(maskPeers ? records.map((entry) => entry.id === ownId ? entry : { ...entry, xp: undefined, xpLossNotifications: [] }) : records);
       if (currentUser?.type !== 'student') return;
       const identity = currentUser.studentId || currentUser.data?.id;
       const fresh = resolveStudentFromStoredUser(currentUser, records);
@@ -2371,7 +2365,7 @@ function App() {
         unsubPublicShowcase();
         unsubWorkspaceSeason();
     };
-  }, [seasonLifecycleReady, activeTeamSeasonId, currentUser, isPublicMode, isPublicTvMode, isTvOnlyView, showStudentXpLossNotice, showNotification]);
+  }, [seasonLifecycleReady, activeTeamSeasonId, managementActive, currentUser, isPublicMode, isPublicTvMode, isTvOnlyView, showStudentXpLossNotice, showNotification]);
 
   useEffect(() => {
     if (!db || currentUser?.type !== 'admin' || !isAdmin) return undefined;
@@ -3190,7 +3184,10 @@ function App() {
   const persistTaskStage = async (task, status, details = {}) => {
     const result = await changeTaskStage({ db, id: task.id, status, expectedStatus: task.status, expectedGearReward: task.gearReward || 0, isAdmin, actor: isAdmin ? adminProfile?.name || 'Técnico' : viewAsStudent?.name || 'Equipe', actorId: currentUser?.uid || (isAdmin ? currentUser?.name || 'tecnico' : viewAsStudent?.id || ''), seasonId: activeTeamSeasonId || 'legacy', details });
     void recordActivity({ action: 'atualizou uma tarefa', category: 'kanban', title: task.text, detail: 'Novo status: ' + status, entityId: task.id });
-    showNotification(result?.rewardedStudents ? `Tarefa aprovada! ${result.coinsPerStudent} Gears para cada um dos ${result.rewardedStudents} participante(s).` : 'Etapa da tarefa atualizada.');
+    const rewards = [];
+    if (result?.xpRecipients) rewards.push(`+${result.xpPerStudent} XP`);
+    if (result?.rewardedStudents) rewards.push(`${result.coinsPerStudent} Gears`);
+    showNotification(rewards.length ? `Tarefa aprovada! ${rewards.join(' e ')} por participante.` : 'Etapa da tarefa atualizada.');
   };
   const moveTask = async (id, newStatus) => {
     const task = tasks.find((item) => item.id === id);
@@ -4617,7 +4614,9 @@ const handleDeleteRound = async (id) => {
   const trainingWorkspaceTab = { id: 'training', label: 'Central de treino', icon: <Timer size={16} />, description: 'Planeje um objetivo, treine com foco e registre suas descobertas com checklist e cronômetro.' };
   const competitionWorkspaceTab = { id: 'competition', label: 'Central de competição', icon: <Trophy size={16} />, description: 'Modalidade configurável, programação do evento, checklist do pit e preparação com evidências.' };
   const conductWorkspaceTab = { id: 'discipline', label: 'Convivência', icon: <Shield size={16} />, description: 'Combinados, ocorrências confirmadas e revisão de permanência.' };
+  const xpWorkspaceTab = { id: 'xp', label: isAdmin ? 'XP da equipe' : 'Meu XP', icon: <Zap size={16} />, description: 'Progresso, níveis e extrato de pontos.' };
   const adminWorkspaceTabs = [
+      ...(managementActive && currentUser?.type === 'admin' ? [xpWorkspaceTab] : []),
       { id: 'giro_knowledge', label: 'Biblioteca do Giro', icon: <BookOpen size={16} />, description: 'Cadastre rúbricas, orientações do torneio e materiais para o Giro consultar.', pill: 'Materiais', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'overview', label: managementActive ? 'Hoje' : 'Visão geral', icon: <LayoutDashboard size={16} />, description: managementActive ? 'Programação, chamada, prioridades e fechamento do treino.' : 'Resumo da equipe, indicadores e preparação para o torneio.' },
       ...(currentUser?.type === 'admin' ? [{ id: 'preview_next_season', label: 'Testar próxima temporada', icon: <Flag size={16} />, description: 'Prévia com dados fictícios para técnico e aluno.' }] : []),
@@ -4645,6 +4644,7 @@ const handleDeleteRound = async (id) => {
   ].filter((tab) => !['history', 'report_recipients', 'season_history', 'operations', 'giro_knowledge'].includes(tab.id) || currentUser?.type === 'admin');
 
   const studentWorkspaceTabs = [
+      ...(managementActive ? [xpWorkspaceTab] : []),
       { id: 'overview', label: managementActive ? 'Hoje' : 'Visão geral', icon: <LayoutDashboard size={16} />, description: managementActive ? 'Suas tarefas, a programação e o fechamento do treino.' : 'Seu perfil, conquistas, progresso e resumo da equipe.' },
       ...(managementActive ? [conductWorkspaceTab] : []),
       trainingWorkspaceTab,
@@ -7357,8 +7357,8 @@ const handleFileSelect = (e) => {
   const managementDate = teamDay(new Date(workspaceNow));
   const managementCanUsePrivate = reportsWorkspace.enabled && (currentUser?.type === 'admin' || !isAdmin);
   const renderManagement = (section) => <Suspense fallback={<LazyPanelFallback label="Abrindo a gestão da temporada…" />}>
-    <ManagementLive key={trainingScope + '/' + section} section={section} profile={managementProfile} seasons={teamSeasons} name={activeTeamSeasonName} date={managementDate}
-      technical={currentUser?.type === 'admin'} authenticated={managementCanUsePrivate} student={viewAsStudent} students={allStudents} tasks={tasks} events={events} tokenForCoach={tokenForCoach}
+    <ManagementLive key={trainingScope + '/' + section} section={section} profile={managementProfile} seasons={teamSeasons} name={activeTeamSeasonName} date={managementDate} now={workspaceNow}
+      technical={isAdmin && currentUser?.type === 'admin'} user={currentUser} db={db} authenticated={managementCanUsePrivate && (isAdmin || currentUser?.type === 'student')} student={viewAsStudent} students={allStudents} tasks={tasks} events={events} tokenForCoach={tokenForCoach}
       attendance={attendanceSessions.find((session) => session.date === managementDate)}
       isTrainingDay={effectivePlanning.trainingDays.includes(new Date(managementDate + 'T12:00:00Z').getUTCDay()) && rotationSchedule.some((week) => managementDate >= week.startDate && managementDate <= week.endDate)}
       onNavigate={(id) => id === 'attendance' ? setModal({ type: 'attendance' }) : navigateWorkspace(id)}
@@ -7517,6 +7517,7 @@ const handleFileSelect = (e) => {
       return (
           <ScoreEvolutionChartContext.Provider value={{ db, rounds, scoreHistory, showNotification, user: currentUser, seasonId: activeTeamSeasonId || 'legacy' }}><Suspense fallback={<LazyOverlayFallback label="Carregando modo TV..." />}>
             <TvModePanel
+                showLegacyRanking={workspaceSeasonLoaded && !managementActive}
                 isTvMode={true}
                 setIsTvMode={setIsTvMode}
                 standalone={true}
@@ -7613,7 +7614,8 @@ const handleFileSelect = (e) => {
         )}
         {isTvMode && (
           <Suspense fallback={<LazyOverlayFallback label="Carregando modo TV..." />}>
-            <TvModePanel 
+            <TvModePanel
+                showLegacyRanking={workspaceSeasonLoaded && !managementActive}
                 isTvMode={isTvMode} 
                 setIsTvMode={setIsTvMode} 
                 currentWeekData={currentWeekData} 
@@ -7776,7 +7778,7 @@ const handleFileSelect = (e) => {
                   <CalendarDays size={18} /> <span className="hidden md:inline text-xs font-bold">Cronograma</span>
               </button>
               {/* 👇 COLE O BOTÃO DO RANKING AQUI 👇 */}
-              {!viewAsStudent && (
+              {!managementActive && isAdmin && currentUser?.type === 'admin' && !viewAsStudent && (
                 <button 
                   onClick={() => { setAdminTab('overview'); setActiveTab('ranking'); }}
                   className="bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 p-2 rounded-full hover:bg-yellow-500/20 transition-colors md:px-4 md:py-2 md:rounded-lg flex items-center gap-2"
@@ -8024,7 +8026,7 @@ const handleFileSelect = (e) => {
           )}
 
             {/* Dentro do seu <main> ou área de conteúdo central, junto com os outros 'ifs' de abas */}
-{adminTab === 'overview' && activeTab === 'ranking' && (
+{!managementActive && currentUser?.type === 'admin' && isAdmin && !viewAsStudent && adminTab === 'overview' && activeTab === 'ranking' && (
   <Suspense fallback={<LazyPanelFallback label="Carregando ranking da equipe..." minHeightClass="min-h-[340px]" />}>
     <RankingPanel students={students} setActiveTab={setActiveTab} />
   </Suspense>
@@ -8126,6 +8128,7 @@ const handleFileSelect = (e) => {
                     
                     {/* --- VISUALIZAÇÃO KANBAN --- */}
                     {adminTab === 'preview_next_season' && currentUser?.type === 'admin' && <ManagementDemo currentSeasonName={activeTeamSeasonName} tokenForCoach={tokenForCoach} embedded />}
+                    {adminTab === 'xp' && managementActive && currentUser?.type === 'admin' && renderManagement('xp')}
                     {adminTab === 'management_contacts' && managementActive && currentUser?.type === 'admin' && renderManagement('directory')}
                     {adminTab === 'discipline' && (managementActive ? currentUser?.type === 'admin' && renderManagement('conduct') : <WorkspaceContent render={renderDisciplinePanel} />)}
                     {adminTab === 'kanban' && <KanbanView key={attentionTarget.revision} {...kanbanViewProps} />}
@@ -8163,6 +8166,7 @@ const handleFileSelect = (e) => {
           {!managementActive && studentTab !== 'training' && <TrainingQuickActions onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("mine")} onDiary={() => { navigateWorkspace("logbook"); setQuickAction("diary"); }} />}
           {studentTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {studentTab === 'competition' && renderCompetitionWorkspace()}
+          {studentTab === 'xp' && managementActive && renderManagement('xp')}
           {studentTab === 'discipline' && managementActive && renderManagement('conduct')}
           {currentUser?.type === "student" && studentTab === "overview" && <MemberOnboarding student={viewAsStudent} generalSeason={managementActive} seasonId={activeTeamSeasonId || "legacy"} reportsEnabled={reportsWorkspace.enabled} onNavigate={(tab) => { if (tab === "kanban") { openAttention("mine"); return; } navigateWorkspace(tab); if (tab === "logbook") setQuickAction("diary"); }} />}
           {studentTab !== 'overview' && <WorkspaceContent render={renderUrgentEventsBanner} />}

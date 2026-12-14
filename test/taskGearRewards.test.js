@@ -19,6 +19,16 @@ export async function runTaskGearRewardsTests() {
     'studentGearProfiles/a': account,
     'tasks/t1': { text: 'Testar a garra', status: 'review', seasonId: 'current', gearReward: 0, evidence: 'Testamos dez vezes.', participants: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Bruno' }, { id: 'c', name: 'Caio' }] },
   };
+  const preview = memoryStore({ ...initial, 'settings/workspace_season': { activeSeasonId: 'current',
+    managementProfile: { version: 1, seasonId: 'current', startDate: '2027-02-01' } } });
+  const stage = (status, expectedStatus) => changeTaskStage({ db: {}, id: 't1', seasonId: 'current', actor: 'Técnico', isAdmin: true,
+    status, expectedStatus, details: { evidence: 'Teste conferido.' }, store: preview.store });
+  await stage('done', 'review');
+  await stage('review', 'done');
+  await stage('done', 'review');
+  assert.equal(preview.records.get('students/a').xp, 120);
+  assert.equal(preview.records.get('students/b').xp, 20);
+  assert.equal([...preview.records.keys()].filter((key) => key.startsWith('xpRecords/')).length, 3);
   const memory = memoryStore(initial);
   const context = { db: {}, id: 't1', seasonId: 'current', store: memory.store };
   const configure = (changes = {}) => setTaskGearReward({ ...context, user: admin, expectedCoins: 0, coins: 25, ...changes });

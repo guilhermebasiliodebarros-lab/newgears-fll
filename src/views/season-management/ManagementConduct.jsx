@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import MailTestPanel from './MailTestPanel';
 import { AlertCircle, CalendarDays, ClipboardList, Mail, ShieldCheck, UserRound } from 'lucide-react';
 import {
   CONDUCT_RULES, OCCURRENCE_DAYS, OCCURRENCE_LIMIT, OCCURRENCE_STATUSES, emptyMemberManagement,
@@ -29,7 +30,7 @@ export function ConductRules() {
   </section>;
 }
 
-export function ManagementConduct({ api, technical, student, students, season, date, locked, onNavigate, archiveFor, initialStudentId = '' }) {
+export function ManagementConduct({ api, technical, student, students, season, date, locked, onNavigate, archiveFor, preview, initialStudentId = '' }) {
   const [selection, setSelection] = useState(initialStudentId);
   const entries = students.filter((item) => item?.id).slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const selected = technical ? entries.find((item) => item.id === selection) || entries.find((item) => item.status !== 'inactive') || entries[0] : student;
@@ -50,13 +51,14 @@ export function ManagementConduct({ api, technical, student, students, season, d
         return person && <li key={item.id}><ActionButton onClick={() => setSelection(item.id)}>{person.name} · {item.open ? 'Revisão aberta' : item.pending ? item.pending + ' em análise' : '2 na janela'}</ActionButton></li>;
       })}</ul>}
     </section>}
-    {api && selected && <StudentConduct key={season.id + '/' + selected.id} api={api} technical={technical} student={selected} students={students} date={date} startDate={season.startDate} locked={locked} onNavigate={onNavigate}
+    {api && selected && <StudentConduct key={season.id + '/' + selected.id} api={api} preview={preview} technical={technical} student={selected} students={students} date={date} startDate={season.startDate} locked={locked} onNavigate={onNavigate}
       onChanged={technical ? () => { setSelection(selected.id); summaries.refresh(); } : undefined} />}
     <ConductRules />
   </section>;
 }
 
-function StudentConduct({ api, student, students, date, startDate, technical, locked, onNavigate, onChanged }) {
+function StudentConduct({ api, student, students, date, startDate, technical, locked, onNavigate, onChanged, preview }) {
+  const [exampleId, setExampleId] = useState('');
   const resource = useManagementResource(api, { section: 'conduct', studentId: student.id });
   const directory = useManagementResource(api, { section: 'directory' }, technical && !locked);
   const [saved, setSaved] = useState(null);
@@ -76,6 +78,24 @@ function StudentConduct({ api, student, students, date, startDate, technical, lo
 
   if (!resource.data && !saved) return <ResourceState resource={resource} />;
   return <>
+    {preview && canRecord && <section className="smg-panel smg-trial">
+      <div><h3><Mail size={20} /> Testar e-mail de ocorrência</h3>
+        <p>Prepare um registro fictício para {student.name} e confira a orientação antes de confirmar o envio para você.</p></div>
+      <ActionForm successText="" onAction={async () => {
+        const existing = member.occurrences.find((entry) => entry.status === 'pending' && entry.id.startsWith('exemplo-'));
+        if (existing) return { member, id: existing.id };
+        const id = 'exemplo-' + crypto.randomUUID();
+        const minute = member.occurrences.filter((entry) => entry.id.startsWith('exemplo-')).length;
+        const time = String(7 + Math.floor((minute % 120) / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+        const data = await api.write({ action: 'record', id, studentId: student.id, status: 'pending', date, time,
+          rule: 'distraction', facts: 'Exemplo de teste • Um jogo foi aberto durante o bloco de programação.' });
+        return { member: data.member, id };
+      }} onSuccess={({ member, id }) => {
+        setExampleId(id);
+        changed({ member });
+        if (id === exampleId) document.getElementById(id)?.scrollIntoView({ block: 'center' });
+      }}><ActionButton type="submit" primary>Preparar ocorrência de teste</ActionButton></ActionForm>
+    </section>}
     <div className="smg-grid">
       <section className="smg-panel" aria-label="Contagem atual">
         <h3><CalendarDays size={19} /> {technical ? student.name : 'Minha contagem'}</h3>
@@ -117,7 +137,7 @@ function StudentConduct({ api, student, students, date, startDate, technical, lo
     </section>}
     <section className="smg-panel">
       <h3><ClipboardList size={19} /> Histórico de registros</h3>
-      {member.occurrences.length ? <div className="smg-stack">{member.occurrences.slice().reverse().map((item) => <OccurrenceEntry key={item.id} item={item} member={member} api={api} studentId={student.id} technical={technical} locked={locked} canConfirm={isActive} onChanged={changed} />)}</div> : <p className="smg-muted">Nenhum registro nesta temporada.</p>}
+      {member.occurrences.length ? <div className="smg-stack">{member.occurrences.slice().reverse().map((item) => <OccurrenceEntry key={item.id + (exampleId === item.id ? '-selected' : '')} preview={preview} example={exampleId === item.id} item={item} member={member} api={api} studentId={student.id} technical={technical} locked={locked} canConfirm={isActive} onChanged={changed} />)}</div> : <p className="smg-muted">Nenhum registro nesta temporada.</p>}
     </section>
   </>;
 }
@@ -139,10 +159,14 @@ function DecisionForm({ api, review, directory, student, students, changed }) {
   </ActionForm>;
 }
 
-function OccurrenceEntry({ item, member, api, studentId, technical, locked, canConfirm, onChanged }) {
-  const [reviewMode, setReviewMode] = useState('');
+function OccurrenceEntry({ item, member, api, studentId, technical, locked, canConfirm, onChanged, preview, example }) {
+  const [reviewMode, setReviewMode] = useState(example ? 'confirm' : '');
+  const panel = useRef(null);
+  useEffect(() => {
+    if (example) panel.current?.scrollIntoView({ block: 'center' });
+  }, [example]);
   const rule = CONDUCT_RULES[item.rule];
-  return <details className="smg-detail smg-occurrence">
+  return <details ref={panel} id={example ? item.id : undefined} open={example || undefined} className="smg-detail smg-occurrence">
     <summary><span>{showDay(item.date)} · {item.time} · {rule?.title || 'Ocorrência'}</span><span className={'smg-status smg-status--' + item.status}>{OCCURRENCE_STATUSES[item.status]}</span></summary>
     <p>{item.facts}</p>
     {technical && rule?.urgent && <p className="smg-text-warn">Acione o adulto responsável imediatamente e siga o procedimento da escola.</p>}
@@ -156,7 +180,14 @@ function OccurrenceEntry({ item, member, api, studentId, technical, locked, canC
       {item.status === 'pending' && canConfirm && <ActionButton onClick={() => setReviewMode(reviewMode === 'confirm' ? '' : 'confirm')}>Revisar confirmação</ActionButton>}
       <ActionButton onClick={() => setReviewMode(reviewMode === 'void' ? '' : 'void')}>Anular</ActionButton>
     </div>}
-    {!locked && technical && reviewMode && item.status !== 'voided' && <ActionForm key={reviewMode} onAction={(values) => api.write({ action: reviewMode, id: item.id, studentId, ...Object.fromEntries(values) })} onSuccess={(data) => { onChanged(data); setReviewMode(''); }}>
+    {preview && !locked && technical && reviewMode === 'confirm' && item.status !== 'voided' && <MailTestPanel
+      tokenForCoach={preview.tokenForCoach} example={example} confirmed={item.status === 'confirmed'}
+      onConfirm={async (followUp) => {
+        const data = await api.write({ action: 'confirm', id: item.id, studentId, followUp });
+        onChanged(data);
+        return data;
+      }} />}
+    {!locked && technical && reviewMode && !(preview && reviewMode === 'confirm') && item.status !== 'voided' && <ActionForm key={reviewMode} onAction={(values) => api.write({ action: reviewMode, id: item.id, studentId, ...Object.fromEntries(values) })} onSuccess={(data) => { onChanged(data); setReviewMode(''); }}>
       <label>{reviewMode === 'confirm' ? 'Orientação dada ou plano de correção' : 'Justificativa da anulação'}<textarea name={reviewMode === 'confirm' ? 'followUp' : 'reason'} minLength={5} maxLength={320} rows={2} required /></label>
       <ActionButton type="submit" primary>{reviewMode === 'confirm' ? 'Confirmar ocorrência' : 'Confirmar anulação'}</ActionButton>
     </ActionForm>}

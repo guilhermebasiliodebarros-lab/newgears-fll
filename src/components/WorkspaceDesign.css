@@ -330,6 +330,47 @@ body::before, body::after { display: none; }
 .ng-kanban-board > div > div:first-child { align-items: center; }
 .ng-kanban-board [draggable='true'] { background: var(--ng-field); border-color: var(--ng-border); border-radius: 12px; box-shadow: 0 3px 10px #0000000c; }
 .ng-kanban-board [draggable='true']:hover { border-color: #b9aaff45; box-shadow: 0 6px 16px #0002; }
+.ng-kanban-board[data-linked-task] { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 41rem; min-height: 0; }
+.ng-kanban-board[data-linked-task] > div { width: auto; }
+.ng-linked-task-back { display: inline-flex; align-items: center; gap: .35rem; align-self: start; margin-bottom: .65rem; }
+.ng-kanban-board [data-task-layout='season'] { container-type: inline-size; gap: .65rem; padding: .85rem; border-color: #3a4c60; }
+.ng-task-card-title { margin: 0; color: var(--ng-text); font-size: 1.03rem; font-weight: 730; line-height: 1.3; overflow-wrap: anywhere; }
+.ng-task-card-meta { display: grid; gap: .3rem; margin: 0; color: var(--ng-text); font-size: .84rem; line-height: 1.36; }
+.ng-task-card-meta > div { display: grid; grid-template-columns: minmax(5.9rem, max-content) minmax(0, 1fr); gap: .3rem; }
+.ng-task-card-meta dt { display: flex; align-items: start; gap: .35rem; color: var(--ng-muted); }
+.ng-task-card-meta dt svg { flex: none; margin-top: .06rem; }
+.ng-task-card-meta dd { margin: 0; font-weight: 630; overflow-wrap: anywhere; }
+.ng-task-card-meta time { font-variant-numeric: tabular-nums; }
+.ng-task-card-meta [data-overdue] { color: var(--ng-danger); }
+@container (max-width: 11rem) {
+  .ng-task-card-meta > div { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
+  .ng-task-card-meta dd { padding-inline-start: 1.22rem; }
+}
+.ng-task-card-status { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ng-task-card-status span {
+  display: inline-flex; align-items: center; gap: .32rem; max-width: 100%; padding: .22rem .42rem; border: 1px solid #40536b;
+  border-radius: .38rem; background: var(--ng-surface-raised); color: #d9e7f5; font-size: .79rem; font-weight: 690; line-height: 1.2; overflow-wrap: anywhere;
+}
+.ng-task-card-status svg { flex: none; }
+.ng-task-card-status [data-state='doing'] { background: #142d40; border-color: #375d76; color: #b7e2ff; }
+.ng-task-card-status [data-state='review'] { background: #282541; border-color: #5a4d86; color: #ddd1ff; }
+.ng-task-card-status [data-state='done'] { background: #15342c; border-color: #416958; color: #afebcf; }
+.ng-task-card-status :is([data-state='blocked'], [data-state='feedback']) { background: #362b1d; border-color: #725839; color: #ffe0a1; }
+.ng-task-details { border: 1px solid var(--ng-border); border-radius: .65rem; cursor: auto; }
+.ng-task-details > summary { display: flex; justify-content: space-between; align-items: center; gap: .45rem; min-height: 2.5rem; padding: .45rem .6rem; color: var(--ng-text); font-size: .845rem; font-weight: 690; cursor: pointer; list-style: none; }
+.ng-task-details > summary::-webkit-details-marker { display: none; }
+.ng-task-details > summary:hover { background: var(--ng-surface-raised); }
+.ng-task-details > summary:focus-visible { outline: 2px solid var(--ng-focus); outline-offset: 2px; border-radius: .6rem; }
+.ng-task-details > summary svg { flex: none; color: var(--ng-muted); }
+.ng-task-details[open] > summary svg { transform: rotate(180deg); }
+.ng-task-details-body { display: grid; gap: .65rem; padding: .65rem; border-top: 1px solid var(--ng-border); color: var(--ng-muted); font-size: .84rem; overflow-wrap: anywhere; }
+.ng-task-details-body strong { color: var(--ng-text); }
+.ng-task-owner-select { display: grid; gap: .35rem; color: var(--ng-text); font-weight: 650; }
+.ng-task-owner-select select { min-width: 0; width: 100%; min-height: 2.45rem; padding: .4rem; border: 1px solid #52677b; border-radius: .45rem; background: var(--ng-surface); color: var(--ng-text); font: inherit; }
+.ng-task-card-actions { display: flex; justify-content: space-between; align-items: start; gap: .35rem; padding-top: .42rem; border-top: 1px solid var(--ng-border); }
+.ng-task-card-actions button { min-width: 2.15rem; min-height: 2.15rem; font-size: .79rem; }
+.ng-task-card-actions button[title] { color: var(--ng-text); }
+.ng-task-card-actions button:disabled { opacity: .55; }
 .gear-shop { font-family: var(--ng-font); }
 .gear-shop__card { background: var(--ng-surface); border-color: var(--ng-border); border-radius: 16px; box-shadow: 0 6px 16px #0001; }
 .gear-shop__card h3 { font-size: 15px; font-weight: 650; }

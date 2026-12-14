@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Archive, BookOpen, CalendarDays, Columns3, FlaskConical, House, Mail, RotateCcw, Settings2, ShieldCheck, Timer, Trophy, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Archive, BookOpen, CalendarDays, Columns3, FlaskConical, House, Mail, RotateCcw, Settings2, ShieldCheck, Timer, Trophy, Users, Zap } from 'lucide-react';
 import { ManagementToday } from './ManagementToday';
 import { ManagementConduct } from './ManagementConduct';
 import ManagementDirectory from './ManagementDirectory';
@@ -8,19 +8,22 @@ import { createDemoStore, DEMO_DAY, DEMO_SEASON, demoStorage } from './demoStore
 import { DemoAgenda, DemoLogbook } from './DemoRecords';
 import DemoKanban from './DemoKanban';
 import DemoStudents from './DemoStudents';
+import SeasonXp from './SeasonXp';
 import MailTestPanel from './MailTestPanel';
 import { TaskFeedback } from './TeamTools';
 import TrainingHubView from '../TrainingHubView';
 import CompetitionHubView from '../CompetitionHubView';
 import { newCompetitionPlan } from '../../utils/competition';
+import { DialogSurface } from '../../components/InterfacePrimitives';
 import './management.css';
 
 const groups = [
   ['Rotina da equipe', [['overview', 'Hoje', House], ['kanban', 'Kanban', Columns3], ['logbook', 'Diário', BookOpen], ['agenda', 'Agenda', CalendarDays], ['students', 'Alunos', Users]]],
-  ['Acompanhamento', [['training', 'Treino', Timer], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy]]],
+  ['Acompanhamento', [['training', 'Treino', Timer], ['xp', 'XP da equipe', Zap], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy]]],
   ['Gestão', [['settings', 'Avisos e suplentes', Settings2], ['outbox', 'Caixa de teste', Mail], ['transition', 'Testar virada', Archive]]],
 ];
 const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition']);
+const demoMorning = Date.parse(DEMO_DAY + 'T12:10:00Z');
 
 export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', embedded = false, tokenForCoach }) {
   const [store] = useState(createDemoStore);
@@ -28,10 +31,24 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const [taskStore] = useState(() => store.taskStore(setModel));
   const [role, setRole] = useState('technical');
   const [studentId, setStudentId] = useState('ana');
-  const [page, setPage] = useState(() => !embedded && new URLSearchParams(window.location.search).get('testar') === 'email' ? 'outbox' : 'overview');
+  const [page, setPage] = useState(() => {
+    const start = !embedded && new URLSearchParams(window.location.search).get('testar');
+    return new Map([['email', 'outbox'], ['ocorrencia', 'discipline'], ['gestao', 'settings'], ['xp', 'xp'], ['competicao', 'competition'], ['kanban', 'kanban']]).get(start) || 'overview';
+  });
   const [openTask, setOpenTask] = useState('');
   const [creating, setCreating] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const navigation = useRef(null);
+  useEffect(() => {
+    const menu = navigation.current;
+    const selected = menu?.querySelector('[aria-current="page"]');
+    if (!selected || menu.scrollWidth <= menu.clientWidth) return;
+    const menuBounds = menu.getBoundingClientRect();
+    const selectedBounds = selected.getBoundingClientRect();
+    if (selectedBounds.left < menuBounds.left || selectedBounds.right > menuBounds.right) {
+      menu.scrollLeft += selectedBounds.left - menuBounds.left - (menu.clientWidth - selectedBounds.width) / 2;
+    }
+  }, [page, role]);
   const technical = role === 'technical';
   const active = model.students.filter((person) => person.status !== 'inactive');
   const student = active.find((person) => person.id === studentId) || active[0];
@@ -45,7 +62,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const competitionRecord = model.competitionRecord || previousCompetition(model.competition);
   const scope = 'preview/' + model.scope + '/' + (technical ? 'coach' : currentId);
 
-  return <div className={'smg smg-demo' + (embedded ? ' smg-demo--embedded' : '')} role={embedded ? undefined : 'main'}>
+  return <div className={'smg smg-demo' + (technical ? ' smg-demo--technical' : '') + (embedded ? ' smg-demo--embedded' : '')} role={embedded ? undefined : 'main'}>
     <header className="smg-demo-header">
       <div className="smg-demo-brand"><span className="smg-demo-mark"><FlaskConical size={25} /></span><div><strong>New Gears</strong><small>Prévia da próxima temporada</small></div></div>
       <div className="smg-actions">
@@ -55,15 +72,19 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
         <ActionButton onClick={() => setResetOpen(!resetOpen)}><RotateCcw size={16} /> Reiniciar teste</ActionButton>
       </div>
     </header>
-    {resetOpen && <div className="smg-callout"><div><p>Voltar aos dados fictícios iniciais?</p><div className="smg-actions"><ActionButton primary onClick={() => { setModel(store.reset()); setResetOpen(false); setRole('technical'); navigate('overview'); }}>Reiniciar dados</ActionButton><ActionButton onClick={() => setResetOpen(false)}>Cancelar</ActionButton></div></div></div>}
-    <nav className="smg-demo-nav" aria-label="Áreas da prévia">{groups.map(([group, items]) => {
+    {resetOpen && <DialogSurface className="smg smg-preview-dialog" closeButton onClose={() => setResetOpen(false)}>
+      <h2>Reiniciar a simulação?</h2>
+      <p>Os registros fictícios voltam ao estado inicial. O cadastro dos e-mails da gestão fica salvo neste navegador.</p>
+      <div className="smg-actions"><ActionButton primary onClick={() => { setModel(store.reset()); setResetOpen(false); setRole('technical'); navigate('overview'); }}>Reiniciar dados</ActionButton><ActionButton onClick={() => setResetOpen(false)}>Cancelar</ActionButton></div>
+    </DialogSurface>}
+    <nav ref={navigation} className="smg-demo-nav" aria-label="Áreas da prévia">{groups.map(([group, items]) => {
       const visible = items.filter(([id]) => technical || !technicalTabs.has(id));
       return visible.length > 0 && <div className="smg-nav-group" key={group}><span>{group}</span>{visible.map(([id, label, Icon]) =>
-        <button type="button" key={id} aria-current={id === page ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={17} />{label}{id === 'outbox' && model.inbox.length > 0 && <span className="smg-nav-count">{model.inbox.length}</span>}</button>)}</div>;
+        <button type="button" key={id} aria-current={id === page ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={17} />{id === 'xp' && !technical ? 'Meu XP' : label}{id === 'outbox' && model.inbox.length > 0 && <span className="smg-nav-count">{model.inbox.length}</span>}</button>)}</div>;
     })}</nav>
     <section className="smg-demo-main" aria-label="Prévia da equipe">
-      {['overview', 'discipline', 'settings'].includes(page) && <DemoManagementArea key={scope + '/' + page} {...{ store, setModel, model, season, page, technical, student }} navigate={navigate} openWork={openWork} newTask={() => { navigate('kanban'); setCreating(true); }} />}
-      {page === 'outbox' && technical && <div className="smg"><MailTestPanel tokenForCoach={tokenForCoach} /><DemoInbox mail={model.inbox} /></div>}
+      {['overview', 'discipline', 'settings', 'xp'].includes(page) && <DemoManagementArea key={scope + '/' + page} {...{ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach }} navigate={navigate} openWork={openWork} newTask={() => { navigate('kanban'); setCreating(true); }} />}
+      {page === 'outbox' && technical && <div className="smg"><div className="smg-panel smg-trial"><div><h3><Mail size={19} /> Testar a confirmação de uma ocorrência</h3><p>Use o cadastro fictício de um aluno e receba o aviso no seu e-mail.</p></div><ActionButton primary onClick={() => navigate('discipline')}>Abrir Convivência</ActionButton></div><MailTestPanel tokenForCoach={tokenForCoach} /><DemoInbox mail={model.inbox} /></div>}
       {page === 'transition' && technical && <DemoTransition model={model} currentSeasonName={currentSeasonName} onSave={(next) => setModel(store.save(next))} openToday={() => navigate('overview')} />}
       {page === 'kanban' && <DemoKanban key={scope + openTask} store={taskStore} selected={openTask} creating={creating} onFocusHandled={() => setCreating(false)} {...{ model, technical, student, save }} />}
       {page === 'logbook' && <DemoLogbook key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
@@ -88,11 +109,12 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   </div>;
 }
 
-function DemoManagementArea({ store, setModel, model, season, page, technical, student, navigate, openWork, newTask }) {
+function DemoManagementArea({ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, navigate, openWork, newTask }) {
   const [api] = useState(() => store.client(technical, technical ? '' : student?.id, setModel));
-  if (page === 'discipline') return <ManagementConduct api={api} students={model.students} date={DEMO_DAY} {...{ student, technical, season }} onNavigate={navigate} />;
+  if (page === 'xp') return <SeasonXp {...{ api, technical, student, season }} store={taskStore} user={technical ? { type: 'admin', name: 'Técnico de teste' } : null} />;
+  if (page === 'discipline') return <ManagementConduct preview={technical ? { tokenForCoach } : null} api={api} students={model.students} date={DEMO_DAY} {...{ student, technical, season }} onNavigate={navigate} />;
   if (page === 'settings') return technical && <ManagementDirectory api={api} students={model.students} onNavigate={navigate} demo />;
-  return <ManagementToday api={api} date={DEMO_DAY} students={model.students} tasks={model.tasks} events={model.events} attendance={model.attendance} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
+  return <ManagementToday api={api} date={DEMO_DAY} now={demoMorning} preview students={model.students} tasks={model.tasks} events={model.events} attendance={model.attendance} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
 }
 
 function previousCompetition(legacy) {
@@ -104,7 +126,7 @@ function previousCompetition(legacy) {
 
 function DemoInbox({ mail }) {
   return <section className="smg-panel">
-    <h2>Avisos simulados da equipe</h2><p className="smg-muted">Confirme uma ocorrência para simular avisos ao técnico, à gestão e ao aluno.</p>
+    <h2>Avisos simulados da equipe</h2><p className="smg-muted">Confirme uma ocorrência para simular o aviso. Após a virada, a simulação inclui os e-mails cadastrados da gestão.</p>
     <div className="smg-stack">{mail.map((item) => <details open key={item.studentId + '/' + item.id} className="smg-detail">
       <summary>{item.message.subject}</summary><p>Envelopes individuais: {item.recipients.join(', ')}</p><p className="smg-preline">{item.message.text}</p>
     </details>)}</div>

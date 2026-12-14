@@ -23,7 +23,7 @@ const originalGroups = [
 
 const managementGroups = [
   { label: 'Rotina da equipe', ids: ['overview', 'kanban', 'logbook', 'agenda', 'students'] },
-  { label: 'Treino e acompanhamento', ids: ['training', 'rotation', 'weekly_reports', 'feedback', 'discipline'] },
+  { label: 'Treino e acompanhamento', ids: ['training', 'rotation', 'weekly_reports', 'feedback', 'xp', 'discipline'] },
   { label: 'Competição', ids: ['competition', 'giro_knowledge'] },
   { label: 'Gestão', ids: ['management_contacts', 'preview_next_season', 'season_history', 'operations', 'history', 'report_recipients', 'showcase'] },
   { label: 'Personalização', ids: ['shop'] },

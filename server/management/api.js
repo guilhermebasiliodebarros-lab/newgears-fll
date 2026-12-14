@@ -1,5 +1,6 @@
 import { ApiError, authenticate } from '../reports/firebase.js';
 import { validDate } from '../../src/utils/teamProcesses.js';
+import { xpRanking, xpStatement } from '../../src/utils/seasonXp.js';
 import {
   activeManagementProfile, addCalendarDays, dailyContent, emptyMemberManagement, isManagementId, managementContacts, managementEmail,
   managementText, ManagementError, memberConductView, occurrenceWindow, teamDay, updateConduct,
@@ -53,8 +54,24 @@ function staffDirectory(root, settings, env) {
   return { contacts: managementContacts(settings || {}), reserves: settings?.reserves || [], mailReady: mailReady(env), season: root.split('/').at(-1) };
 }
 
-async function readManagement({ target, store, root, technical, user, today, env, profile, now }) {
+async function readManagement({ target, store, root, technical, user, today, env, profile, workspace, now }) {
   const section = target.get('section');
+  if (section === 'xp') {
+    if (technical && (!env.TEAM_XP_COACH_UID || user.uid !== env.TEAM_XP_COACH_UID)) {
+      throw new ManagementError('A classificação é privada. Confira a conta do técnico responsável no Cloudflare.', 403);
+    }
+    if (!technical && target.get('studentId') && target.get('studentId') !== user.studentId) {
+      throw new ManagementError('O extrato de XP é individual.', 403);
+    }
+    if (workspace?.activeSeasonId !== profile.seasonId) throw new ManagementError('Abra a temporada atual para consultar o XP.', 409);
+    const ranking = technical ? xpRanking(await store.list('students')) : undefined;
+    const studentId = technical ? target.get('studentId') || ranking[0]?.id : user.studentId;
+    if (!studentId && technical) return { ranking, records: [] };
+    const student = technical ? ranking.find((entry) => entry.id === studentId) : await store.get('students/' + assertId(studentId));
+    if (!student) throw new ManagementError('Confira o integrante selecionado.', 404);
+    const entries = await store.xpHistory(studentId, profile.seasonId);
+    return { ranking, xp: Number(student.xp) || 0, records: xpStatement(entries, studentId, profile.seasonId, technical) };
+  }
   if (section === 'directory' && technical) return staffDirectory(root, await store.get(root), env);
   if (section === 'summary' && technical) {
     const entries = await store.list(root + '/members');

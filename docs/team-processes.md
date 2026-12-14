@@ -62,21 +62,44 @@ O encerramento grava uma trava no banco. A equipe aguarda a conclusão e o técn
 
 ## Nova gestão da temporada
 
-Antes da virada, abra **Gestão → Testar próxima temporada** no perfil do técnico. Você pode alternar entre técnico e aluno, editar os destinatários, confirmar uma ocorrência, consultar a caixa de e-mails de teste e simular a troca de integrante e a virada. A prévia usa dados fictícios em armazenamento de sessão do navegador. Para abri-la sem login em desenvolvimento, execute `npm run dev` e acesse `http://127.0.0.1:5173/test/fixtures/next-season.html`.
+Antes da virada, abra **Gestão → Testar próxima temporada** no perfil do técnico. Você pode alternar entre técnico e aluno, editar os destinatários, confirmar uma ocorrência, consultar a caixa de e-mails de teste e simular a troca de integrante e a virada. A prévia usa dados fictícios em armazenamento de sessão do navegador. Para abrir a prévia de 2027 nesta cópia local, execute `npm run previa:2027` e acesse [Prévia 2027](http://127.0.0.1:5196/previa-2027/).
 
 Em **Encerrar temporada**, mantenha marcada a opção **Ativar a nova gestão no próximo ciclo**. A confirmação final associa a versão da gestão e a data de início ao novo ciclo. Quando a data chegar, o painel **Hoje** concentra a chamada, as prioridades, os pedidos de ajuda e o fechamento das atividades. O treino vai das 07h às 11h, com pausa das 09h às 09h30 e lanche até as 09h20. O aluno pede ao técnico antes de sair para água ou banheiro. Depois das 11h, o período fica livre até as aulas às 12h40.
 
-No perfil novo, **Hoje** abre o **Kanban**, o **Diário**, a **Agenda** e, para o técnico, **Alunos**. Uma tarefa tem responsável, prazo e critério de conclusão. Na Agenda, selecione o título de uma entrega para abrir o cartão. O aluno pode vincular ao Diário uma tarefa aprovada e inserir o resultado no texto. O técnico consulta esses registros por aluno e semana. O relatório semanal permite inserir os próprios fechamentos da semana no resumo.
+Na prévia, **Avisos e suplentes → E-mails da gestão para 2027** guarda o cadastro neste navegador, inclusive ao reiniciar os dados fictícios. A gestão passa a aparecer nos avisos simulados das novas confirmações depois de **Simular arquivamento e ativação**. Para o uso oficial, a versão publicada usa os destinatários configurados na temporada ativa. [Abrir o cadastro na prévia](http://127.0.0.1:5196/previa-2027/?testar=gestao&canal=outlook)
+
+No perfil novo, **Hoje** abre o **Kanban**, o **Diário**, a **Agenda** e, para o técnico, **Alunos**. Uma tarefa tem responsável, prazo e critério de conclusão. No celular, os atalhos do Kanban levam diretamente à etapa escolhida. Na Agenda, selecione o título de uma entrega para abrir o cartão. O aluno pode vincular ao Diário uma tarefa aprovada e inserir o resultado no texto. O técnico consulta esses registros por aluno e semana. O relatório semanal permite inserir os próprios fechamentos da semana no resumo.
 
 Treino, chamada, rodízio e acompanhamento da equipe funcionam antes da escolha do torneio. A Central de competição começa com a modalidade em aberto e a lista de critérios vazia. Quando houver regulamento, abra **Central de competição → Configurar competição**. Os materiais da temporada encerrada ficam disponíveis pelo histórico. Na prévia, alunos, tarefas, compromissos e diários são fictícios.
 
+### XP da equipe e progresso individual
+
+A primeira aprovação de uma tarefa no Kanban concede 20 XP a cada participante vinculado e ativo. A aprovação registra o crédito no mesmo lançamento e reabrir a tarefa não paga novamente. Ocorrências permanecem em **Convivência**. O saldo acompanha cada integrante e o extrato exibe as movimentações da temporada atual.
+
+Em **Meu XP**, o aluno abre o próprio saldo, nível e extrato. O painel **XP da equipe** mostra posições, empates, extratos e ajustes com motivo. Para habilitar a classificação na versão publicada, configure `TEAM_XP_COACH_UID` no servidor Cloudflare com o UID da conta Firebase do técnico responsável. O endpoint também exige um vínculo ativo de técnico. A classificação fica fora do modo TV do novo ciclo.
+
+Antes de publicar, confira as permissões das coleções legadas `students` e `xpRecords` com a conta de aluno. Os saldos ainda são gravados no cadastro existente e a migração dos perfis compartilhados e privados está descrita em [Acesso autenticado](auth-migration.md).
+
 ### Testar a entrega de e-mail antes da virada
 
-Em **Testar próxima temporada → Caixa de teste**, informe seu endereço e use **Enviar pelo sistema** para receber um exemplo identificado como teste. O servidor gera a mensagem com datas fictícias. Esta ação é independente da confirmação de ocorrências, dos destinatários cadastrados e da ativação da nova temporada.
+Em [Convivência da prévia](http://127.0.0.1:5196/previa-2027/?testar=ocorrencia), use **Preparar ocorrência de teste**, confira a orientação e clique em **Confirmar e enviar para mim**. A confirmação alimenta a contagem fictícia e prepara os avisos simulados para a equipe. O e-mail real contém a data, a contagem e o prazo da janela e é dirigido apenas ao endereço de teste. Em caso de falha, use **Tentar enviar novamente** no mesmo formulário. O botão **Confirmar e abrir rascunho no meu e-mail** permite concluir o envio manualmente.
+
+Use **Caixa de teste → Enviar pelo sistema** para conferir a entrega de uma mensagem de exemplo sem registrar nenhuma ocorrência.
 
 - **Neste computador**, use o campo **Chave do Resend para este teste** para informar sua chave de envio do Resend. O servidor local usa a credencial em memória somente para aquela tentativa, e o formulário limpa o campo em seguida. Para reaproveitar a configuração, salve `EMAIL_API_KEY` no arquivo `.env.local` e clique em **Verificar novamente**. O remetente padrão do teste é `onboarding@resend.dev`, que pode enviar ao e-mail da própria conta Resend. Para outro destino, defina `EMAIL_FROM` com o remetente do seu domínio verificado. [Remetente de teste do Resend](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain)
 - **No site publicado**, configure a chave no ambiente do Cloudflare Pages e acesse pela conta Firebase do técnico vinculada à equipe. O teste envia apenas ao endereço dessa conta. Uma resposta de sucesso exibe o protocolo aceito pelo Resend. A chegada é conferida na caixa de entrada ou no spam.
 - **Pelo aplicativo de e-mail**, o botão abre um rascunho endereçado a você. O envio é manual e usa sua conta de e-mail. A caixa de avisos simulados continua disponível mais abaixo para conferir como ficariam os avisos individuais.
+
+### Testar pelo Outlook institucional
+
+A prévia local pode acionar diretamente um fluxo dedicado do Power Automate. O destino do piloto é `OUTLOOK_PREVIEW_RECIPIENT`, definido no `.env.local` da cópia e na ação de envio do fluxo. A prévia encaminha os dados fictícios da ocorrência e seu protocolo. [Webhook do Microsoft Teams](https://learn.microsoft.com/en-us/connectors/teams/#microsoft-teams-webhook) · [Office 365 Outlook](https://learn.microsoft.com/en-us/connectors/office365/)
+
+1. No Power Automate, adicione o gatilho padrão **Quando uma solicitação de webhook do Teams é recebida** ao fluxo de teste. A prévia usa o formato de cartão aceito pelo gatilho para transportar o texto do aviso.
+2. Adicione **Office 365 Outlook → Enviar um e-mail (V2)**. Use sua conexão institucional e fixe o mesmo endereço em **Para**. Defina um assunto de teste e preencha **Corpo** com a expressão `triggerBody()?['attachments']?[0]?['content']?['body']?[0]?['text']`.
+3. Na configuração com URL assinada, use `OUTLOOK_PREVIEW_MODE=direct` na cópia da prévia. Guarde o link gerado em `%LOCALAPPDATA%\New Gears\Outlook Preview\flow.url`, fora da pasta sincronizada. O servidor local também aceita `OUTLOOK_PREVIEW_FLOW_URL` como variável de processo.
+4. Abra o teste, prepare a ocorrência fictícia e selecione **Confirmar e encaminhar ao Outlook**. A prévia exibe o protocolo assim que o Power Automate aceita o aviso. Confira o histórico do fluxo e a Caixa de Entrada pelo protocolo. [Testar ocorrência pelo Outlook](http://127.0.0.1:5196/previa-2027/?testar=ocorrencia&canal=outlook)
+
+Nas cópias sem o modo direto, a prévia também reconhece a pasta **New Gears - Teste Outlook 2027** do OneDrive. Essa configuração depende da sincronização do aplicativo do Windows e do gatilho **Quando um arquivo é criado**. [OneDrive for Business](https://learn.microsoft.com/en-us/connectors/onedriveforbusiness/)
 
 Em **Convivência**, confirme ou anule um registro após revisar o fato. A contagem usa a data do fato nos últimos 14 dias corridos, com virada à meia-noite de Brasília. Orientações e registros em análise ficam no histórico. A terceira confirmação no período abre uma revisão que continua visível até a decisão. Após ouvir o aluno e revisar o caso com a coordenação, o técnico pode manter o integrante ou confirmar o desligamento e escolher um suplente preparado. O sistema preserva os registros, ajusta os acessos e atualiza o rodízio quando há um suplente. Confira tarefas abertas e o primeiro treino em seguida.
 

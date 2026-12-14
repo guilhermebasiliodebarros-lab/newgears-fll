@@ -23,6 +23,7 @@ function inMemoryStore(initial) {
   return {
     items, get,
     list: (path) => Object.keys(items).filter((key) => key.startsWith(path + '/') && !key.slice(path.length + 1).includes('/')).map(get),
+    xpHistory: () => Object.keys(items).filter((path) => path.startsWith('xpRecords/')).map(get),
     byDay: (path, day) => Object.keys(items).filter((key) => key.startsWith(path + '/days/' + day + '__')).map(get),
     async transaction(work) {
       const run = pending.then(async () => {
@@ -77,6 +78,20 @@ export async function runSeasonManagementTests() {
     requests.push({ payload: JSON.parse(options.body), key: options.headers['Idempotency-Key'] });
     return new Response(null, { status: rejectMail ? 429 : 201 });
   });
+  const xpConfig = { ...env, TEAM_XP_COACH_UID: coach.uid };
+  const xpQuery = { section: 'xp' };
+  store.items['xpRecords/a'] = { seasonId: season, studentId: 'ana', amount: 20, reason: 'Entrega da Ana' };
+  store.items['xpRecords/b'] = { seasonId: season, studentId: 'other', amount: 20, reason: 'Oculto' };
+  store.items['xpRecords/c'] = { seasonId: 'old', studentId: 'ana', amount: 20, reason: 'Anterior' };
+  const personal = await call(null, { as: student, get: xpQuery, configuration: xpConfig });
+  assert.equal(personal.status, 200);
+  assert.equal('ranking' in personal.data, false);
+  assert.deepEqual(personal.data.records.map((entry) => entry.reason), ['Entrega da Ana']);
+  assert.equal((await call(null, { as: student, get: { ...xpQuery, studentId: 'other' }, configuration: xpConfig })).status, 403);
+  assert.equal((await call(null, { as: { ...coach, uid: 'second-coach' }, get: xpQuery, configuration: xpConfig })).status, 403);
+  assert.equal((await call(null, { get: xpQuery })).status, 403);
+  const leaderboard = await call(null, { get: xpQuery, configuration: xpConfig });
+  assert.deepEqual(leaderboard.data.ranking.map((row) => [row.id, row.place]), [['ana', 1], ['other', 1]]);
   assert.equal((await call(incident('inactive'), { configuration: {} })).status, 503);
   assert.equal((await call(incident('legacy'), { scope: 'old' })).status, 409);
   assert.equal((await call(incident('student-cannot'), { as: student })).status, 403);

@@ -1,5 +1,6 @@
 import { collection, deleteField, doc, runTransaction } from 'firebase/firestore';
 import { assertActiveSeason } from './teamProcesses.js';
+import { TASK_XP } from '../utils/seasonXp.js';
 import { calculateSchoolReportXp, getSchoolStageRecord, normalizeSchoolGrades, parseSchoolGrade, SCHOOL_REPORT_STAGE_CONFIG, SCHOOL_REPORT_SUBJECTS } from '../utils/schoolReport.js';
 
 const adapter = { collection, deleteField, doc, runTransaction };
@@ -11,6 +12,24 @@ const safeXp = (value) => { const xp = Number(value ?? 0); if (!Number.isSafeInt
 const ledger = (student, amount, options, now) => ({ seasonId: options.seasonId, studentId: options.studentId, studentName: student.name || 'Aluno', amount,
   source: options.source, sourceLabel: options.sourceLabel || options.source, mode: options.mode || (amount < 0 ? 'correction' : 'reward'), reason: options.reason || '',
   notifyStudent: Boolean(options.notifyStudent), createdAt: now, createdBy: options.actor || options.user?.name || 'Técnico', referenceRecordId: '', ...options.metadata });
+
+// Read the roster and existing receipts before committing the Kanban transition.
+export async function prepareApprovedTaskXp({ transaction, store, db, task, id, seasonId, actor, now }) {
+  if (task.xpAwardedAt) return [];
+  const participants = Array.isArray(task.participants) && task.participants.length ? task.participants : [{ id: task.assigneeId }];
+  const ids = [...new Set(participants.map((person) => person?.id).filter((id) => typeof id === 'string' && /^[\w-]{1,160}$/.test(id)))];
+  return Promise.all(ids.map(async (studentId) => {
+    const studentRef = store.doc(db, 'students', studentId);
+    const recordRef = store.doc(db, 'xpRecords', 'kanban-' + encodeURIComponent(JSON.stringify([seasonId, id, studentId])));
+    const [person, receipt] = await Promise.all([transaction.get(studentRef), transaction.get(recordRef)]);
+    if (!person.exists() || person.data().status === 'inactive') throw Error('Confira os responsáveis ativos antes de aprovar a tarefa.');
+    if (receipt.exists()) throw Error('Esta tarefa já tem um lançamento de XP. Confira o extrato.');
+    const student = person.data();
+    const entry = ledger(student, TASK_XP, { studentId, seasonId, actor, source: 'kanban', sourceLabel: 'Entrega aprovada',
+      reason: task.text || 'Tarefa do Kanban', metadata: { referenceRecordId: id } }, now);
+    return { studentRef, recordRef, entry, xp: safeXp(safeXp(student.xp) + TASK_XP) };
+  }));
+}
 
 // A stable operation ID makes retries safe; every read precedes every write.
 async function mutateXp(options, change) {

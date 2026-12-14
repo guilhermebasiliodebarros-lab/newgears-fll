@@ -4,6 +4,8 @@ import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import { useManagementResource } from './useManagementResource';
 import MailTestPanel from './MailTestPanel';
 
+const parseAddresses = (value) => String(value || '').split(/[;,\n]+/).map((item) => item.trim()).filter(Boolean);
+
 export default function ManagementDirectory({ api, students, onNavigate, demo, tokenForCoach }) {
   const resource = useManagementResource(api, { section: 'directory' }, Boolean(api));
   const [saved, setSaved] = useState(null);
@@ -21,16 +23,41 @@ export default function ManagementDirectory({ api, students, onNavigate, demo, t
     {!api && <p className="smg-callout">Entre pelo acesso autenticado para configurar endereços ou cadastrar suplentes.</p>}
     <ResourceState resource={resource} />
     {directory && <>
+      {demo && <section className="smg-panel" aria-labelledby="management-2027-title">
+        <h3 id="management-2027-title"><Mail size={19} /> E-mails da gestão para 2027</h3>
+        <div className="smg-notebox">
+          <strong>{directory.managementReleased ? 'Temporada 2027 aberta na simulação' : 'Aguardando a virada da temporada'}</strong>
+          <p>{directory.managementReleased
+            ? 'Os próximos avisos simulados incluem os endereços cadastrados.'
+            : 'A gestão entra nos avisos após o encerramento da temporada atual e a abertura de 2027.'}</p>
+        </div>
+        <p className="smg-muted">O teste de entrega usa apenas o e-mail do técnico.</p>
+        <ActionForm successText="E-mails da gestão salvos neste navegador." onAction={(values) => api.write({
+          action: 'save-management-contacts', managementEmails: parseAddresses(values.get('plannedManagementEmails')),
+        })} onSuccess={(result, form) => {
+          update(result);
+          form.elements.plannedManagementEmails.value = result.directory.contacts.managementEmails.join('\n');
+        }}>
+          <label><span id="management-2027-email-label">E-mails da gestão</span>
+            <textarea name="plannedManagementEmails" rows={3} spellCheck={false} maxLength={1280} aria-labelledby="management-2027-email-label"
+              aria-describedby="management-2027-help" defaultValue={directory.contacts.managementEmails.join('\n')} />
+          </label>
+          <small id="management-2027-help">Cadastre até cinco endereços institucionais, um por linha. O cadastro fica neste navegador e é mantido ao reiniciar a simulação.</small>
+          <ActionButton type="submit" primary>Salvar e-mails da gestão</ActionButton>
+        </ActionForm>
+      </section>}
       <div className="smg-grid">
         <section className="smg-panel">
           <h3><Mail size={19} /> Destinatários da equipe</h3>
           <p className="smg-muted">Cada destinatário recebe um aviso individual com a contagem e as datas. O relato fica no painel de convivência.</p>
           {!directory.mailReady && <p className="smg-text-warn">Configure o serviço de envio no Cloudflare para ativar os avisos.</p>}
           {demo && <p className="smg-text-good">As ocorrências fictícias aparecem na Caixa de teste. <button type="button" className="smg-link" onClick={() => onNavigate('outbox')}>Testar entrega no meu e-mail</button></p>}
-          <ActionForm onAction={(values) => api.write({ action: 'save-contacts', coachEmail: values.get('coachEmail'), managementEmails: values.get('managementEmails').split(/[,\n]+/).map((value) => value.trim()).filter(Boolean), emailEnabled: values.has('emailEnabled') })} onSuccess={update}>
+          <ActionForm onAction={(values) => api.write({ action: 'save-contacts', coachEmail: values.get('coachEmail'),
+            ...(!demo && { managementEmails: parseAddresses(values.get('managementEmails')) }), emailEnabled: values.has('emailEnabled'),
+          })} onSuccess={update}>
             <label>E-mail do técnico<input type="email" name="coachEmail" defaultValue={directory.contacts.coachEmail} maxLength={254} /></label>
-            <label>E-mails da gestão<textarea name="managementEmails" rows={3} defaultValue={directory.contacts.managementEmails.join('\n')} maxLength={1280} /><small>Um por linha, até cinco endereços.</small></label>
-            <label className="smg-checkbox"><input type="checkbox" name="emailEnabled" defaultChecked={directory.contacts.emailEnabled} disabled={!directory.mailReady} /> Enviar avisos ao confirmar ocorrências</label>
+            {!demo && <label>E-mails da gestão<textarea name="managementEmails" rows={3} defaultValue={directory.contacts.managementEmails.join('\n')} maxLength={1280} /><small>Um por linha, até cinco endereços.</small></label>}
+            <label className="smg-checkbox"><input type="checkbox" name="emailEnabled" defaultChecked={directory.contacts.emailEnabled} disabled={!directory.mailReady} /> {demo ? 'Simular avisos ao confirmar ocorrências' : 'Enviar avisos ao confirmar ocorrências'}</label>
             <ActionButton type="submit" primary>Salvar destinatários</ActionButton>
           </ActionForm>
         </section>

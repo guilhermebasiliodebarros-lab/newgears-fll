@@ -182,7 +182,7 @@ const TvSlideHero = ({ slideMeta, slideNumber, weekLabel, insights, compact = fa
   );
 };
 
-const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekData, students, missions, tasks, events, outreachEvents, ScoreEvolutionChart }) => {
+const TvModePanel = ({ showLegacyRanking = false, isTvMode, setIsTvMode, standalone = false, currentWeekData, students, missions, tasks, events, outreachEvents, ScoreEvolutionChart }) => {
   const [slide, setSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progressState, setProgressState] = useState({});
@@ -190,7 +190,8 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
   const autoProgress = progressState.key === progressKey ? progressState.value : 0;
   const [isFullscreenActive, setIsFullscreenActive] = useState(() => (typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false));
   const [viewportHeight, setViewportHeight] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 1080));
-  const slidesCount = TV_SLIDES.length;
+  const slides = showLegacyRanking ? TV_SLIDES : TV_SLIDES.filter((item) => item.id !== 5);
+  const slidesCount = slides.length;
 
   const safeStudents = Array.isArray(students) ? students : [];
   const safeTasks = Array.isArray(tasks) ? tasks : [];
@@ -265,7 +266,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
         event.preventDefault();
         return setIsPaused((current) => !current);
       }
-      if (/^[1-7]$/.test(event.key)) setSlide(Number(event.key) - 1);
+      if (/^[1-7]$/.test(event.key) && Number(event.key) <= slidesCount) setSlide(Number(event.key) - 1);
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -340,7 +341,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
 
   const formatEventDate = (event) => getEventDateTime(event).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
 
-  const sortedStudents = [...safeStudents].sort((a, b) => (b.xp || 0) - (a.xp || 0));
+  const sortedStudents = showLegacyRanking ? [...safeStudents].sort((a, b) => (b.xp || 0) - (a.xp || 0)) : [];
   const allUpcomingEvents = [...safeEvents].filter((event) => getEventDateTime(event).getTime() >= todayStart.getTime()).sort((a, b) => getEventDateTime(a) - getEventDateTime(b));
   const upcomingEvents = allUpcomingEvents.slice(0, tvContentLimits.events);
   const approvedStudents = safeStudents.filter((student) => student.submission?.status === 'approved');
@@ -358,8 +359,8 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
   const totalXP = safeStudents.reduce((sum, student) => sum + (student.xp || 0), 0);
   const totalTasksDone = tasksByStatus.done;
   const totalImpact = safeOutreachEvents.reduce((sum, event) => sum + (event.people || 0), 0);
-  const activeSlide = TV_SLIDES[slide] || TV_SLIDES[0];
-  const nextSlide = TV_SLIDES[(slide + 1) % slidesCount];
+  const activeSlide = slides[slide] || slides[0];
+  const nextSlide = slides[(slide + 1) % slidesCount];
   const spotlightEvent = allUpcomingEvents[0] || null;
   const countdownTarget = spotlightEvent ? `${spotlightEvent.date}T${spotlightEvent.time && /^\d{2}:\d{2}$/.test(spotlightEvent.time) ? spotlightEvent.time : '18:00'}:00` : '2026-12-01T08:00:00';
   const countdownTitle = spotlightEvent ? `PROXIMO ${String(spotlightEvent.type || 'EVENTO').toUpperCase()}` : 'TORNEIO FLL';
@@ -434,7 +435,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
                 </div>
 
                 <h1 className={`newgears-display mt-1.5 font-black text-white ${isUltraCompactViewport ? 'text-[1.22rem] md:text-[1.45rem]' : 'text-[1.42rem] md:text-[1.72rem]'}`}>NEW GEARS TV</h1>
-                <p className="mt-1 text-[10px] text-slate-200/70">{displayDate} | {currentWeekData?.weekName || 'Temporada FLL'} | Slide {slide + 1}/{slidesCount}</p>
+                <p className="mt-1 text-[10px] text-slate-200/70">{displayDate} | {currentWeekData?.weekName || 'Temporada atual'} | Slide {slide + 1}/{slidesCount}</p>
               </div>
             </div>
 
@@ -472,10 +473,10 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
       <main className={`newgears-stage relative z-10 flex-1 min-h-0 ${isCompactViewport ? 'px-3 pb-2.5 pt-2' : 'px-4 pb-3.5 pt-2.5'}`}>
         <div className="h-full animate-in fade-in duration-700">
           <div className={`flex h-full flex-col ${isCompactViewport ? 'gap-2.5' : 'gap-3.5'}`}>
-            <TvSlideHero slideMeta={activeSlide} slideNumber={slide + 1} weekLabel={currentWeekData?.weekName || 'Temporada FLL'} insights={slideInsights[slide] || []} compact={isCompactViewport} />
+            <TvSlideHero slideMeta={activeSlide} slideNumber={slide + 1} weekLabel={currentWeekData?.weekName || 'Temporada atual'} insights={slideInsights[activeSlide.id] || []} compact={isCompactViewport} />
 
             <div className="min-h-0 flex-1">
-              {slide === 0 && (
+              {activeSlide.id === 0 && (
                 <div className={`grid h-full min-h-0 ${isCompactViewport ? 'gap-3' : 'gap-4'} xl:grid-cols-3`}>
                   {STATION_ORDER.map((stationKey) => {
                     const meta = STATION_META[stationKey];
@@ -540,7 +541,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
                 </div>
               )}
 
-              {slide === 1 && (
+              {activeSlide.id === 1 && (
                 <div className={`grid h-full min-h-0 ${isCompactViewport ? 'gap-3' : 'gap-4'} xl:grid-cols-3`}>
                   {STATION_ORDER.map((stationKey) => {
                     const meta = STATION_META[stationKey];
@@ -591,7 +592,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
                 </div>
               )}
 
-              {slide === 2 && (
+              {activeSlide.id === 2 && (
                 <div className={`grid h-full min-h-0 ${isCompactViewport ? 'gap-3' : 'gap-4'} md:grid-cols-2 xl:grid-cols-4`}>
                   {KANBAN_COLUMNS.map((column) => {
                     const columnTasks = safeTasks.filter((task) => task.status === column.status);
@@ -641,7 +642,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
                 </div>
               )}
 
-              {slide === 3 && (
+              {activeSlide.id === 3 && (
                 <TvPanel className="h-full min-h-0 border-[#5D58D3]/24" accentClass="from-[#5D58D3]/16 via-[#820AAF]/10 to-transparent" compact={isCompactViewport}>
                   <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
                     <div>
@@ -658,7 +659,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
                 </TvPanel>
               )}
 
-              {slide === 4 && (
+              {activeSlide.id === 4 && (
                 upcomingEvents.length === 0 ? (
                   <TvPanel className="h-full border-[#6293E9]/24" accentClass="from-[#6293E9]/18 via-[#820AAF]/10 to-transparent" compact={isCompactViewport}>
                     <TvEmptyState Icon={CalendarDays} title="Nenhum evento futuro no radar" description="Assim que a equipe cadastrar novos compromissos, esta agenda em modo TV mostra o destaque principal e os proximos passos do calendario." compact={isCompactViewport} />
@@ -739,7 +740,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
                 )
               )}
 
-              {slide === 5 && (
+              {activeSlide.id === 5 && (
                 <div className={`grid h-full min-h-0 ${isCompactViewport ? 'gap-3' : 'gap-4'} xl:grid-cols-[minmax(0,1.2fr),280px]`}>
                   <TvPanel className="min-h-0 border-[#D01BF1]/24" accentClass="from-[#D01BF1]/18 via-[#820AAF]/10 to-transparent" compact={isCompactViewport}>
                     <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
@@ -811,7 +812,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
                 </div>
               )}
 
-              {slide === 6 && (
+              {activeSlide.id === 6 && (
                 <div className={`grid h-full min-h-0 ${isCompactViewport ? 'gap-3' : 'gap-4'} xl:grid-cols-[240px,minmax(0,1fr)]`}>
                   <TvPanel className="border-[#820AAF]/24" accentClass="from-[#820AAF]/18 via-[#D01BF1]/10 to-transparent" compact={isCompactViewport}>
                     <div className="flex items-center gap-2.5 border-b border-white/10 pb-2.5">
@@ -902,7 +903,7 @@ const TvModePanel = ({ isTvMode, setIsTvMode, standalone = false, currentWeekDat
             <button onClick={toggleBrowserFullscreen} className="newgears-workspace-action inline-flex items-center gap-1.5 border border-white/10 bg-white/6 px-2.5 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white shadow-[0_8px_18px_rgba(0,0,0,0.14)] transition-all hover:bg-white/12" title="Alternar tela cheia"><Maximize size={14} />{!isUltraCompactViewport ? (isFullscreenActive ? 'Janela' : 'Tela cheia') : null}</button>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {TV_SLIDES.map((item, index) => (
+              {slides.map((item, index) => (
                 <button key={item.id} onClick={() => setSlide(index)} className={`newgears-workspace-action inline-flex items-center gap-1.5 border px-2 py-2 text-[10px] font-black uppercase tracking-[0.14em] shadow-[0_8px_18px_rgba(0,0,0,0.12)] transition-all ${index === slide ? 'border-[#6293E9]/24 bg-[linear-gradient(135deg,rgba(98,147,233,0.16),rgba(208,27,241,0.14))] text-white' : 'border-white/10 bg-white/5 text-white/74 hover:bg-white/10 hover:text-white'}`}>
                   <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full border text-[9px] ${index === slide ? 'border-white/20 bg-white/12' : 'border-white/10 bg-black/20'}`}>{index + 1}</span>
                 </button>

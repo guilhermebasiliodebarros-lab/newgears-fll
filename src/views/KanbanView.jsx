@@ -1,7 +1,8 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BarChart3, Calendar, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, Clock, ListTodo, Loader2, Pencil, Search, Tag, Target, Timer, Trash2, UserCheck, UserCircle, UserPlus, Users, UserX, X, Zap } from 'lucide-react';
+import { AlertTriangle, BarChart3, Calendar, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Clock, ListTodo, Loader2, Pencil, Search, Tag, Target, Timer, Trash2, UserCheck, UserCircle, UserPlus, Users, UserX, X, Zap } from 'lucide-react';
 import { STATION_KEYS } from '../constants/workspace';
-import { buildInitialKanbanTaskDraft, resolveTaskTagFromStation } from '../utils/kanban';
+import { TASK_XP } from '../utils/seasonXp';
+import { buildInitialKanbanTaskDraft, resolveTaskTagFromStation, TRAINING_TASKS } from '../utils/kanban';
 import { taskParticipants } from '../utils/teamProcesses';
 import { taskMatchesAttention } from '../utils/workflowImprovements';
 import TaskGearReward from '../components/TaskGearReward';
@@ -11,6 +12,80 @@ import DraftForm from '../components/DraftForm';
 import TaskDetailsEditor from '../components/TaskDetailsEditor';
 import WorkloadPanel from '../components/WorkloadPanel';
 import { getAgendaDayOffset } from '../utils/agenda';
+import { showDay } from '../utils/seasonManagement';
+
+const stageLabels = { todo: 'A fazer', doing: 'Em andamento', review: 'Em revisão', done: 'Concluídas' };
+const stageIcons = { todo: ListTodo, doing: Clock, review: ClipboardCheck, done: CheckCircle };
+const advanceLabels = { doing: 'Começar tarefa', review: 'Enviar para revisão', done: 'Aprovar tarefa' };
+const taskPriorities = { urgente: 'Urgente', alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
+
+function SeasonCardSummary({ task, deadline, authors, blocked }) {
+  const StageIcon = stageIcons[task.status];
+  const finished = task.status === 'done';
+  return <>
+    <h4 className="ng-task-card-title">{task.text}</h4>
+    <dl className="ng-task-card-meta">
+      <div><dt><UserCircle size={14} aria-hidden="true" /> Responsável</dt><dd>{authors.join(', ') || 'Sem responsável'}</dd></div>
+      <div><dt><Calendar size={14} aria-hidden="true" /> Prazo</dt><dd>
+        {task.dueDate ? <time dateTime={task.dueDate} data-overdue={!finished && deadline?.isOverdue ? 'true' : undefined}>
+          {finished ? showDay(task.dueDate) : deadline?.text || showDay(task.dueDate)}
+        </time> : 'Sem prazo'}
+      </dd></div>
+    </dl>
+    <div className="ng-task-card-status">
+      <span data-state={task.status}><StageIcon size={15} aria-hidden="true" /> {finished ? 'Concluída' : stageLabels[task.status]}</span>
+      {blocked && <span data-state="blocked"><AlertTriangle size={15} aria-hidden="true" /> Bloqueada</span>}
+      {task.status === 'doing' && task.feedback && <span data-state="feedback"><Pencil size={14} aria-hidden="true" /> Ajustes solicitados</span>}
+    </div>
+  </>;
+}
+
+function TaskCardDetails({ task, blocked, students, tasks, criteriaEnabled, taskStore, tagObj, duration }) {
+  const evidenceUrl = /^https?:\/\//i.test(task.evidenceUrl) ? task.evidenceUrl : '';
+  const evidence = <>
+    {task.evidence && <p className="mt-2 whitespace-pre-wrap break-words">{task.evidence}</p>}
+    {evidenceUrl && <a href={evidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block text-cyan-200 underline">Abrir evidência</a>}
+  </>;
+  const blockNotice = blocked && <div className="rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-xs text-amber-100">
+    <p className="font-bold">Avanço bloqueado</p><p className="mt-1 whitespace-pre-wrap break-words">{task.block.reason}</p>
+    {task.block.helpFromId && <p className="mt-2">Apoio: {students.find((student) => student.id === task.block.helpFromId)?.name || 'Integrante da equipe'}</p>}
+    {task.block.dependencyId && <p className="mt-1">Depende de: {tasks.find((item) => item.id === task.block.dependencyId)?.text || 'Tarefa anterior'}</p>}
+  </div>;
+  const blockHistory = task.blockHistory?.length > 0 && <details className={criteriaEnabled ? '' : 'text-[10px] text-slate-400'}><summary className="cursor-pointer">Histórico de impedimentos</summary>
+    {task.blockHistory.slice().reverse().map((entry, index) => <p key={index} className="mt-1">{entry.action === 'blocked' ? 'Bloqueada' : 'Liberada'} por {entry.actor} · {new Date(entry.date).toLocaleString('pt-BR')} · {entry.reason}</p>)}
+  </details>;
+  const reviewHistory = task.history?.length > 0 && <details className={criteriaEnabled ? '' : 'mt-2 text-[10px] text-slate-400'}><summary className="cursor-pointer">Histórico da revisão</summary>
+    {task.history.slice().reverse().map((entry, index) => <p key={index} className="mt-1">{entry.actor} · {entry.to === 'done' ? 'Feito' : entry.to === 'doing' ? 'Fazendo' : stageLabels[entry.to]} · {new Date(entry.date).toLocaleString('pt-BR')}{entry.feedback ? ` · ${entry.feedback}` : ''}</p>)}
+  </details>;
+  const reward = <TaskGearReward key={`${task.id}:${task.gearReward || 0}:${task.gearRewardPaidAt || ''}`} task={task} store={taskStore} />;
+
+  if (!criteriaEnabled) return <>
+    {reward}
+    {blockNotice}
+    {blockHistory}
+    {task.createdBy && <p className="mt-2 text-[10px] text-slate-500">Criada por {task.createdBy}</p>}
+    {task.estimatedMinutes > 0 && <p className="mt-1 text-xs text-cyan-200">Esforço estimado total: {task.estimatedMinutes} min</p>}
+    {task.completionCriteria && <p className="mt-2 text-sm text-cyan-100"><strong>Critério de conclusão:</strong> {task.completionCriteria}</p>}
+    {task.evidence && <details className="mt-2 rounded-xl border border-white/10 p-2 text-xs text-slate-300"><summary className="cursor-pointer font-bold">Resultado e evidências</summary>{evidence}</details>}
+    {task.feedback && <p className="mt-2 rounded-xl bg-amber-300/10 p-2 text-xs text-amber-100">Ajustes solicitados: {task.feedback}</p>}
+    {reviewHistory}
+  </>;
+
+  return <>
+    {blockNotice}
+    <div><strong>Critério de conclusão</strong><p>{task.completionCriteria || 'Sem critério registrado.'}</p></div>
+    {(task.evidence || evidenceUrl) && <div><strong>Resultado e evidências</strong>{evidence}</div>}
+    {task.feedback && <div className="rounded-xl bg-amber-300/10 p-2 text-xs text-amber-100"><strong>Ajustes solicitados</strong><p>{task.feedback}</p></div>}
+    {blockHistory}
+    {reviewHistory}
+    {reward}
+    {task.createdBy && <p>Criada por {task.createdBy}</p>}
+    {task.estimatedMinutes > 0 && <p>Esforço estimado total: {task.estimatedMinutes} min</p>}
+    {duration && <p>Tempo total: {duration}</p>}
+    {task.tag !== 'geral' && <p>{tagObj.label}</p>}
+    {task.priority !== 'normal' && taskPriorities[task.priority] && <p>Prioridade {taskPriorities[task.priority].toLowerCase()}</p>}
+  </>;
+}
 
 export default function KanbanView({
   initialAttention = 'all', initialTaskId = '',
@@ -38,14 +113,27 @@ export default function KanbanView({
   getLocalYYYYMMDD
 }) {
   const taskComposer = useRef(null);
+  const board = useRef(null);
   useEffect(() => { if (focusRequest) { taskComposer.current?.focus(); onFocusRequestHandled?.(); } }, [focusRequest, onFocusRequestHandled]);
 
       const tasks = useMemo(() => normalizeKanbanTasks(rawTasks), [rawTasks]);
       const students = useMemo(() => (Array.isArray(rawStudents) ? rawStudents : []).filter((student) => student && typeof student.name === 'string'), [rawStudents]);
+      const sortedStudents = useMemo(() => [...students].sort((left, right) => left.name.localeCompare(right.name)), [students]);
       const [searchTerm, setSearchTerm] = useState("");
       const [onlyBlocked, setOnlyBlocked] = useState(false);
       const [attention, setAttention] = useState(initialAttention);
       const [selectedTaskId, setSelectedTaskId] = useState(initialTaskId);
+      const linkedTaskAvailable = attention === 'linked' && tasks.some((task) => task.id === selectedTaskId);
+      useEffect(() => {
+          if (!criteriaEnabled || !linkedTaskAvailable) return;
+          const frame = requestAnimationFrame(() => {
+              const card = board.current?.querySelector(`[data-task-id="${CSS.escape(selectedTaskId)}"]`);
+              if (!card) return;
+              card.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+              card.querySelector('summary')?.focus({ preventScroll: true });
+          });
+          return () => cancelAnimationFrame(frame);
+      }, [criteriaEnabled, linkedTaskAvailable, selectedTaskId]);
       const deferredSearchTerm = useDeferredValue(searchTerm);
       const normalizedSearchTerm = deferredSearchTerm.trim().toLowerCase();
       const kanbanLayout = 'swimlanes';
@@ -82,7 +170,15 @@ export default function KanbanView({
 
       const handleAddTaskSubmit = async (event, options) => {
           event.preventDefault();
-          if (creationState.saving || !kanbanTaskDraft.text.trim()) return;
+          if (creationState.saving) return false;
+          if (criteriaEnabled && !kanbanTaskDraft.completionCriteria.trim()) {
+              setCreationState({ saving: false, error: 'Informe como a equipe vai conferir a conclusão da tarefa.' });
+              return false;
+          }
+          if (!kanbanTaskDraft.text.trim()) {
+              if (criteriaEnabled) setCreationState({ saving: false, error: 'Informe o objetivo da tarefa.' });
+              return false;
+          }
           setCreationState({ saving: true, error: '' });
           try {
               const created = await handleAddTask(kanbanTaskDraft, options);
@@ -93,6 +189,14 @@ export default function KanbanView({
               setCreationState({ saving: false, error: 'Não foi possível criar a tarefa. Confira a conexão e tente novamente.' });
               return false;
           }
+      };
+
+      const openStage = (id) => {
+          const container = board.current;
+          const column = container?.querySelector(`[data-kanban-stage="${id}"]`);
+          if (!column) return;
+          container.scrollLeft += column.getBoundingClientRect().left - container.getBoundingClientRect().left;
+          column.querySelector('h3')?.focus({ preventScroll: true });
       };
 
       const handleDragStart = (e, taskId) => {
@@ -211,10 +315,11 @@ export default function KanbanView({
           const status = getDeadlineStatus(t.dueDate);
           const tagObj = KANBAN_TAGS.find(tag => tag.id === (t.tag || 'geral')) || KANBAN_TAGS[3];
           // So pisca se estiver atrasado e ainda nao foi concluida
-          const isPulsing = status?.isOverdue && t.status !== 'done';
+          const isPulsing = !criteriaEnabled && status?.isOverdue && t.status !== 'done';
           const duration = t.status === 'done' ? getTaskDuration(t.createdAt, t.completedAt) : null;
           const ageLabel = getTaskAgeLabel(t.createdAt);
           const stageProgress = getStageProgress(t.status);
+          const blocked = Boolean(t.block && !t.block.resolvedAt);
           const cardEntranceClass = isPulsing ? '' : 'animate-in fade-in slide-in-from-bottom-2';
           // Logica de exibicao de autores
           const authors = taskParticipants(t, students).map((person) => person.name);
@@ -246,6 +351,12 @@ export default function KanbanView({
           };
 
           const entranceDelay = Math.min((columnIndex * 110) + (laneIndex * 70) + (cardIndex * 45), 420);
+          const ownerOptions = isAdmin && <>
+              <option value="" className="bg-zinc-900 text-gray-400">{criteriaEnabled && isMultiAuthor ? 'Escolher um responsável' : 'Equipe (Livre)'}</option>
+              {sortedStudents.map((student) => <option key={student.id} value={student.name} className="bg-zinc-900 text-white">{student.name}</option>)}
+          </>;
+          const ownerValues = { value: authors.length === 1 ? authors[0] : '', onChange: (event) => assignTaskToStudent(t.id, event.target.value) };
+          const details = <TaskCardDetails task={t} {...{ blocked, students, tasks, criteriaEnabled, taskStore, tagObj, duration }} />;
 
           return (
               <div 
@@ -253,26 +364,23 @@ export default function KanbanView({
                   draggable
                   data-task-status={t.status}
                   data-task-id={t.id}
+                  data-task-layout={criteriaEnabled ? 'season' : undefined}
                   onDragStart={(e) => handleDragStart(e, t.id)}
                   onDragEnd={handleDragEnd}
                   className={`bg-black/40 p-3 rounded-xl border flex flex-col gap-2 group cursor-grab active:cursor-grabbing ${cardEntranceClass} transition-[transform,box-shadow,border-color,background-color,opacity] duration-500 ease-out will-change-transform motion-reduce:animate-none motion-reduce:transition-none hover:shadow-[0_16px_32px_rgba(15,23,42,0.28)] ${status && t.status !== 'done' ? status.border : 'border-white/5'} ${isPulsing ? 'animate-pulse hover:animate-none shadow-[0_0_15px_rgba(239,68,68,0.15)]' : 'hover:border-white/20'}`}
                   style={cardEntranceClass ? { animationDelay: `${entranceDelay}ms`, animationFillMode: 'both' } : undefined}
               >
-                  <div className="flex justify-between items-start gap-2">
+                  {criteriaEnabled ? <SeasonCardSummary task={t} deadline={status} {...{ authors, blocked }} /> : <div className="flex justify-between items-start gap-2">
                       <div className="flex flex-wrap gap-1.5">
                           {isAdmin ? (
                               <div className="relative flex items-center gap-1 bg-blue-500/10 hover:bg-blue-500/20 transition-colors px-2 py-0.5 rounded border border-blue-500/30 group focus-within:border-blue-500/50">
                                   {renderAvatars()}
                                   <select aria-label="Responsavel pela tarefa"
-                                      value={authors.length === 1 ? authors[0] : ''} // So pre-seleciona se for um unico autor
-                                      onChange={(e) => assignTaskToStudent(t.id, e.target.value)}
+                                      {...ownerValues}
                                       className="text-[10px] font-bold uppercase bg-transparent border-none text-blue-100 focus:ring-0 outline-none appearance-none cursor-pointer pr-3"
                                       title={t.author || "Atribuir tarefa"}
                                   >
-                                      <option value="" className="bg-zinc-900 text-gray-400">Equipe (Livre)</option>
-                                      {[...students].sort((a,b) => a.name.localeCompare(b.name)).map(s => (
-                                          <option key={s.id} value={s.name} className="bg-zinc-900 text-white">{s.name}</option>
-                                      ))}
+                                      {ownerOptions}
                                   </select>
                                   <ChevronDown size={10} className="text-blue-400 absolute right-1 pointer-events-none opacity-50 group-hover:opacity-100 transition-opacity"/>
                                   {isMultiAuthor && <span className="text-[10px] text-blue-300 ml-1" title={t.author}>+{authors.length - 1}</span>}
@@ -291,21 +399,23 @@ export default function KanbanView({
                       </div>
                       {status && t.status !== 'done' && <span className={`text-[10px] font-bold flex items-center gap-1 whitespace-nowrap mt-0.5 ${status.color}`}>{status.icon} {status.text}</span>}
                       {duration && <span className="text-[10px] font-bold text-green-500 flex items-center gap-1 mt-0.5 bg-green-500/10 px-1.5 py-0.5 rounded border border-green-500/20" title="Tempo total levado"><Clock size={10}/> {duration}</span>}
-                  </div>
+                  </div>}
                   {editingTaskId === t.id ? (
-                      <><p className="text-sm text-gray-200">{t.text}</p><TaskDetailsEditor key={t.id} task={t} db={db} store={taskStore} user={user} seasonId={seasonId} criteriaEnabled={criteriaEnabled} onClose={() => setEditingTaskId(null)} /></>
+                      <>{!criteriaEnabled && <p className="text-sm text-gray-200">{t.text}</p>}<TaskDetailsEditor key={t.id} task={t} db={db} store={taskStore} user={user} seasonId={seasonId} criteriaEnabled={criteriaEnabled} onClose={() => setEditingTaskId(null)} /></>
+                  ) : criteriaEnabled ? (
+                      <details className="ng-task-details" open={selectedTaskId === t.id || undefined}>
+                          <summary><span>Detalhes da tarefa</span><ChevronDown size={16} aria-hidden="true" /></summary>
+                          <div className="ng-task-details-body">
+                              {details}
+                              {isAdmin && <label className="ng-task-owner-select">Alterar responsável
+                                  <select {...ownerValues}>{ownerOptions}</select>
+                              </label>}
+                          </div>
+                      </details>
                   ) : (
                       <>
                           <p className="text-sm text-gray-200 leading-relaxed">{t.text}</p>
-                          <TaskGearReward key={`${t.id}:${t.gearReward || 0}:${t.gearRewardPaidAt || ''}`} task={t} store={taskStore} />
-                          {t.block && !t.block.resolvedAt && <div className="rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-xs text-amber-100"><p className="font-bold">Avanço bloqueado</p><p className="mt-1 whitespace-pre-wrap break-words">{t.block.reason}</p>{t.block.helpFromId && <p className="mt-2">Apoio: {students.find((student) => student.id === t.block.helpFromId)?.name || 'Integrante da equipe'}</p>}{t.block.dependencyId && <p className="mt-1">Depende de: {tasks.find((task) => task.id === t.block.dependencyId)?.text || 'Tarefa anterior'}</p>}</div>}
-                          {t.blockHistory?.length > 0 && <details className="text-[10px] text-slate-400"><summary className="cursor-pointer">Histórico de impedimentos</summary>{t.blockHistory.slice().reverse().map((entry, index) => <p key={index} className="mt-1">{entry.action === 'blocked' ? 'Bloqueada' : 'Liberada'} por {entry.actor} · {new Date(entry.date).toLocaleString('pt-BR')} · {entry.reason}</p>)}</details>}
-                          {t.createdBy && <p className="mt-2 text-[10px] text-slate-500">Criada por {t.createdBy}</p>}
-                          {t.estimatedMinutes > 0 && <p className="mt-1 text-xs text-cyan-200">Esforço estimado total: {t.estimatedMinutes} min</p>}
-                          {t.completionCriteria && <p className="mt-2 text-sm text-cyan-100"><strong>Critério de conclusão:</strong> {t.completionCriteria}</p>}
-                          {t.evidence && <details className="mt-2 rounded-xl border border-white/10 p-2 text-xs text-slate-300"><summary className="cursor-pointer font-bold">Resultado e evidências</summary><p className="mt-2 whitespace-pre-wrap break-words">{t.evidence}</p>{/^https?:\/\//i.test(t.evidenceUrl || '') && <a href={t.evidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block text-cyan-200 underline">Abrir evidência</a>}</details>}
-                          {t.feedback && <p className="mt-2 rounded-xl bg-amber-300/10 p-2 text-xs text-amber-100">Ajustes solicitados: {t.feedback}</p>}
-                          {t.history?.length > 0 && <details className="mt-2 text-[10px] text-slate-400"><summary className="cursor-pointer">Histórico da revisão</summary>{t.history.slice().reverse().map((entry, index) => <p key={index} className="mt-1">{entry.actor} · {({ todo: 'A fazer', doing: 'Fazendo', review: 'Em revisão', done: 'Feito' })[entry.to]} · {new Date(entry.date).toLocaleString('pt-BR')}{entry.feedback ? ` · ${entry.feedback}` : ''}</p>)}</details>}
+                          {details}
                           <div className="flex flex-wrap items-center gap-2 text-[10px] text-gray-500">
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/5">
                                   <Clock size={10}/> criada ha {ageLabel}
@@ -329,9 +439,9 @@ export default function KanbanView({
                           </div>
                       </>
                   )}
-                  <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity justify-between pt-2 border-t border-white/5 mt-1">
+                  <div className={criteriaEnabled ? 'ng-task-card-actions' : 'flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity justify-between pt-2 border-t border-white/5 mt-1'}>
                       <div className="flex gap-1 flex-wrap">
-                          {t.status !== 'done' && (isAdmin || authors.includes(viewAsStudent?.name)) && <button onClick={() => onOpenBlock(t)} className="rounded px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-300/10">{t.block && !t.block.resolvedAt ? 'Impedimento' : 'Bloquear'}</button>}
+                          {t.status !== 'done' && (isAdmin || authors.includes(viewAsStudent?.name)) && <button onClick={() => onOpenBlock(t)} className="rounded px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-300/10">{blocked ? 'Impedimento' : 'Bloquear'}</button>}
                           {isAdmin && (
                               <button disabled={Boolean(editingTaskId)} onClick={() => setEditingTaskId(t.id)} className="text-blue-400 hover:bg-blue-500/20 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 transition-colors" title="Editar Tarefa">
                                   <Pencil size={14}/> Editar
@@ -354,8 +464,8 @@ export default function KanbanView({
                           )}
                       </div>
                       <div className="flex gap-1 shrink-0">
-                          {showMoveLeft && <button onClick={() => moveTask(t.id, showMoveLeft)} className="text-orange-500 hover:bg-orange-500/20 p-1.5 rounded" title="Devolver tarefa (Incompleta)"><ChevronLeft size={16}/></button>}
-                          {showMoveRight && <button onClick={() => moveTask(t.id, showMoveRight)} className="text-blue-500 hover:bg-blue-500/20 p-1.5 rounded" title="Avancar"><ChevronRight size={16}/></button>}
+                          {showMoveLeft && <button onClick={() => moveTask(t.id, showMoveLeft)} className="text-orange-500 hover:bg-orange-500/20 p-1.5 rounded" title={criteriaEnabled ? 'Devolver para ajustes' : 'Devolver tarefa (Incompleta)'}><ChevronLeft size={16}/></button>}
+                          {showMoveRight && <button onClick={() => moveTask(t.id, showMoveRight)} className="text-blue-500 hover:bg-blue-500/20 p-1.5 rounded" title={criteriaEnabled ? advanceLabels[showMoveRight] : 'Avancar'}><ChevronRight size={16}/></button>}
                           {showDelete && <button onClick={() => removeTask(t.id)} className="text-red-500 hover:bg-red-500/20 p-1.5 rounded" title="Excluir"><Trash2 size={16}/></button>}
                       </div>
                   </div>
@@ -397,6 +507,7 @@ export default function KanbanView({
           .sort((a, b) => new Date(b.completedAt || b.createdAt) - new Date(a.completedAt || a.createdAt));
 
       const hasActiveFilters = Boolean(normalizedSearchTerm || onlyBlocked);
+      const linkedView = criteriaEnabled && linkedTaskAvailable && filteredTasks.length === 1;
 
       const displayedTodoTasks = (showAllTodo || hasActiveFilters) ? todoTasks : todoTasks.slice(0, 10);
       const displayedDoingTasks = (showAllDoing || hasActiveFilters) ? doingTasks : doingTasks.slice(0, 10);
@@ -698,15 +809,26 @@ export default function KanbanView({
               </div>
           )}
 
-          <p className="ng-board-hint">Deslize o quadro para acompanhar as etapas. Use as setas de cada tarefa para mover pelo teclado.</p>
-          <div role="region" tabIndex={0} aria-label="Quadro de tarefas por etapa" className="ng-kanban-board flex overflow-x-auto snap-x md:grid md:grid-cols-4 gap-6 flex-1 min-h-[600px] pb-4 custom-scrollbar">
-              {columnConfigs.map((column, columnIndex) => {
+          {criteriaEnabled && !linkedView && <nav className="smg-kanban-stages" aria-label="Etapas do Kanban">{columnConfigs.map((column) => (
+              <button type="button" key={column.id} onClick={() => openStage(column.id)}>
+                  <span>{stageLabels[column.id]}</span><span>{column.total}</span>
+              </button>
+          ))}</nav>}
+          {linkedView ? <button type="button" className="ng-button ng-linked-task-back" onClick={() => {
+              setAttention('all'); setSelectedTaskId(''); setSearchTerm(''); setOnlyBlocked(false);
+              board.current?.focus({ preventScroll: true });
+          }}><ChevronLeft size={16} aria-hidden="true" /> Ver quadro completo</button> : (
+              <p className="ng-board-hint">{criteriaEnabled ? 'Escolha uma etapa ou deslize o quadro. Use as setas da tarefa para movê-la.' : 'Deslize o quadro para acompanhar as etapas. Use as setas de cada tarefa para mover pelo teclado.'}</p>
+          )}
+          <div ref={board} role="region" tabIndex={0} aria-label="Quadro de tarefas por etapa" data-linked-task={linkedView || undefined} className="ng-kanban-board flex overflow-x-auto snap-x md:grid md:grid-cols-4 gap-6 flex-1 min-h-[600px] pb-4 custom-scrollbar">
+              {(linkedView ? columnConfigs.filter((column) => column.total > 0) : columnConfigs).map((column, columnIndex) => {
                   const columnSignal = getColumnSignal(column.id, column.total);
                   const laneGroups = buildLaneGroups(column.tasks);
 
                   return (
                       <div
                           key={column.id}
+                          data-kanban-stage={column.id}
                           className={`shrink-0 w-[85vw] md:w-auto snap-center rounded-2xl p-4 flex flex-col border animate-in fade-in slide-in-from-bottom-4 transition-all duration-500 ease-out motion-reduce:animate-none motion-reduce:transition-none ${column.accent}`}
                           onDragOver={(e) => handleDragOver(e, column.id)}
                           onDragLeave={handleDragLeave}
@@ -715,7 +837,7 @@ export default function KanbanView({
                       >
                           <div className={`border-b pb-3 mb-4 ${column.heading}`}>
                               <div className="flex items-center justify-between gap-2">
-                                  <h3 className="font-bold uppercase flex items-center gap-2">
+                                  <h3 tabIndex={criteriaEnabled ? -1 : undefined} className="font-bold uppercase flex items-center gap-2">
                                       {column.icon} {column.title} ({column.total})
                                   </h3>
                                   {columnSignal && (
@@ -729,7 +851,19 @@ export default function KanbanView({
 
                           {column.id === 'todo' && (
                               <DraftForm kind="kanban-task" values={kanbanTaskDraft} onDiscard={() => setKanbanTaskDraft(buildInitialKanbanTaskDraft(isAdmin ? null : viewAsStudent?.station, localTodayStr))} onSubmit={handleAddTaskSubmit} onKeyDown={stopKanbanInputKeyDown} className="mb-4 space-y-2">
-                                  {criteriaEnabled && <label className="block text-sm text-slate-300">Critério de conclusão<input name="completionCriteria" required maxLength={320} value={kanbanTaskDraft.completionCriteria} onChange={(event) => updateKanbanTaskDraft('completionCriteria', event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white" /></label>}
+                                  {criteriaEnabled && <>
+                                    {!kanbanTaskDraft.text && !kanbanTaskDraft.completionCriteria && <label className="block text-sm text-emerald-200">Modelo de treino
+                                      <select defaultValue="" onChange={(event) => {
+                                        const template = TRAINING_TASKS.find((item) => item.text === event.target.value);
+                                        if (template) setKanbanTaskDraft((draft) => ({ ...draft, ...template }));
+                                      }} className="mt-1 min-h-11 w-full rounded-lg border border-emerald-300/30 bg-slate-950 p-2 text-sm text-white">
+                                        <option value="">Começar do zero</option>
+                                        {TRAINING_TASKS.map((item) => <option key={item.text} value={item.text}>{item.text}</option>)}
+                                      </select>
+                                    </label>}
+                                    <label className="block text-sm text-slate-300">Critério de conclusão<textarea name="completionCriteria" required rows={3} maxLength={320} value={kanbanTaskDraft.completionCriteria} onChange={(event) => updateKanbanTaskDraft('completionCriteria', event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white" /></label>
+                                    <p className="text-xs text-emerald-200">+{TASK_XP} XP por participante na primeira aprovação.</p>
+                                  </>}
                                   {criteriaEnabled && isAdmin && <label className="block text-sm text-slate-300">Responsável<select aria-label="Responsável" name="participantId" value={kanbanTaskDraft.participantId} required onChange={(event) => updateKanbanTaskDraft('participantId', event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white"><option value="">Selecione</option>{students.map((student) => <option key={student.id} value={student.id}>{student.name}</option>)}</select></label>}
                                   <fieldset disabled={creationState.saving} className="min-w-0 space-y-2">
                                   <label className="block text-xs text-slate-300">Esforço estimado total (minutos)<input name="estimatedMinutes" type="number" min="1" max="2400" value={kanbanTaskDraft.estimatedMinutes ?? ""} onChange={(event) => updateKanbanTaskDraft("estimatedMinutes", event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white" placeholder="Sem estimativa" /></label>

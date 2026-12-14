@@ -1,4 +1,6 @@
 import { doc, runTransaction } from 'firebase/firestore';
+import { activeManagementProfile } from '../utils/seasonManagement.js';
+import { prepareApprovedTaskXp } from './studentXp.js';
 import { taskParticipants } from '../utils/teamProcesses.js';
 import { assertActiveSeason } from './teamProcesses.js';
 import { prepareTaskGearRewards, validateTaskGearReward } from './taskGearRewards.js';
@@ -7,7 +9,7 @@ const firestoreAdapter = { doc, runTransaction };
 export async function changeTaskStage({ db, id, status, expectedStatus, expectedGearReward, isAdmin, actor, actorId, seasonId, details = {}, store = firestoreAdapter }) {
   const { doc, runTransaction } = store;
   return runTransaction(db, async (transaction) => {
-    await assertActiveSeason(transaction, db, seasonId, store);
+    const workspace = await assertActiveSeason(transaction, db, seasonId, store);
     const ref = doc(db, 'tasks', id); const snapshot = await transaction.get(ref); const task = snapshot.data();
     if (!task) throw new Error('A tarefa não foi encontrada.');
     if (task.seasonId && task.seasonId !== seasonId) throw new Error('Esta tarefa pertence a outra temporada.');
@@ -24,11 +26,17 @@ export async function changeTaskStage({ db, id, status, expectedStatus, expected
     const reward = validateTaskGearReward(task.gearReward || 0);
     if (status === 'done' && reward && !task.gearRewardPaidAt && expectedGearReward !== reward) throw new Error('A recompensa mudou. Atualize a tarefa e confira os Gears antes de aprovar.');
     const grants = status === 'done' ? await prepareTaskGearRewards({ transaction, store, db, id, task, actor, actorId, seasonId, now }) : { writes: [], studentIds: [], coins: 0 };
-    transaction.update(ref, { status, completedAt: status === 'done' ? now : null, updatedAt: now,
+    const award = status === 'done' && activeManagementProfile(workspace) && !task.xpAwardedAt;
+    const credits = award ? await prepareApprovedTaskXp({ transaction, store, db, task, id, seasonId, actor, now }) : [];
+    for (const credit of credits) {
+      transaction.update(credit.studentRef, { xp: credit.xp });
+      transaction.set(credit.recordRef, credit.entry);
+    }
+    transaction.update(ref, { status, ...(credits.length && { xpAwardedAt: now }), completedAt: status === 'done' ? now : null, updatedAt: now,
       ...(grants.studentIds.length ? { gearRewardPaidAt: now, gearRewardPaidStudentIds: grants.studentIds, gearRewardPaidBy: actorId || actor || 'tecnico' } : {}),
       ...(status === 'review' && task.status !== 'done' ? { evidence: details.evidence, evidenceUrl: details.evidenceUrl || '', submittedAt: now } : {}), ...(task.status === 'review' ? { feedback: details.feedback || '', reviewedBy: actor, reviewedAt: now } : {}), history: [...(task.history || []).slice(-99), { from: task.status, to: status, actor, actorId: actorId || '', date: now, feedback: details.feedback || '' }] });
     for (const entry of grants.writes) { transaction.set(entry.accountRef, entry.account); transaction.set(entry.receiptRef, entry.receipt); }
-    return { rewardedStudents: grants.studentIds.length, coinsPerStudent: grants.coins };
+    return { rewardedStudents: grants.studentIds.length, coinsPerStudent: grants.coins, ...(credits.length && { xpRecipients: credits.length, xpPerStudent: credits[0].entry.amount }) };
   });
 }
 
