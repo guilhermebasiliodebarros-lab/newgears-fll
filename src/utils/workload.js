@@ -1,3 +1,4 @@
+import { taskDeadlinePassed } from './taskDeadlines.js';
 import { dateKey, taskParticipants, validDate } from './teamProcesses.js';
 
 export function parseEffortMinutes(value) {
@@ -10,7 +11,7 @@ export const formatMinutes = (value) => {
   const minutes = Math.round(value);
   return `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}min` : ''}`;
 };
-export function buildWorkload({ students = [], tasks = [], today }) {
+export function buildWorkload({ students = [], tasks = [], today, time }) {
   if (!validDate(today)) throw Error('Informe uma data válida para acompanhar a carga da equipe.');
   const end = new Date(`${today}T12:00:00`); end.setDate(end.getDate() + 6);
   const endDate = dateKey(end);
@@ -28,7 +29,7 @@ export function buildWorkload({ students = [], tasks = [], today }) {
       if (task.status === 'review') { row.inReview += 1; continue; }
       if (estimate === null) row.unestimated += 1;
       else row.estimatedMinutes += estimate / ids.length;
-      if (task.dueDate && task.dueDate < today) row.overdue += 1;
+      if (taskDeadlinePassed(task, today, time)) row.overdue += 1;
       if (!task.dueDate) row.withoutDeadline += 1;
       if (task.block && !task.block.resolvedAt) row.blocked += 1;
     }

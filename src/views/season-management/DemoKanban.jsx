@@ -16,7 +16,7 @@ import { ActionButton } from './ManagementControls';
 const dayString = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 const demoDate = (day, end) => { const value = parseAgendaDate(day); if (end) value?.setHours(23, 59, 59, 999); return value; };
 
-export default function DemoKanban({ model, technical, student, save, store, selected, creating, onFocusHandled, date = DEMO_DAY, now = new Date(DEMO_DAY + 'T12:10:00Z').getTime() }) {
+export default function DemoKanban({ model, technical, student, save, store, selected, creating, onFocusHandled, initialShowWorkload, date = DEMO_DAY, now = new Date(DEMO_DAY + 'T12:10:00Z').getTime() }) {
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState('');
   const active = model.students.filter((person) => person.status !== 'inactive');
@@ -52,7 +52,7 @@ export default function DemoKanban({ model, technical, student, save, store, sel
     {error && <p className="smg-callout smg-text-warn" role="alert">{error}</p>}
     <KanbanView criteriaEnabled taskStore={store} user={user} seasonId={seasonId} isAdmin={technical} students={active} tasks={model.tasks} viewAsStudent={technical ? null : student}
       currentWeekData={{ ...DEMO_WEEK, startDate: '2027-02-15', endDate: '2027-02-19' }}
-      initialTaskId={selected} initialAttention={selected ? 'linked' : 'all'} focusRequest={creating} onFocusRequestHandled={onFocusHandled}
+      initialTaskId={selected} initialShowWorkload={initialShowWorkload} initialAttention={selected ? 'linked' : 'all'} focusRequest={creating} onFocusRequestHandled={onFocusHandled}
       localTodayStr={date} localTodayStart={parseAgendaDate(date)} localTodayObj={new Date(now)} parseLocalDateValue={demoDate} getLocalYYYYMMDD={dayString}
       handleAddTask={create} moveTask={move} joinTask={(id) => people(id, 'join', student)} leaveTask={(id) => people(id, 'leave', student)}
       assignTaskToStudent={(id, name) => people(id, 'assign', active.find((person) => person.name === name))}

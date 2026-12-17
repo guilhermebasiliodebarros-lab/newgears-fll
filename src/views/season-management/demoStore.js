@@ -63,11 +63,16 @@ const seed = (trainingScenario) => ({
     ...(trainingScenario ? [{ ...DEMO_REVIEW_STUDENT }] : []),
   ],
   entries: [{ id: 'leitura', refPath: 'students/ana/logbook/leitura', studentName: 'Ana Costa', weekId: 3, weekName: 'Semana 3', date: '2027-02-16T13:30:00Z', text: 'O sensor deu leituras diferentes perto da janela. Amanhã vou comparar dez tentativas na mesma bancada. #sensor' }],
-  events: [{ id: 'bancada', date: DEMO_DAY, time: '10:20', title: 'Revisão dos testes de bancada', type: 'Reuniao', location: 'Laboratório', author: coach.name, status: 'confirmado', priority: 'normal' }],
+  events: [
+    { id: 'bancada', date: DEMO_DAY, time: '10:20', title: 'Revisão dos testes de bancada', type: 'Reuniao', location: 'Laboratório', author: coach.name, status: 'confirmado', priority: 'normal' },
+    ...(trainingScenario ? [{ id: 'marco-ensaios', date: '2027-02-26', time: '10:40', title: 'Fechar montagem e materiais para liberar os ensaios',
+      type: 'Prazo', location: 'Laboratório', author: coach.name, status: 'confirmado', priority: 'alta' }] : []),
+  ],
   tasks: [
     { id: 'teste-sensor', text: 'Validar a leitura do sensor de cor', participants: [{ id: 'ana', name: 'Ana Costa' }], dueDate: DEMO_DAY, status: 'doing', completionCriteria: 'Registrar 10 tentativas e comparar os resultados com o valor esperado.' },
     { id: 'chassi', text: 'Comparar duas montagens do chassi', participants: [{ id: 'leo', name: 'Leo Santos' }], dueDate: DEMO_DAY, status: 'review', completionCriteria: 'Salvar uma foto de cada montagem e a diferença de estabilidade.', evidence: 'A segunda montagem ficou estável em quatro de cinco testes.' },
-    { id: 'inventario', text: 'Separar peças para os próximos testes', participants: [], dueDate: DEMO_DAY, status: 'todo', completionCriteria: 'Conferir as bandejas e anotar as peças faltantes.' },
+    { id: 'inventario', text: 'Separar peças para os próximos testes', participants: [], status: 'todo',
+      ...(trainingScenario ? {} : { dueDate: DEMO_DAY, completionCriteria: 'Conferir as bandejas e anotar as peças faltantes.' }) },
     ...(trainingScenario ? [{
       id: 'prazo-de-teste', text: 'Conferir a calibração do sensor', participants: [{ id: DEMO_REVIEW_STUDENT.id, name: DEMO_REVIEW_STUDENT.name }],
       dueDate: DEMO_DAY, dueTime: '09:15', status: 'doing', completionCriteria: 'Registrar cinco leituras e conferir a variação.',

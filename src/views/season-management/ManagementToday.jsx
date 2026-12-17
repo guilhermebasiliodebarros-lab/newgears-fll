@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { BookOpen, CalendarDays, CirclePause, ClipboardCheck, Clock3, Flag, LifeBuoy, Users, Wrench } from 'lucide-react';
 import { PREVIOUS_TRAINING_REVIEW, TRAINING_BLOCKS, TRAINING_PRESENTATION, showDay, teamDay, teamTime } from '../../utils/seasonManagement';
+import { EVENT_TYPE_VALUES } from '../../utils/agenda';
 import { dailyReviewPhase } from '../../utils/dailyTrainingReview';
-import { taskDeadlineLabel } from '../../utils/taskDeadlines';
+import { taskDeadlineLabel, taskDeadlinePassed } from '../../utils/taskDeadlines';
 import { xpProgress } from '../../utils/seasonXp';
-import { briefingTasks } from '../../utils/workspaceBriefing';
+import { briefingDeliveries, briefingEvents, briefingTasks, isExecutableTask } from '../../utils/workspaceBriefing';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import CoachWorkQueue from './CoachWorkQueue';
 import TrainingAssessment from './TrainingAssessment';
@@ -22,7 +23,7 @@ function focusReview(id) {
   panel?.focus({ preventScroll: true });
 }
 
-export function ManagementToday({ api, season, date, now, preview = false, simulationNow, technical, student, students = [], tasks = [], events = [], attendance, isTrainingDay = true, onOpenTask, onNavigate, onNewTask }) {
+export function ManagementToday({ api, season, date, now, preview = false, simulationNow, technical, student, students = [], tasks = [], events = [], attendance, isTrainingDay = true, onOpenTask, onNavigate, onNewTask, onOpenWorkload }) {
   const [demoClock, setDemoClock] = useState(demoTrainingTimes[1][0]);
   const simulation = preview ? simulationNow || demoClock : undefined;
   const reviewDate = simulation ? teamDay(new Date(simulation)) : date;
@@ -30,28 +31,42 @@ export function ManagementToday({ api, season, date, now, preview = false, simul
   const queue = useManagementResource(api, { section: 'training-daily-queue', simulation, day: reviewDate }, Boolean(api && technical && season.startDate));
   const overdueReviews = (queue.data?.days || []).filter((day) => day.remaining > 0 && dailyReviewPhase(day.date, reviewDate, reviewTime) === 'pending');
   const progress = !technical && student ? xpProgress(student.xp) : null;
-  const pending = briefingTasks(tasks, { student, technical, students, today: date });
-  const prioritiesList = technical ? pending.filter((task) => task.status !== 'review' && (!task.block || task.block.resolvedAt)) : pending;
+  const deadlineTime = Number.isFinite(now) && teamDay(now) === date ? teamTime(now) : '';
+  const pending = briefingTasks(tasks, { student, technical, students, today: date, time: deadlineTime });
+  const deliveries = technical ? briefingDeliveries(pending, { students, today: date, time: deadlineTime }) : null;
+  const nextMilestone = technical ? briefingEvents(events, date).find((event) => event.type === EVENT_TYPE_VALUES.PRAZO) : null;
+  const ownTasks = technical ? [] : pending;
+  const executable = ownTasks.filter(isExecutableTask);
+  const prioritiesList = [...executable, ...ownTasks.filter((task) => !isExecutableTask(task))];
   const canRecordToday = Boolean(season.startDate && date >= season.startDate);
   const daily = useManagementResource(api, { section: 'daily', date }, Boolean(api && canRecordToday));
   const records = (daily.data || noSession).records;
-  const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? teamTime(now) : '';
+  const time = canRecordToday && isTrainingDay ? deadlineTime : '';
   const schedule = <TrainingSchedule {...{ time, preview }} />;
   const assessment = <TrainingAssessment {...{ api, technical, students, simulation, queue, overdueReviews }} date={reviewDate}
     time={reviewTime} startDate={season.startDate} setDemoClock={preview && !simulationNow ? setDemoClock : null} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
-  const priorities = <section className="smg-panel" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
-    <h3><Wrench size={19} /> {technical ? 'Trabalho da equipe' : 'Minhas prioridades'}</h3>
+  const priorities = !technical && <section className="smg-panel" aria-label="Suas prioridades">
+    <h3><Wrench size={19} /> Minhas prioridades</h3>
     {prioritiesList.length > 0 ? <ul className="smg-stack">
-      {prioritiesList.slice(0, 5).map((task) => <li className="smg-task" key={task.id}>
-        <div><strong>{task.text}</strong><p>{statusLabels[task.status] || 'A fazer'}{task.dueDate ? ' · ' + taskDeadlineLabel(task) : ''}</p>
-          {!technical && task.completionCriteria && <p>{task.completionCriteria}</p>}
-          {task.block && !task.block.resolvedAt && <span className="smg-text-warn">Impedimento: {task.block.reason}</span>}
-        </div>
-        <ActionButton onClick={() => onOpenTask(task.id)}>Abrir</ActionButton>
-      </li>)}
-    </ul> : <p className="smg-muted">{technical ? 'Nenhuma tarefa disponível para executar.' : 'Você está sem tarefa aberta. Combine a próxima atividade com o técnico.'}</p>}
-    {!technical && <details className="smg-detail"><summary>Terminei minha tarefa</summary><p>Combine com o técnico uma atividade de apoio: repetir um teste, documentar uma descoberta ou ajudar outra frente.</p></details>}
+      {prioritiesList.slice(0, 5).map((task) => {
+        const first = task.id === executable[0]?.id;
+        const deadline = taskDeadlineLabel(task);
+        const overdue = task.status !== 'review' && taskDeadlinePassed(task, date, deadlineTime);
+        return <li className={'smg-task' + (first ? ' smg-task--first' : '')} key={task.id}>
+          <div>
+            {first && <p className="smg-task-next">Comece por aqui</p>}
+            <strong>{task.text}</strong>
+            <p className="smg-task-meta"><span>{statusLabels[task.status] || 'A fazer'}</span>{deadline && <span>{deadline}</span>}</p>
+            {overdue && <p className="smg-task-warning">Prazo vencido</p>}
+            {task.completionCriteria && <p>{task.completionCriteria}</p>}
+            {task.block && !task.block.resolvedAt && <p className="smg-task-warning">Impedimento · {task.block.reason}</p>}
+          </div>
+          <ActionButton aria-label={'Abrir tarefa: ' + task.text} onClick={() => onOpenTask(task.id)}>Abrir</ActionButton>
+        </li>;
+      })}
+    </ul> : <p className="smg-muted">Você está sem tarefa aberta. Combine a próxima atividade com o técnico.</p>}
+    <details className="smg-detail"><summary>Terminei minha tarefa</summary><p>Combine com o técnico uma atividade de apoio que tenha uma entrega clara, como repetir um teste ou registrar uma descoberta.</p></details>
   </section>;
 
   return <section className={'smg smg-today' + (technical ? ' smg-today--technical' : '')} aria-label="Painel de hoje">
@@ -87,18 +102,41 @@ export function ManagementToday({ api, season, date, now, preview = false, simul
 
     {technical ? <>
       <div className="smg-coach-layout">
-        <CoachWorkQueue {...{ pending, students, records, api, date, daily, onNewTask, onOpenTask }} />
+        <CoachWorkQueue {...{ pending, students, records, api, date, daily, onNewTask, onOpenTask, onOpenWorkload }} atRisk={deliveries.atRisk} />
         {schedule}
-        <div className="smg-coach-support">{priorities}{tools}</div>
+        <div className="smg-coach-support"><UpcomingDeliveries deliveries={deliveries} {...{ date, nextMilestone, onNavigate, onOpenTask }} />{tools}</div>
       </div>
       {records.some((record) => record.closing || record.help?.answeredAt) && <CoachHistory records={records} />}
-    </> : <>{assessment}<div className="smg-grid">{schedule}{priorities}</div></>}
+    </> : <><div className="smg-grid">{priorities}{schedule}</div>{assessment}</>}
 
     {technical && assessment}
 
     {!technical && canRecordToday && (api ? <><ResourceState resource={daily} />
       {daily.data && <StudentDaily key={date} record={records[0]} api={api} onRefresh={daily.refresh} />}
     </> : <div className="smg-callout"><LifeBuoy size={20} /> Pedidos privados de ajuda e fechamento individual ficam disponíveis no acesso autenticado. Você também pode usar o Diário.</div>)}
+  </section>;
+}
+
+function UpcomingDeliveries({ deliveries, date, nextMilestone, onNavigate, onOpenTask }) {
+  return <section className="smg-panel" aria-label="Próximas entregas">
+    <div className="smg-split">
+      <div><h3><CalendarDays size={19} /> Próximas entregas</h3><p className="smg-muted">De {showDay(date)} a {showDay(deliveries.through)}</p></div>
+      <ActionButton onClick={() => onNavigate('agenda')}>Ver agenda</ActionButton>
+    </div>
+    {nextMilestone ? <div className="smg-notebox">
+      <p>Próximo marco da equipe · {showDay(nextMilestone.date)}{nextMilestone.time && ' às ' + nextMilestone.time}</p>
+      <strong>{nextMilestone.title}</strong>
+    </div> : <small className="smg-muted">Cadastre um prazo interno na agenda para reservar os últimos treinos para ensaios.</small>}
+    {deliveries.upcoming.length ? <ul className="smg-stack">
+      {deliveries.upcoming.slice(0, 5).map(({ task, owners, dueDate }) => <li className="smg-task" key={task.id}>
+        <div><strong>{task.text}</strong><p>{dueDate === date ? 'Hoje · ' : ''}{taskDeadlineLabel({ dueDate, dueTime: task.dueTime })}</p>
+          <p>{owners.join(', ') || 'Sem responsável ativo'}</p>
+          {task.block && !task.block.resolvedAt && <p className="smg-task-warning">Com impedimento</p>}
+        </div>
+        <ActionButton aria-label={'Abrir entrega: ' + task.text} onClick={() => onOpenTask(task.id)}>Abrir</ActionButton>
+      </li>)}
+    </ul> : <p className="smg-muted">Nenhuma entrega a vencer neste período.</p>}
+    {deliveries.upcoming.length > 5 && <small className="smg-muted">Veja as demais entregas na agenda.</small>}
   </section>;
 }
 

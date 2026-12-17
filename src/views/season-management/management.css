@@ -71,7 +71,10 @@
 .smg-coach-layout { display: grid; gap: 1rem; align-items: start; }
 .smg-coach-support { display: grid; min-width: 0; gap: 1rem; }
 .smg-coach-queue { border-top: 3px solid #79c9a6; }
-.smg-queue-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.smg-queue-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+@container (min-width: 53rem) {
+  .smg-queue-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .smg-queue-filters button {
   display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; gap: .4rem .25rem;
   padding: .65rem; min-width: 0; text-align: left; border: 1px solid #395168; border-radius: .7rem;
@@ -88,6 +91,16 @@
 .smg-queue-row .smg-queue-block { display: flex; align-items: baseline; gap: .35rem; color: var(--smg-warn); }
 .smg-queue-block svg { flex: none; }
 .smg-coach-queue .smg-form { margin-top: .6rem; }
+.smg-queue-row .smg-task-risks { margin-top: .4rem; gap: .35rem; }
+.smg-task-risks li {
+  padding: .2rem .5rem; border: 1px solid #755a36; border-radius: .45rem;
+  background: #32291d; color: var(--smg-warn); font-size: .8rem; font-weight: 650;
+}
+.smg-task.smg-task--first { background: #162e30; border: 1px solid #466c63; border-radius: .7rem; padding: .7rem; }
+.smg-task .smg-task-next { color: var(--smg-accent); font-size: .82rem; font-weight: 700; }
+.smg-task-meta { display: flex; flex-wrap: wrap; gap: .1rem .6rem; }
+.smg-task-meta span { white-space: nowrap; }
+.smg-task .smg-task-warning { color: var(--smg-warn); font-weight: 650; }
 .smg-schedule-clock { color: var(--smg-muted); font-size: .875rem; }
 .smg-schedule-clock time { color: var(--smg-text); font-weight: 740; font-variant-numeric: tabular-nums; }
 .smg-schedule li[aria-current="time"] { background: #173536; border: 1px solid #6db69c; border-radius: .7rem; padding: .65rem .6rem; }

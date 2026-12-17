@@ -28,6 +28,9 @@ export async function runWorkloadAndConflictsTests() {
   assert.equal(workload.rows[0].inReview, 1);
   assert.equal(workload.rows[1].capacity, null, 'missing availability must not imply zero or a guessed capacity');
   assert.equal(workload.unassigned[0].id, 'former');
+  const afterDeadline = buildWorkload({ students: [alice, bob], today: '2026-11-04', time: '09:15',
+    tasks: [{ ...task, dueTime: '09:15' }, { ...task, id: 'submitted', dueTime: '09:15', status: 'review' }] });
+  assert.equal(afterDeadline.rows[0].overdue, 1, 'a same-day deadline is counted only while the work is still with the students');
   assert.equal(parseEffortMinutes(''), null);
   assert.throws(() => parseEffortMinutes(-1));
   assert.throws(() => parseEffortMinutes(4.5));

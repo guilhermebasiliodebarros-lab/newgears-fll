@@ -246,10 +246,25 @@ async function checkTrainingDemo(browser, base) {
     const student = page.getByLabel('Aluno', { exact: true });
     const clock = page.getByLabel('Relógio da simulação');
     const warning = page.getByRole('region', { name: 'Prazos vencidos' }).getByRole('button', { name: /Prazo vencido: Conferir a calibração do sensor/ });
+    const queue = page.getByRole('region', { name: 'Fila de trabalho' });
+    const upcoming = page.getByRole('region', { name: 'Próximas entregas' });
+    await queue.getByRole('button', { name: /Entregas em risco/ }).click();
+    await queue.getByText('Sem responsável ativo', { exact: true }).waitFor();
+    await queue.getByText('Sem prazo', { exact: true }).waitFor();
+    await queue.getByText('Sem critério de conclusão', { exact: true }).waitFor();
+    await upcoming.getByText('Fechar montagem e materiais para liberar os ensaios', { exact: true }).waitFor();
+    await upcoming.getByRole('button', { name: 'Abrir entrega: Conferir a calibração do sensor', exact: true }).waitFor();
+    await queue.getByRole('button', { name: 'Ajustar entrega: Separar peças para os próximos testes', exact: true }).click();
+    await page.waitForFunction(() => document.activeElement.matches('[data-task-id="inventario"] summary'));
+    await tab('Hoje').click();
     await role('student');
     assert.equal(await student.inputValue(), 'alex-teste');
     assert.equal(await warning.count(), 0);
+    const priorities = page.getByRole('region', { name: 'Suas prioridades', exact: true });
+    await priorities.getByText('Comece por aqui', { exact: true }).waitFor();
     await clock.selectOption({ label: '09h16 · Depois do prazo' });
+    await priorities.getByText('Prazo vencido', { exact: true }).waitFor();
+    await page.getByRole('region', { name: 'Programação do treino' }).locator('[aria-current="time"]').getByText('Pausa da equipe', { exact: true }).waitFor();
     await warning.waitFor();
     await warning.click();
     const task = page.locator('[data-task-id="prazo-de-teste"]');
@@ -260,6 +275,14 @@ async function checkTrainingDemo(browser, base) {
     await student.selectOption('alex-teste');
 
     await role('technical');
+    const late = queue.getByRole('listitem').filter({ hasText: 'Conferir a calibração do sensor' }).filter({ hasText: 'Prazo vencido' }).first();
+    await late.waitFor();
+    assert.equal(await upcoming.getByRole('button', { name: 'Abrir entrega: Conferir a calibração do sensor', exact: true }).count(), 0);
+    await queue.getByRole('button', { name: 'Ver carga da equipe', exact: true }).click();
+    const workload = page.getByRole('region', { name: 'Distribuição da carga de trabalho', exact: true });
+    await workload.getByRole('article').filter({ hasText: 'Alex de Teste' }).getByText(/1 vencida\(s\)/).waitFor();
+    await page.waitForFunction(() => document.activeElement.textContent === 'Recolher carga de trabalho');
+    await tab('Hoje').click();
     await clock.selectOption({ label: 'Segunda seguinte · Avaliação' });
     const week = page.getByRole('region', { name: 'Revisão semanal' });
     await week.getByText('Alex de Teste · Aguardando revisão', { exact: true }).click();
@@ -468,6 +491,9 @@ async function run() {
     await click('Bloquear avanço');
     await sensorCard.getByText('Bloqueada', { exact: true }).waitFor();
     await tab('Hoje').click();
+    await queue.getByRole('button', { name: /Alunos sem tarefa/ }).click();
+    await queue.getByRole('listitem').filter({ hasText: 'Ana Costa' })
+      .getByText('Tarefa com impedimento. Combine uma próxima ação.', { exact: true }).waitFor();
     await helpFilter.click();
     await queue.getByRole('button', { name: 'Abrir impedimento: Validar a leitura do sensor de cor' }).click();
     await sensorCard.getByText('Sensor emprestado a outra estação.', { exact: true }).waitFor();

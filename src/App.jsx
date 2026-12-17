@@ -7368,7 +7368,8 @@ const handleFileSelect = (e) => {
       attendance={attendanceSessions.find((session) => session.date === managementDate)}
       isTrainingDay={effectivePlanning.trainingDays.includes(new Date(managementDate + 'T12:00:00Z').getUTCDay()) && rotationSchedule.some((week) => managementDate >= week.startDate && managementDate <= week.endDate)}
       onNavigate={(id) => id === 'attendance' ? setModal({ type: 'attendance' }) : navigateWorkspace(id)}
-      onNewTask={() => { setTaskComposerRequest((value) => value + 1); navigateWorkspace('kanban'); }} onOpenTask={openLinkedTask} />
+      onNewTask={() => { setTaskComposerRequest((value) => value + 1); navigateWorkspace('kanban'); }}
+      onOpenTask={openLinkedTask} onOpenWorkload={() => openAttention('workload')} />
   </Suspense>;
 
   const kanbanViewProps = {

@@ -115,6 +115,8 @@ export default function KanbanView({
 }) {
   const taskComposer = useRef(null);
   const board = useRef(null);
+  const workloadTab = useRef(null);
+  useEffect(() => { if (initialShowWorkload) workloadTab.current?.focus(); }, [initialShowWorkload]);
   useEffect(() => { if (focusRequest) { taskComposer.current?.focus(); onFocusRequestHandled?.(); } }, [focusRequest, onFocusRequestHandled]);
 
       const tasks = useMemo(() => normalizeKanbanTasks(rawTasks), [rawTasks]);
@@ -709,8 +711,8 @@ export default function KanbanView({
                       <p className="text-[10px] uppercase tracking-[0.22em] text-gray-500 font-bold">Quadro de tarefas</p>
                       <h2 className="text-2xl md:text-3xl font-black text-white mt-2 leading-tight">{criteriaEnabled ? 'Kanban da equipe' : 'Busca e leitura rapida do kanban'}</h2>
                       {criteriaEnabled && <button type="button" className="ng-button ng-button--primary mt-4" onClick={() => taskComposer.current?.focus()}>Nova tarefa</button>}
-                      {isAdmin && <div className="mt-4"><button type="button" aria-expanded={showWorkload} onClick={() => setShowWorkload((value) => !value)} className="ng-button min-h-11">{showWorkload ? "Recolher carga de trabalho" : "Ver carga de trabalho da equipe"}</button>{showWorkload && <div className="mt-4"><WorkloadPanel students={students} tasks={tasks} today={localTodayStr} onSaveCapacity={onSaveCapacity} onOpenTask={(id) => { setAttention("linked"); setSelectedTaskId(id); setShowWorkload(false); }} /></div>}</div>}
-                      <label className="mt-4 block text-sm text-slate-300">Mostrar tarefas<select aria-label="Filtrar tarefas por pendência" value={attention} onChange={(event) => setAttention(event.target.value)} className="ml-2 min-h-11 rounded-xl border border-white/15 bg-[#101520] p-2 text-white"><option value="all">Todas</option>{selectedTaskId && <option value="linked">Tarefa vinculada ao registro</option>}<option value="blocked">Bloqueadas</option><option value="urgent">Vencidas ou para hoje</option><option value="review">Aguardando revisão</option>{!isAdmin && <option value="mine">Minhas tarefas abertas</option>}</select></label>
+                      {isAdmin && <div className="mt-4"><button ref={workloadTab} type="button" aria-expanded={showWorkload} onClick={() => setShowWorkload((value) => !value)} className="ng-button min-h-11">{showWorkload ? "Recolher carga de trabalho" : "Ver carga de trabalho da equipe"}</button>{showWorkload && <div className="mt-4"><WorkloadPanel students={students} tasks={tasks} today={deadlineDay} time={deadlineTime} onSaveCapacity={onSaveCapacity} onOpenTask={(id) => { setAttention("linked"); setSelectedTaskId(id); setShowWorkload(false); }} /></div>}</div>}
+                      <label className="mt-4 grid max-w-xs gap-2 text-sm text-slate-300">Mostrar tarefas<select aria-label="Filtrar tarefas por pendência" value={attention} onChange={(event) => setAttention(event.target.value)} className="min-h-11 w-full min-w-0 rounded-xl border border-white/15 bg-[#101520] p-2 text-white"><option value="all">Todas</option>{selectedTaskId && <option value="linked">Tarefa vinculada ao registro</option>}<option value="blocked">Bloqueadas</option><option value="urgent">Vencidas ou para hoje</option><option value="review">Aguardando revisão</option>{!isAdmin && <option value="mine">Minhas tarefas abertas</option>}</select></label>
                       <label className="mt-4 flex min-h-11 items-center gap-2 text-sm text-amber-100"><input type="checkbox" checked={onlyBlocked} onChange={(event) => setOnlyBlocked(event.target.checked)} />Somente bloqueadas ({tasks.filter((task) => task.block && !task.block.resolvedAt && task.status !== 'done').length})</label>
                       <p className="text-sm text-gray-300 mt-3 max-w-3xl">{boardMessage}</p>
 
