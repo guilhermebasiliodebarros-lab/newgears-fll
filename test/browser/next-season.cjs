@@ -2,6 +2,73 @@
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
+async function checkSelectionGuide(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' });
+  const errors = [];
+  try {
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === base && !url.pathname.startsWith('/api/')) return route.continue();
+      errors.push('Chamada externa no guia da seleção: ' + url.pathname);
+      return route.abort();
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.setDefaultTimeout(12000);
+    await page.goto(base + '/previa-2027/');
+    await page.getByRole('link', { name: 'Guia da seleção', exact: true }).click();
+    assert.equal(new URL(page.url()).pathname, '/previa-2027/selecao/');
+    await page.getByRole('heading', { name: 'Seu treino na New Gears', exact: true }).waitFor();
+    const guide = page.getByRole('main');
+    assert.equal(await guide.locator('form, input').count(), 0);
+    await guide.getByText('09:00–09:30', { exact: true }).waitFor();
+    await guide.getByText('11:20–12:40', { exact: true }).waitFor();
+    await guide.getByRole('navigation', { name: 'Tópicos do guia', exact: true }).getByRole('link', { name: 'XP e ranking' }).click();
+    assert.equal(new URL(page.url()).hash, '#xp');
+    await guide.getByText('O ranking geral fica disponível somente para o técnico responsável.', { exact: false }).waitFor();
+    const fits = async (width) => {
+      await page.setViewportSize({ width, height: 800 });
+      assert.equal(await guide.evaluate((element) => {
+        const viewport = document.documentElement.clientWidth;
+        return element.scrollWidth <= element.clientWidth + 1 && document.documentElement.scrollWidth <= viewport + 1;
+      }), true, 'Guia da seleção excede a largura de ' + width + 'px');
+    };
+    for (const width of [320, 390, 768, 1280]) await fits(width);
+
+    await guide.getByRole('button', { name: 'Modo apresentação', exact: true }).click();
+    const controls = guide.getByRole('navigation', { name: 'Controle da apresentação', exact: true });
+    await controls.getByText('Etapa 1 de 6', { exact: true }).waitFor();
+    assert.equal(await controls.getByRole('button', { name: 'Anterior', exact: true }).isDisabled(), true);
+    await page.keyboard.press('ArrowRight');
+    await guide.getByRole('heading', { name: 'Do cartão à entrega', exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement.id === 'sg-heading-tarefas');
+    await page.keyboard.press('Escape');
+    await guide.getByRole('heading', { name: 'Seu treino na New Gears', exact: true }).waitFor();
+    await guide.getByRole('button', { name: 'Modo apresentação', exact: true }).click();
+    await fits(320);
+    for (let step = 2; step <= 6; step += 1) {
+      await controls.getByRole('button', { name: 'Próxima etapa', exact: true }).click();
+      await controls.getByText('Etapa ' + step + ' de 6', { exact: true }).waitFor();
+      await fits(320);
+    }
+    await guide.getByText('O sensor está emprestado. O que você faz?', { exact: true }).click();
+    await guide.getByText('Peça ajuda ao técnico e diga que o sensor está com outra frente.', { exact: false }).waitFor();
+    const [demo] = await Promise.all([
+      page.waitForEvent('popup'),
+      guide.getByRole('link', { name: 'Abrir a simulação', exact: true }).click(),
+    ]);
+    demo.on('pageerror', (error) => errors.push(error.message));
+    await demo.getByRole('region', { name: 'Suas prioridades', exact: true }).waitFor();
+    assert.equal(await demo.getByLabel('Perfil', { exact: true }).inputValue(), 'student');
+    assert.equal(await demo.getByLabel('Aluno', { exact: true }).inputValue(), 'alex-teste');
+    await controls.getByRole('button', { name: 'Encerrar apresentação', exact: true }).click();
+    await guide.getByRole('heading', { name: 'Seu treino na New Gears', exact: true }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkPreviewLayout(browser, base) {
   const technicalTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Alunos', 'Treino', 'XP da equipe', 'Convivência', 'Competição', 'Avisos e suplentes', 'Caixa de teste', 'Testar virada'];
   const studentTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Treino', 'Meu XP', 'Convivência', 'Competição'];
@@ -840,8 +907,9 @@ async function run() {
     await checkSeasonNavigation(browser, base);
     await checkTrainingDemo(browser, base);
     await checkDailyTrainingDemo(browser, base);
+    await checkSelectionGuide(browser, base);
     await checkPreviewLayout(browser, base);
-  console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, os prazos, as avaliações diária e semanal, a reposição, o XP privado, o e-mail simulado e a virada passaram.');
+  console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, os prazos, as avaliações, o XP privado, o e-mail simulado, a virada e o guia da seleção passaram.');
   } finally { await browser.close(); }
 }
 

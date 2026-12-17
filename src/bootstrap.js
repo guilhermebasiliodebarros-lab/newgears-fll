@@ -3,7 +3,8 @@
 import { installDiagnostics, reportClientIssue } from './services/clientDiagnostics';
 installDiagnostics();
 const standalonePreview = /^\/previa-2027\/?$/.test(window.location.pathname);
-const startup = standalonePreview ? import('./preview2027.jsx') : import('./main.jsx');
+const selectionGuide = /^\/previa-2027\/selecao\/?$/.test(window.location.pathname);
+const startup = selectionGuide ? import('./selectionGuide2027.jsx') : standalonePreview ? import('./preview2027.jsx') : import('./main.jsx');
 startup.catch((error) => {
   reportClientIssue(error, { area: 'startup', kind: 'module-load' });
   console.error('[New Gears] Não foi possível iniciar o aplicativo.', error);

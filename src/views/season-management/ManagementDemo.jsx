@@ -45,7 +45,10 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const [store] = useState(() => createDemoStore(trainingScenario));
   const [model, setModel] = useState(() => store.snapshot());
   const [taskStore] = useState(() => store.taskStore(setModel));
-  const [role, setRole] = useState('technical');
+  const [role, setRole] = useState(() => {
+    const studentView = trainingScenario && new URLSearchParams(window.location.search).get('perfil') === 'aluno';
+    return studentView && model.students.some((person) => person.status !== 'inactive') ? 'student' : 'technical';
+  });
   const [studentId, setStudentId] = useState(trainingScenario ? DEMO_REVIEW_STUDENT.id : 'ana');
   const [page, setPage] = useState(() => {
     const start = !embedded && new URLSearchParams(window.location.search).get('testar');
@@ -88,6 +91,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       <div className="smg-demo-brand"><span className="smg-demo-mark"><FlaskConical size={25} /></span><div><strong>New Gears</strong><small>Prévia da próxima temporada</small></div></div>
       <div className="smg-actions">
         <span className="smg-preview-label">Dados fictícios</span>
+        <a className="smg-link" href="/previa-2027/selecao/"><BookOpen size={17} aria-hidden="true" /> Guia da seleção</a>
         <label className="smg-select">Perfil<select aria-label="Perfil" value={role} onChange={(event) => { setRole(event.target.value); navigate('overview'); }}><option value="technical">Técnico</option><option value="student" disabled={!active.length}>Aluno</option></select></label>
         {!technical && <label className="smg-select">Aluno<select aria-label="Aluno" value={student?.id || ''} onChange={(event) => setStudentId(event.target.value)}>{active.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>}
         <ActionButton onClick={() => setResetOpen(!resetOpen)}><RotateCcw size={16} /> Reiniciar teste</ActionButton>

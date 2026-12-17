@@ -123,6 +123,10 @@ Em **Avisos e suplentes**, cadastre o técnico, os endereços da gestão e o e-m
 
 Para habilitar registros reais, conclua o [acesso autenticado](auth-migration.md), integre o bloco `seasonManagement` de `firestore.weekly-reports.rules` e exclua essa árvore das permissões legadas abrangentes. Publique o frontend e a função juntos e defina `TEAM_MANAGEMENT_ENABLED=true` no ambiente do Cloudflare. A API usa as credenciais Firebase dos relatórios e, para envio, `EMAIL_API_KEY`, `EMAIL_FROM` com domínio verificado no Resend e `APP_URL`. Cadastre os destinatários e valide a entrega com contas de teste antes de avisar alunos. Registros de convivência arquivados são acessíveis ao técnico na seleção de temporada, em **Convivência**.
 
+## Guia da seleção
+
+Abra **Guia da seleção** no cabeçalho da prévia ou acesse `/previa-2027/selecao/`. A turma pode ler o guia antes de ter contas. No **Modo apresentação**, avance por etapas com os botões ou as setas do teclado. Use **Ver guia completo** para voltar à leitura. A última etapa abre o cenário fictício de Alex no perfil Aluno em outra aba.
+
 ## Bloqueios de tarefas
 
 O Kanban oferece **Bloquear** para o técnico e para os participantes de cada tarefa. Registre o motivo, a categoria e, se necessário, quem pode ajudar ou qual tarefa precisa terminar primeiro. A tarefa permanece em sua etapa e recebe destaque; o filtro **Somente bloqueadas** ajuda a localizar impedimentos.
