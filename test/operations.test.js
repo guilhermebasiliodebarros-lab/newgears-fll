@@ -44,6 +44,15 @@ export async function runOperationsTests() {
   const reminderInput = { today: '2027-01-08', students: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Bia' }, { id: 'old', name: 'Former', status: 'inactive' }], tasks: [{ id: 'a', text: 'Own task', dueDate: '2027-01-08', participants: [{ id: 'a', name: 'Ana' }], status: 'doing' }, { id: 'b', text: 'Other task', dueDate: '2027-01-01', participants: [{ id: 'b', name: 'Bia' }], status: 'todo' }, { id: 'c', text: 'Need support', status: 'doing', participants: [{ id: 'b', name: 'Bia' }], block: { reason: 'Need a second opinion', helpFromId: 'a' } }], planning: { startDate: '2027-01-04', reportDueDay: 5 }, expectations: { '2027-01-04': { a: { reason: 'School activity' } } } };
   const studentNotices = buildReminders({ ...reminderInput, user: { role: 'student', name: 'Ana', studentId: 'a' } });
   assert.equal(studentNotices.length, 2); assert.ok(studentNotices.every((notice) => notice.id === 'task:a' || notice.id === 'block:c'));
+  const timedReminder = (time, status = 'doing') => buildReminders({
+    ...reminderInput, time, user: { role: 'student', name: 'Ana', studentId: 'a' },
+    tasks: [{ ...reminderInput.tasks[0], dueTime: '09:15', status }],
+  });
+  assert.equal(timedReminder('09:14')[0].overdue, false);
+  assert.equal(timedReminder('09:15')[0].overdue, true);
+  assert.match(timedReminder('09:16')[0].detail, /09:15/);
+  assert.deepEqual(timedReminder('09:16', 'review'), []);
+  assert.deepEqual(timedReminder('09:16', 'done'), []);
   const sameName = buildReminders({ ...reminderInput, user: { role: 'student', name: 'Ana', studentId: 'other-id' }, config: { ...DEFAULT_REMINDERS, reports: false } });
   assert.equal(sameName.length, 0, 'A matching display name must not override an existing participant ID');
   const adminNotices = buildReminders({ ...reminderInput, user: { role: 'admin' } });

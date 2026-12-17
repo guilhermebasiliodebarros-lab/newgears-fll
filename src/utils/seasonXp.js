@@ -2,6 +2,22 @@ import { isActiveStudent } from './teamProcesses.js';
 import { studentLevel } from './studentMetrics.js';
 
 export const TASK_XP = 20;
+
+export function safeXp(value) {
+  const xp = Number(value ?? 0);
+  if (!Number.isSafeInteger(xp)) throw new Error('A pontuação precisa ser conferida antes de continuar.');
+  return xp;
+}
+
+export function xpLedger(student, amount, options, now) {
+  return {
+    seasonId: options.seasonId, studentId: options.studentId, studentName: student.name || 'Aluno', amount,
+    source: options.source, sourceLabel: options.sourceLabel || options.source,
+    mode: options.mode || (amount < 0 ? 'correction' : 'reward'), reason: options.reason || '',
+    notifyStudent: Boolean(options.notifyStudent), createdAt: now,
+    createdBy: options.actor || options.user?.name || 'Técnico', referenceRecordId: '', ...options.metadata,
+  };
+}
 export const XP_LEVELS = [
   { name: 'Novato', min: 0, max: 999, color: 'text-gray-400' },
   { name: 'Aprendiz', min: 1000, max: 2499, color: 'text-blue-400' },

@@ -62,6 +62,7 @@ import { deleteRobotRound, applyOfficialCode, saveEvaluation } from './services/
 const ScoreEvolutionChart = lazy(() => import('./components/ScoreEvolutionChart'));
 import { ScoreEvolutionChartContext } from './hooks/useScoreEvolutionChartContext';
 import { XP_LEVELS } from './utils/seasonXp';
+import { normalizeTaskTime } from './utils/taskDeadlines';
 import { studentAttendanceStats, studentLevel } from './utils/studentMetrics';
 import { adjustStudentXp, undoStudentXp, reviewLeaderPenalty, saveSchoolGrades, claimEnglishReward, changeStudentBadge } from './services/studentXp';
 import { readInlineMedia } from './utils/inlineMedia';
@@ -2847,7 +2848,7 @@ function App() {
   // --- ACTIONS ---
 
   // --- FUNÇÕES DO KANBAN (TAREFAS) ---
-  const createKanbanTask = async ({ text, dueDate = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes, completionCriteria = '', participantId, author, draftId, ...extraData }) => {
+  const createKanbanTask = async ({ text, dueDate = '', dueTime = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes, completionCriteria = '', participantId, author, draftId, ...extraData }) => {
       if (!text) return;
 
       const assignedStudent = isAdmin && participantId ? students.find((student) => student.id === participantId) : null;
@@ -2865,6 +2866,7 @@ function App() {
           createdById: currentUser?.uid || viewAsStudent?.id || '',
           participants: (assignedStudent ? [assignedStudent] : students.filter((student) => resolvedAuthor.split(',').map((name) => name.trim()).includes(student.name))).map((student) => ({ id: student.id, name: student.name })),
           dueDate,
+          dueTime: normalizeTaskTime(dueDate, dueTime),
           tag,
           priority,
           gearReward: isAdmin ? validateTaskGearReward(Number(gearReward)) : 0,
@@ -2890,7 +2892,7 @@ function App() {
       });
   };
 
-  const handleAddTask = async ({ text, dueDate = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes, completionCriteria = '', participantId }, { draftId } = {}) => {
+  const handleAddTask = async ({ text, dueDate = '', dueTime = '', tag = 'geral', priority = 'normal', gearReward = 0, estimatedMinutes, completionCriteria = '', participantId }, { draftId } = {}) => {
       const normalizedText = text.trim();
       if (!normalizedText) return false;
 
@@ -2901,6 +2903,7 @@ function App() {
           await createKanbanTask({
               text: normalizedText,
               dueDate,
+              dueTime,
               tag,
               priority,
               gearReward,
@@ -7905,7 +7908,7 @@ const handleFileSelect = (e) => {
       </div></header>
       <WorkspaceConnectionNotice />
 
-      <div className="px-4 pt-4 md:px-8"><ReminderInbox authenticated={reportsWorkspace.enabled} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} tasks={tasks} students={students} reportsVersion={reportsWorkspace.reports.map((report) => report.id + (report.updatedAt || '')).join('|')} onOpen={(tab) => isAdmin ? setAdminTab(tab) : setStudentTab(tab)} /></div>
+      <div className="px-4 pt-4 md:px-8"><ReminderInbox authenticated={reportsWorkspace.enabled} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} tasks={tasks} students={students} reportsVersion={reportsWorkspace.reports.map((report) => report.id + (report.updatedAt || '')).join('|')} onOpen={(tab, taskId) => taskId ? openLinkedTask(taskId) : navigateWorkspace(tab)} /></div>
       {/* --- ÁREA DO TÉCNICO (ADMIN) --- */}
       {!isAdmin && currentUser?.type === 'student' && !viewAsStudent && (
         <main className="newgears-stage p-4 md:p-8 w-full max-w-[1200px] mx-auto animate-in fade-in duration-500">

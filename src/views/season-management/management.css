@@ -103,6 +103,13 @@
 .smg-assessment-evidence img { max-width: 100%; width: auto; max-height: 26rem; object-fit: contain; border-radius: .55rem; }
 .smg-assessment :is(dd, dt) { margin: 0; }
 .smg-assessment-summary dt { color: var(--smg-text); margin-top: .45rem; font-weight: 690; }
+.smg-rubric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; }
+.smg-rubric-grid label { align-content: start; }
+.smg-rubric-grid small { color: var(--smg-muted); }
+.smg-rubric-total { color: var(--smg-accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+.smg-rubric-breakdown { display: grid; gap: .45rem; }
+.smg-rubric-breakdown div { display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: .75rem; }
+.smg-rubric-breakdown dd { color: var(--smg-muted); }
 @container (min-width: 43rem) {
   .smg-coach-layout {
     grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);

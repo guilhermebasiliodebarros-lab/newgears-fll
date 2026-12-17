@@ -1,6 +1,7 @@
 import { taskParticipants, validDate } from './teamProcesses.js';
 import { buildWeeklyDeliveries, weekStartFor } from './weeklyReports.js';
 import { shiftDate } from './evolution.js';
+import { taskDeadlineLabel, taskDeadlinePassed } from './taskDeadlines.js';
 
 export const DEFAULT_REMINDERS = Object.freeze({ emailEnabled: false, emailHour: 10, leadDays: 1, tasks: true, reports: true, blocks: true });
 export function validateReminderSettings(input) {
@@ -8,7 +9,7 @@ export function validateReminderSettings(input) {
   if (!Number.isInteger(input.emailHour) || input.emailHour < 0 || input.emailHour > 23 || !Number.isInteger(input.leadDays) || input.leadDays < 0 || input.leadDays > 7) throw new Error('Escolha um horário de 0 a 23 horas e antecedência de até sete dias.');
   return Object.fromEntries(Object.keys(DEFAULT_REMINDERS).map((key) => [key, input[key]]));
 }
-export function buildReminders({ user, students = [], tasks = [], reports = [], expectations = {}, planning = {}, config = DEFAULT_REMINDERS, today }) {
+export function buildReminders({ user, students = [], tasks = [], reports = [], expectations = {}, planning = {}, config = DEFAULT_REMINDERS, today, time }) {
   const items = []; const admin = user.role === 'admin' || user.type === 'admin';
   const studentId = user.studentId || user.data?.id || '';
   const name = user.name || user.data?.name || '';
@@ -18,7 +19,12 @@ export function buildReminders({ user, students = [], tasks = [], reports = [], 
     const own = admin || taskParticipants(task, students).some((person) => person.id ? person.id === studentId : person.name === name);
     const helping = studentId && task.block?.helpFromId === studentId;
     if (config.blocks && task.block && !task.block.resolvedAt && (own || helping)) items.push({ id: `block:${task.id}`, kind: 'block', entityId: task.id, title: helping && !own ? `Pedido de ajuda: ${task.text}` : `Tarefa bloqueada: ${task.text}`, detail: task.block.reason, tab: 'kanban' });
-    if (config.tasks && own && validDate(task.dueDate) && task.dueDate <= until) items.push({ id: `task:${task.id}`, kind: 'task', entityId: task.id, title: task.dueDate < today ? `Prazo vencido: ${task.text}` : `Prazo próximo: ${task.text}`, detail: `Prazo ${task.dueDate.split('-').reverse().join('/')}`, tab: 'kanban' });
+    if (config.tasks && own && task.status !== 'review' && validDate(task.dueDate) && task.dueDate <= until) {
+      const overdue = taskDeadlinePassed(task, today, time);
+      items.push({ id: 'task:' + task.id, kind: 'task', entityId: task.id, overdue,
+        title: (overdue ? 'Prazo vencido: ' : 'Prazo próximo: ') + task.text,
+        detail: 'Prazo ' + taskDeadlineLabel(task), tab: 'kanban' });
+    }
   }
   if (config.reports) {
     const active = students.filter((student) => student.status !== 'inactive');

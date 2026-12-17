@@ -2,7 +2,10 @@ import { validDate } from '../../src/utils/teamProcesses.js';
 import { isManagementId, ManagementError } from '../../src/utils/seasonManagement.js';
 import { assessmentKey, assessmentPeriod, onAssessmentDay, TRAINING_EVIDENCE_WINDOWS, updateTrainingAssessment } from '../../src/utils/trainingAssessment.js';
 
+import { updateWeeklyReview, weeklyReviewKey, weeklyReviewXp } from '../../src/utils/trainingReview.js';
+
 const recordPath = (root, date, id) => root + '/trainingAssessments/' + assessmentKey(date, id);
+const reviewPath = (root, week, id) => root + '/trainingReviews/' + weeklyReviewKey(week, id);
 
 function selectStudent(technical, user, requested) {
   if (!technical && requested && requested !== user.studentId) throw new ManagementError('Esta avaliação pertence a outro aluno.', 403);
@@ -25,20 +28,25 @@ export async function readTrainingAssessment({ target, store, technical, user, t
   const period = assessmentPeriod(today, profile.startDate, target.get('week') || '');
   const scheduled = onAssessmentDay(today, profile.startDate, workspace?.planningConfig);
   const response = { today, now, scheduled, week: period.start, end: period.end };
+  const historyEnabled = Boolean(profile.startDate && period.dates.length);
   if (technical) {
-    const [current, previous] = await Promise.all([
+    const [current, previous, reviews, makeups] = await Promise.all([
       scheduled ? store.assessments(root, today, today) : [],
-      profile.startDate && period.dates.length ? store.assessments(root, period.dates[0], period.end) : [],
+      historyEnabled ? store.assessments(root, period.dates[0], period.end) : [],
+      historyEnabled ? store.weeklyReviews(root, { week: period.start }) : [],
+      profile.startDate ? store.weeklyReviews(root) : [],
     ]);
-    return { ...response, current, previous: previous.filter((record) => record.presentation) };
+    return { ...response, current, previous: previous.filter((record) => record.presentation), reviews, makeups };
   }
 
   const id = selectStudent(technical, user, target.get('studentId'));
-  const [record, ...history] = await Promise.all([
+  const [record, history, review, makeups] = await Promise.all([
     scheduled ? store.get(recordPath(root, today, id)) : null,
-    ...(profile.startDate ? period.dates.map((day) => store.get(recordPath(root, day, id))) : []),
+    historyEnabled ? Promise.all(period.dates.map((day) => store.get(recordPath(root, day, id)))) : [],
+    historyEnabled ? store.get(reviewPath(root, period.start, id)) : null,
+    profile.startDate ? store.weeklyReviews(root, { makeupStudentId: id }) : [],
   ]);
-  return { ...response, current: record ? [record] : [], previous: history.filter((item) => item?.presentation) };
+  return { ...response, current: record ? [record] : [], previous: history.filter((item) => item?.presentation), reviews: review ? [review] : [], makeups };
 }
 
 export async function saveTrainingAssessment(tx, context, input) {
@@ -57,4 +65,28 @@ export async function saveTrainingAssessment(tx, context, input) {
   if (changed) tx.set(path, record);
   if (photo) tx.set(path + '/photos/' + input.block, { photo });
   return { assessment: record };
+}
+
+export async function saveWeeklyReview(tx, { profile, root, user, technical, today, now }, input) {
+  const id = selectStudent(technical, user, input.studentId);
+  if (!validDate(input.week)) throw new ManagementError('Informe a segunda-feira da semana avaliada.');
+  const period = assessmentPeriod(today, profile.startDate, input.week);
+  if (!period.dates.length) throw new ManagementError('Essa semana é anterior ao início do ciclo.');
+  const path = reviewPath(root, period.start, id);
+  const [student, previous] = await Promise.all([tx.get('students/' + id), tx.get(path)]);
+  if (!student || student.status === 'inactive') throw new ManagementError('Selecione um aluno ativo para a revisão.', 409);
+  const needsEvidence = input.action === 'training-week-grade' && !['graded', 'absent', 'released'].includes(previous?.status);
+  const assessments = needsEvidence ? await Promise.all(period.dates.map((day) => tx.get(recordPath(root, day, id)))) : [];
+  const result = updateWeeklyReview(previous, input, {
+    week: period.start, person: { id, name: student.name }, now, hasPresentation: assessments.some((record) => record?.presentation),
+  });
+  if (result.award) {
+    const { recordId, entry, xp } = weeklyReviewXp(result.review, student, { seasonId: profile.seasonId, actor: user.name, now });
+    const ledgerPath = 'xpRecords/' + recordId;
+    if (await tx.get(ledgerPath)) throw new ManagementError('Esta avaliação já tem um lançamento de XP. Confira o extrato.', 409);
+    tx.set('students/' + id, { xp }, true);
+    tx.set(ledgerPath, entry);
+  }
+  if (result.changed) tx.set(path, result.review);
+  return { review: result.review };
 }

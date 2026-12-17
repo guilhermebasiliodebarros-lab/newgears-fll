@@ -9,13 +9,14 @@ import { changeTaskStage, setTaskBlock, updateTaskPeople } from '../../services/
 import { parseAgendaDate } from '../../utils/agenda';
 import { parseEffortMinutes } from '../../utils/workload';
 import { validateTaskGearReward } from '../../services/taskGearRewards';
+import { normalizeTaskTime } from '../../utils/taskDeadlines';
 import { DEMO_DAY, DEMO_SEASON, DEMO_WEEK, demoStorage } from './demoStore';
 import { ActionButton } from './ManagementControls';
 
 const dayString = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 const demoDate = (day, end) => { const value = parseAgendaDate(day); if (end) value?.setHours(23, 59, 59, 999); return value; };
 
-export default function DemoKanban({ model, technical, student, save, store, selected, creating, onFocusHandled }) {
+export default function DemoKanban({ model, technical, student, save, store, selected, creating, onFocusHandled, date = DEMO_DAY, now = new Date(DEMO_DAY + 'T12:10:00Z').getTime() }) {
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState('');
   const active = model.students.filter((person) => person.status !== 'inactive');
@@ -29,7 +30,7 @@ export default function DemoKanban({ model, technical, student, save, store, sel
     if (!owner || !input.text.trim() || !input.completionCriteria.trim()) throw new Error('Preencha a tarefa, o responsável e o critério.');
     if (model.tasks.some((task) => task.id === draftId)) return true;
     const task = { ...input, text: input.text.trim(), id: draftId, seasonId, createdAt: DEMO_DAY + 'T10:15:00Z', createdBy: user.name, author: owner.name,
-      participants: [{ id: owner.id, name: owner.name }], status: 'todo', estimatedMinutes: parseEffortMinutes(input.estimatedMinutes), gearReward: technical ? validateTaskGearReward(Number(input.gearReward)) : 0 };
+      participants: [{ id: owner.id, name: owner.name }], dueTime: normalizeTaskTime(input.dueDate, input.dueTime), status: 'todo', estimatedMinutes: parseEffortMinutes(input.estimatedMinutes), gearReward: technical ? validateTaskGearReward(Number(input.gearReward)) : 0 };
     save({ ...model, tasks: [...model.tasks, task] });
     return true;
   }
@@ -52,7 +53,7 @@ export default function DemoKanban({ model, technical, student, save, store, sel
     <KanbanView criteriaEnabled taskStore={store} user={user} seasonId={seasonId} isAdmin={technical} students={active} tasks={model.tasks} viewAsStudent={technical ? null : student}
       currentWeekData={{ ...DEMO_WEEK, startDate: '2027-02-15', endDate: '2027-02-19' }}
       initialTaskId={selected} initialAttention={selected ? 'linked' : 'all'} focusRequest={creating} onFocusRequestHandled={onFocusHandled}
-      localTodayStr={DEMO_DAY} localTodayStart={parseAgendaDate(DEMO_DAY)} localTodayObj={new Date(DEMO_DAY + 'T10:00:00')} parseLocalDateValue={demoDate} getLocalYYYYMMDD={dayString}
+      localTodayStr={date} localTodayStart={parseAgendaDate(date)} localTodayObj={new Date(now)} parseLocalDateValue={demoDate} getLocalYYYYMMDD={dayString}
       handleAddTask={create} moveTask={move} joinTask={(id) => people(id, 'join', student)} leaveTask={(id) => people(id, 'leave', student)}
       assignTaskToStudent={(id, name) => people(id, 'assign', active.find((person) => person.name === name))}
       takeoverTask={(id) => setDialog({ kind: 'takeover', id })} removeTask={(id) => setDialog({ kind: 'delete', id })}

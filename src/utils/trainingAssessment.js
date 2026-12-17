@@ -1,4 +1,4 @@
-import { addCalendarDays, dailyContent, isManagementId, ManagementError, managementText, TEAM_TIME_ZONE, TRAINING_PRESENTATION } from './seasonManagement.js';
+import { addCalendarDays, dailyContent, isManagementId, ManagementError, managementText, teamTime, TRAINING_PRESENTATION } from './seasonManagement.js';
 import { buildRotationSchedule, validDate } from './teamProcesses.js';
 
 export const TRAINING_EVIDENCE_WINDOWS = [
@@ -11,9 +11,8 @@ export const TRAINING_COACH_ACTIONS = ['training-presented', 'training-review'];
 export const TRAINING_ACTIVITY = { research: 'Pesquisa', practical: 'Montagem, programação ou teste' };
 export const TRAINING_DECISIONS = { validated: 'Validada', retry: 'Refazer e apresentar' };
 
-const clock = new Intl.DateTimeFormat('pt-BR', { timeZone: TEAM_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const weekday = (date) => new Date(date + 'T12:00:00Z').getUTCDay();
-export const trainingTime = (instant) => clock.format(new Date(instant));
+export const trainingTime = teamTime;
 export const withinTrainingWindow = (time, { start, end }) => time >= start && time < end;
 export const mondayOf = (date) => addCalendarDays(date, -((weekday(date) + 6) % 7));
 export const assessmentKey = (date, studentId) => date + '__' + studentId;

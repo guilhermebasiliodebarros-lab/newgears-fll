@@ -1,5 +1,6 @@
 import { BookOpen, CalendarDays, CirclePause, ClipboardCheck, Clock3, Flag, LifeBuoy, Users, Wrench } from 'lucide-react';
-import { TEAM_TIME_ZONE, TRAINING_BLOCKS, showDay, teamDay } from '../../utils/seasonManagement';
+import { TRAINING_BLOCKS, showDay, teamDay, teamTime } from '../../utils/seasonManagement';
+import { taskDeadlineLabel } from '../../utils/taskDeadlines';
 import { xpProgress } from '../../utils/seasonXp';
 import { briefingTasks } from '../../utils/workspaceBriefing';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
@@ -10,24 +11,23 @@ import { TeamTools } from './TeamTools';
 
 const statusLabels = { todo: 'A fazer', doing: 'Em andamento', review: 'Em revisão', done: 'Concluída' };
 const noSession = { records: [] };
-const trainingClock = new Intl.DateTimeFormat('pt-BR', { timeZone: TEAM_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function ManagementToday({ api, season, date, now, preview = false, technical, student, students = [], tasks = [], events = [], attendance, isTrainingDay = true, onOpenTask, onNavigate, onNewTask }) {
+export function ManagementToday({ api, season, date, now, preview = false, simulationNow, technical, student, students = [], tasks = [], events = [], attendance, isTrainingDay = true, onOpenTask, onNavigate, onNewTask }) {
   const progress = !technical && student ? xpProgress(student.xp) : null;
   const pending = briefingTasks(tasks, { student, technical, students, today: date });
   const prioritiesList = technical ? pending.filter((task) => task.status !== 'review' && (!task.block || task.block.resolvedAt)) : pending;
   const canRecordToday = Boolean(season.startDate && date >= season.startDate);
   const daily = useManagementResource(api, { section: 'daily', date }, Boolean(api && canRecordToday));
   const records = (daily.data || noSession).records;
-  const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? trainingClock.format(now) : '';
+  const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? teamTime(now) : '';
   const schedule = <TrainingSchedule {...{ time, preview }} />;
-  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview }} startDate={season.startDate} />;
+  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview, simulationNow }} startDate={season.startDate} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
     <h3><Wrench size={19} /> {technical ? 'Trabalho da equipe' : 'Minhas prioridades'}</h3>
     {prioritiesList.length > 0 ? <ul className="smg-stack">
       {prioritiesList.slice(0, 5).map((task) => <li className="smg-task" key={task.id}>
-        <div><strong>{task.text}</strong><p>{statusLabels[task.status] || 'A fazer'}{task.dueDate ? ' · ' + showDay(task.dueDate) : ''}</p>
+        <div><strong>{task.text}</strong><p>{statusLabels[task.status] || 'A fazer'}{task.dueDate ? ' · ' + taskDeadlineLabel(task) : ''}</p>
           {!technical && task.completionCriteria && <p>{task.completionCriteria}</p>}
           {task.block && !task.block.resolvedAt && <span className="smg-text-warn">Impedimento: {task.block.reason}</span>}
         </div>

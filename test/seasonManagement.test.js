@@ -24,6 +24,8 @@ function inMemoryStore(initial) {
     items, get,
     list: (path) => Object.keys(items).filter((key) => key.startsWith(path + '/') && !key.slice(path.length + 1).includes('/')).map(get),
     xpHistory: () => Object.keys(items).filter((path) => path.startsWith('xpRecords/')).map(get),
+    weeklyReviews: (root, { week, makeupStudentId } = {}) => Object.keys(items).filter((path) => path.startsWith(root + '/trainingReviews/')).map(get)
+      .filter((record) => week ? record.week === week : record.makeupStudentId && (!makeupStudentId || record.makeupStudentId === makeupStudentId)),
     byDay: (path, day) => Object.keys(items).filter((key) => key.startsWith(path + '/days/' + day + '__')).map(get),
     assessments: (path, from, through) => Object.keys(items).filter((key) => /^\d{4}-\d{2}-\d{2}__[\w-]+$/.test(key.slice((path + '/trainingAssessments/').length)) && key.startsWith(path + '/trainingAssessments/'))
       .map(get).filter((row) => row.date >= from && row.date <= through),
@@ -219,6 +221,38 @@ async function checkTrainingAssessments() {
   const evidence = { section: 'training-photo', date, block: 'first', studentId: 'ana' };
   assert.equal((await call(null, { as: other, get: evidence })).status, 403);
   assert.equal((await call(null, { as: student, get: evidence })).data.photo, photo);
+
+  const weekly = { week: '2027-02-15', studentId: 'ana' };
+  const advancedMonday = new Date('2027-03-01T11:00:00Z');
+  const grade = {
+    ...weekly, action: 'training-week-grade', decision: 'validated',
+    ratings: { research: 'below', evidence: 'expected', practice: 'above', explanation: 'exceeded' },
+    checks: ['demonstrated'], xp: 999, feedback: 'Explicou as diferenças e demonstrou o teste.',
+  };
+  assert.equal((await call(grade, { clock: clock('14:15') })).status, 400);
+  assert.equal((await call(grade, { as: student, clock: nextMonday })).status, 403);
+  const absent = await call({ ...weekly, action: 'training-week-absent' }, { clock: nextMonday });
+  assert.equal(absent.data.review.status, 'absent');
+  assert.equal((await call(grade, { clock: nextMonday })).status, 409);
+  assert.equal(store.items['students/ana'].xp, undefined);
+  const release = await call({ ...weekly, action: 'training-week-release' }, { clock: advancedMonday });
+  assert.equal(release.data.review.status, 'released');
+  assert.equal((await call(null, { as: student, get: section, clock: advancedMonday })).data.makeups[0].week, weekly.week);
+  assert.deepEqual((await call(null, { as: other, get: section, clock: advancedMonday })).data.makeups, []);
+  assert.equal((await call(null, { as: other, get: { ...section, studentId: 'ana' }, clock: advancedMonday })).status, 403);
+  assert.equal((await call({ ...grade, ratings: { research: 'expected' } }, { clock: advancedMonday })).status, 400);
+  const attempts = await Promise.all([call(grade, { clock: advancedMonday }), call(grade, { clock: advancedMonday })]);
+  assert.deepEqual(attempts.map((attempt) => attempt.data.review.grade.xp), [26, 26]);
+  assert.equal(store.items['students/ana'].xp, 26);
+  assert.equal((await call({ ...grade, checks: [] }, { clock: advancedMonday })).status, 409);
+  assert.deepEqual((await call(null, { as: student, get: section, clock: advancedMonday })).data.makeups, []);
+  const savedWeek = await call(null, { as: student, get: { ...section, week: weekly.week }, clock: advancedMonday });
+  assert.equal(savedWeek.data.reviews[0].grade.xp, 26);
+  const ownXp = (await call(null, { as: student, get: { section: 'xp' } })).data;
+  assert.equal(ownXp.xp, 26);
+  assert.deepEqual(ownXp.records.map(({ source, amount }) => [source, amount]), [['training_review', 26]]);
+  assert.equal('ranking' in ownXp, false);
+  assert.equal((await call(null, { as: other, get: { section: 'xp' } })).data.records.length, 0);
 
   const pending = nextManagementProfile({ managementVersion: 1, startDatePending: true, startDate: '' }, season);
   store.items[workspacePath].managementProfile = pending;

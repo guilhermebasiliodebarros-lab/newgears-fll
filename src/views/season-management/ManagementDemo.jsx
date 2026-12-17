@@ -4,7 +4,10 @@ import { ManagementToday } from './ManagementToday';
 import { ManagementConduct } from './ManagementConduct';
 import ManagementDirectory from './ManagementDirectory';
 import { ActionButton, ActionForm } from './ManagementControls';
-import { createDemoStore, DEMO_DAY, DEMO_SEASON, demoStorage } from './demoStore';
+import { createDemoStore, DEMO_DAY, DEMO_REVIEW_STUDENT, DEMO_SEASON, demoStorage } from './demoStore';
+import ReminderInbox from '../../components/ReminderInbox';
+import { addCalendarDays, teamDay } from '../../utils/seasonManagement';
+import { mondayOf } from '../../utils/trainingAssessment';
 import { DemoAgenda, DemoLogbook } from './DemoRecords';
 import DemoKanban from './DemoKanban';
 import DemoStudents from './DemoStudents';
@@ -24,13 +27,21 @@ const groups = [
 ];
 const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition']);
 const demoMorning = Date.parse(DEMO_DAY + 'T12:10:00Z');
+const reviewClock = [
+  { value: DEMO_DAY + 'T11:50:00Z', label: '08h50 · Antes do prazo' },
+  { value: DEMO_DAY + 'T12:16:00Z', label: '09h16 · Depois do prazo' },
+  { value: addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T11:00:00Z', label: 'Segunda seguinte · Avaliação' },
+  { value: addCalendarDays(mondayOf(DEMO_DAY), 14) + 'T11:00:00Z', label: 'Outra segunda · Reposição' },
+];
 
 export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', embedded = false, tokenForCoach }) {
-  const [store] = useState(createDemoStore);
+  const [trainingScenario] = useState(() => !embedded && new URLSearchParams(window.location.search).get('testar') === 'avaliacao');
+  const [simulatedClock, setSimulatedClock] = useState(reviewClock[0].value);
+  const [store] = useState(() => createDemoStore(trainingScenario));
   const [model, setModel] = useState(() => store.snapshot());
   const [taskStore] = useState(() => store.taskStore(setModel));
   const [role, setRole] = useState('technical');
-  const [studentId, setStudentId] = useState('ana');
+  const [studentId, setStudentId] = useState(trainingScenario ? DEMO_REVIEW_STUDENT.id : 'ana');
   const [page, setPage] = useState(() => {
     const start = !embedded && new URLSearchParams(window.location.search).get('testar');
     return new Map([['email', 'outbox'], ['ocorrencia', 'discipline'], ['gestao', 'settings'], ['xp', 'xp'], ['competicao', 'competition'], ['kanban', 'kanban']]).get(start) || 'overview';
@@ -53,6 +64,9 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const active = model.students.filter((person) => person.status !== 'inactive');
   const student = active.find((person) => person.id === studentId) || active[0];
   const currentId = technical ? '' : student?.id;
+  const simulationNow = trainingScenario ? simulatedClock : undefined;
+  const now = simulationNow ? Date.parse(simulationNow) : demoMorning;
+  const date = teamDay(new Date(now));
   const season = { ...DEMO_SEASON, name: model.nextName || DEMO_SEASON.name };
   const save = (next) => setModel(store.save(next));
   const openWork = (id) => { setOpenTask(id); setCreating(false); setPage('kanban'); };
@@ -75,7 +89,10 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
     {resetOpen && <DialogSurface className="smg smg-preview-dialog" closeButton onClose={() => setResetOpen(false)}>
       <h2>Reiniciar a simulação?</h2>
       <p>Os registros fictícios voltam ao estado inicial. O cadastro dos e-mails da gestão fica salvo neste navegador.</p>
-      <div className="smg-actions"><ActionButton primary onClick={() => { setModel(store.reset()); setResetOpen(false); setRole('technical'); navigate('overview'); }}>Reiniciar dados</ActionButton><ActionButton onClick={() => setResetOpen(false)}>Cancelar</ActionButton></div>
+      <div className="smg-actions"><ActionButton primary onClick={() => {
+        setModel(store.reset()); setResetOpen(false); setRole('technical'); setStudentId(trainingScenario ? DEMO_REVIEW_STUDENT.id : 'ana');
+        setSimulatedClock(reviewClock[0].value); navigate('overview');
+      }}>Reiniciar dados</ActionButton><ActionButton onClick={() => setResetOpen(false)}>Cancelar</ActionButton></div>
     </DialogSurface>}
     <nav ref={navigation} className="smg-demo-nav" aria-label="Áreas da prévia">{groups.map(([group, items]) => {
       const visible = items.filter(([id]) => technical || !technicalTabs.has(id));
@@ -83,10 +100,20 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
         <button type="button" key={id} aria-current={id === page ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={17} />{id === 'xp' && !technical ? 'Meu XP' : label}{id === 'outbox' && model.inbox.length > 0 && <span className="smg-nav-count">{model.inbox.length}</span>}</button>)}</div>;
     })}</nav>
     <section className="smg-demo-main" aria-label="Prévia da equipe">
-      {['overview', 'discipline', 'settings', 'xp'].includes(page) && <DemoManagementArea key={scope + '/' + page} {...{ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach }} navigate={navigate} openWork={openWork} newTask={() => { navigate('kanban'); setCreating(true); }} />}
+      {trainingScenario && <section className="smg-panel smg-split" aria-label="Cenário de teste">
+        <div><h2>Teste de prazo e XP</h2><p className="smg-muted">Alex de Teste tem uma tarefa com prazo às 09h15 e uma entrega fictícia pronta para a revisão da semana seguinte.</p></div>
+        <label className="smg-select">Relógio da simulação<select value={simulatedClock} onChange={(event) => setSimulatedClock(event.target.value)}>
+          {reviewClock.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+      </section>}
+      {!trainingScenario && page === 'overview' && technical && !embedded && <a className="smg-link" href="/previa-2027/?testar=avaliacao">Testar prazos e avaliação com XP</a>}
+      <ReminderInbox user={technical ? { type: 'admin' } : { type: 'student', studentId: student?.id }} seasonId={season.id}
+        tasks={model.tasks} students={model.students} simulatedNow={now}
+        onOpen={(tab, taskId) => taskId ? openWork(taskId) : navigate(tab)} />
+      {['overview', 'discipline', 'settings', 'xp'].includes(page) && <DemoManagementArea key={scope + '/' + page} {...{ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, date, now, simulationNow }} navigate={navigate} openWork={openWork} newTask={() => { navigate('kanban'); setCreating(true); }} />}
       {page === 'outbox' && technical && <div className="smg"><div className="smg-panel smg-trial"><div><h3><Mail size={19} /> Testar a confirmação de uma ocorrência</h3><p>Use o cadastro fictício de um aluno e receba o aviso no seu e-mail.</p></div><ActionButton primary onClick={() => navigate('discipline')}>Abrir Convivência</ActionButton></div><MailTestPanel tokenForCoach={tokenForCoach} /><DemoInbox mail={model.inbox} /></div>}
       {page === 'transition' && technical && <DemoTransition model={model} currentSeasonName={currentSeasonName} onSave={(next) => setModel(store.save(next))} openToday={() => navigate('overview')} />}
-      {page === 'kanban' && <DemoKanban key={scope + openTask} store={taskStore} selected={openTask} creating={creating} onFocusHandled={() => setCreating(false)} {...{ model, technical, student, save }} />}
+      {page === 'kanban' && <DemoKanban key={scope + openTask} store={taskStore} selected={openTask} creating={creating} onFocusHandled={() => setCreating(false)} {...{ model, technical, student, save, date, now }} />}
       {page === 'logbook' && <DemoLogbook key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
       {page === 'agenda' && <DemoAgenda key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
       {page === 'students' && technical && <DemoStudents model={model} save={save} />}
@@ -109,12 +136,12 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   </div>;
 }
 
-function DemoManagementArea({ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, navigate, openWork, newTask }) {
+function DemoManagementArea({ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, date, now, simulationNow, navigate, openWork, newTask }) {
   const [api] = useState(() => store.client(technical, technical ? '' : student?.id, setModel));
   if (page === 'xp') return <SeasonXp {...{ api, technical, student, season }} store={taskStore} user={technical ? { type: 'admin', name: 'Técnico de teste' } : null} />;
   if (page === 'discipline') return <ManagementConduct preview={technical ? { tokenForCoach } : null} api={api} students={model.students} date={DEMO_DAY} {...{ student, technical, season }} onNavigate={navigate} />;
   if (page === 'settings') return technical && <ManagementDirectory api={api} students={model.students} onNavigate={navigate} demo />;
-  return <ManagementToday api={api} date={DEMO_DAY} now={demoMorning} preview students={model.students} tasks={model.tasks} events={model.events} attendance={model.attendance} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
+  return <ManagementToday {...{ api, date, now, simulationNow }} preview students={model.students} tasks={model.tasks} events={model.events} attendance={model.attendance} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
 }
 
 function previousCompetition(legacy) {
@@ -150,11 +177,11 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
       const students = model.students.map((person) => ({ ...person, status: 'inactive' }));
       const nextName = values.get('name').trim();
       if (!nextName) throw new Error('Informe o nome do próximo ciclo.');
-      const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, trainingAssessments: model.trainingAssessments, trainingPhotos: model.trainingPhotos, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
+      const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, trainingAssessments: model.trainingAssessments, trainingReviews: model.trainingReviews, trainingPhotos: model.trainingPhotos, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
       const directory = { ...model.directory, reserves: [] };
       const tasks = values.has('carry') ? model.tasks.filter((task) => task.status !== 'done')
         .map((task) => ({ ...task, participants: [], author: null, assigneeId: '', ...(task.block && { block: { ...task.block, helpFromId: '' } }) })) : [];
-      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {} });
+      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingReviews: {}, trainingPhotos: {} });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
       <p className="smg-notebox">A equipe começa vazia para o próximo processo seletivo. Os cadastros de teste ficam no histórico simulado.</p>

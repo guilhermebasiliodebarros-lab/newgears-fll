@@ -27,6 +27,7 @@ export const TRAINING_TASKS = [
 export const buildInitialKanbanTaskDraft = (station, dueDate = '') => ({
   text: '',
   dueDate,
+  dueTime: '',
   tag: resolveTaskTagFromStation(station),
   priority: 'normal',
   gearReward: 0,

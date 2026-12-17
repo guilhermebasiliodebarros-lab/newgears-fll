@@ -11,8 +11,9 @@ import { normalizeKanbanTasks } from '../utils/workspaceRecords';
 import DraftForm from '../components/DraftForm';
 import TaskDetailsEditor from '../components/TaskDetailsEditor';
 import WorkloadPanel from '../components/WorkloadPanel';
-import { getAgendaDayOffset } from '../utils/agenda';
-import { showDay } from '../utils/seasonManagement';
+import { getAgendaDayOffset, parseAgendaDate } from '../utils/agenda';
+import { teamDay, teamTime } from '../utils/seasonManagement';
+import { taskDeadlineLabel, taskDeadlinePassed, validTaskTime } from '../utils/taskDeadlines';
 
 const stageLabels = { todo: 'A fazer', doing: 'Em andamento', review: 'Em revisão', done: 'Concluídas' };
 const stageIcons = { todo: ListTodo, doing: Clock, review: ClipboardCheck, done: CheckCircle };
@@ -27,8 +28,8 @@ function SeasonCardSummary({ task, deadline, authors, blocked }) {
     <dl className="ng-task-card-meta">
       <div><dt><UserCircle size={14} aria-hidden="true" /> Responsável</dt><dd>{authors.join(', ') || 'Sem responsável'}</dd></div>
       <div><dt><Calendar size={14} aria-hidden="true" /> Prazo</dt><dd>
-        {task.dueDate ? <time dateTime={task.dueDate} data-overdue={!finished && deadline?.isOverdue ? 'true' : undefined}>
-          {finished ? showDay(task.dueDate) : deadline?.text || showDay(task.dueDate)}
+        {task.dueDate ? <time dateTime={task.dueDate + (validTaskTime(task.dueTime) ? 'T' + task.dueTime : '')} data-overdue={!finished && deadline?.isOverdue ? 'true' : undefined}>
+          {finished ? taskDeadlineLabel(task) : deadline?.text || taskDeadlineLabel(task)}
         </time> : 'Sem prazo'}
       </dd></div>
     </dl>
@@ -236,17 +237,24 @@ export default function KanbanView({
 
       const priorityRank = { urgente: 4, alta: 3, normal: 2, baixa: 1 };
 
-      const getDeadlineStatus = (date) => {
+      const deadlineDay = criteriaEnabled ? teamDay(localTodayObj) : localTodayStr;
+      const deadlineTime = criteriaEnabled ? teamTime(localTodayObj) : '';
+      const deadlineStart = criteriaEnabled ? parseAgendaDate(deadlineDay) : localTodayStart;
+      const isTaskOverdue = (task) => task.status !== 'done' && (!criteriaEnabled || task.status !== 'review')
+          && taskDeadlinePassed(task, deadlineDay, deadlineTime);
+      const getDeadlineStatus = (task) => {
+          const { dueDate: date, dueTime } = task;
           if (!date) return null;
-          const diffDays = getAgendaDayOffset(date, localTodayStart);
+          const diffDays = getAgendaDayOffset(date, deadlineStart);
           if (!Number.isFinite(diffDays)) return null;
           
           const parts = date.split('-');
-          const dateStr = parts.length === 3 ? `${parts[2]}/${parts[1]}` : date;
+          const shortDate = parts.length === 3 ? `${parts[2]}/${parts[1]}` : date;
+          const dateStr = shortDate + (validTaskTime(dueTime) ? ' às ' + dueTime : '');
 
-          if (diffDays < 0) return { color: 'text-red-500', border: 'border-red-500', icon: <AlertTriangle size={12}/>, text: `Atrasado (${dateStr})`, isOverdue: true };
+          if (isTaskOverdue(task)) return { color: 'text-red-500', border: 'border-red-500', icon: <AlertTriangle size={12}/>, text: `Atrasado (${dateStr})`, isOverdue: true };
           if (criteriaEnabled && diffDays === 0) return { color: 'text-amber-200', border: 'border-amber-400', icon: <Timer size={12}/>, text: `Hoje (${dateStr})` };
-          if (diffDays <= 2) return { color: 'text-yellow-500', border: 'border-yellow-500', icon: <Timer size={12}/>, text: `Prazo Curto (${dateStr})` };
+          if (diffDays >= 0 && diffDays <= 2) return { color: 'text-yellow-500', border: 'border-yellow-500', icon: <Timer size={12}/>, text: `Prazo Curto (${dateStr})` };
           return { color: 'text-gray-500', border: 'border-white/5', icon: <Calendar size={12}/>, text: dateStr };
       };
       // Logica de calculo de tempo
@@ -285,7 +293,6 @@ export default function KanbanView({
           return `${diffDays}d`;
       };
 
-      const isTaskOverdue = (task) => task.status !== 'done' && task.dueDate && task.dueDate < localTodayStr;
       const isTaskPriority = (task) => task.status !== 'done' && ['urgente', 'alta'].includes(task.priority);
 
       const getStageProgress = (status) => {
@@ -306,13 +313,16 @@ export default function KanbanView({
           const aDue = a.dueDate ? (parseLocalDateValue(a.dueDate)?.getTime() ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
           const bDue = b.dueDate ? (parseLocalDateValue(b.dueDate)?.getTime() ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
           if (aDue !== bDue) return aDue - bDue;
+          const timeA = validTaskTime(a.dueTime) ? a.dueTime : '24:00';
+          const timeB = validTaskTime(b.dueTime) ? b.dueTime : '24:00';
+          if (timeA !== timeB) return timeA.localeCompare(timeB);
 
           return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
       };
 
       // Keep element identity stable so typing and reward drafts survive board updates.
       const renderTaskCard = ({ t, showMoveRight, showMoveLeft, showDelete, cardIndex = 0, laneIndex = 0, columnIndex = 0 }) => {
-          const status = getDeadlineStatus(t.dueDate);
+          const status = getDeadlineStatus(t);
           const tagObj = KANBAN_TAGS.find(tag => tag.id === (t.tag || 'geral')) || KANBAN_TAGS[3];
           // So pisca se estiver atrasado e ainda nao foi concluida
           const isPulsing = !criteriaEnabled && status?.isOverdue && t.status !== 'done';
@@ -785,7 +795,7 @@ export default function KanbanView({
 
                   <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3 mt-6">
                       {studentTasksThisWeek.slice(0, 4).map((task) => {
-                          const taskStatus = getDeadlineStatus(task.dueDate);
+                          const taskStatus = getDeadlineStatus(task);
                           return (
                               <div key={task.id} className="rounded-2xl border border-white/10 bg-black/20 p-4">
                                   <div className="flex items-center justify-between gap-2">
@@ -908,6 +918,7 @@ export default function KanbanView({
                                       <input
                                           type="date"
                                           name="taskDate"
+                                          aria-label="Data do prazo"
                                           value={kanbanTaskDraft.dueDate}
                                           onChange={(e) => updateKanbanTaskDraft('dueDate', e.target.value)}
                                           onKeyDown={stopKanbanInputKeyDown}
@@ -915,6 +926,11 @@ export default function KanbanView({
                                           className="w-full bg-black/30 border border-white/10 rounded-lg p-2 text-xs text-gray-300 focus:border-orange-500 outline-none md:w-1/4"
                                           title="Prazo"
                                       />
+                                      {criteriaEnabled && <input aria-label="Horário limite (Brasília)" title="Horário limite (Brasília)" name="dueTime" type="time"
+                                          value={kanbanTaskDraft.dueDate ? kanbanTaskDraft.dueTime : ''} disabled={!kanbanTaskDraft.dueDate}
+                                          onChange={(event) => updateKanbanTaskDraft('dueTime', event.target.value)}
+                                          onKeyDown={stopKanbanInputKeyDown}
+                                          className="w-full rounded-lg border border-white/10 bg-black/30 p-2 text-xs text-gray-300 md:w-1/5" />}
                                       <button
                                           type="submit"
                                           disabled={creationState.saving || !kanbanTaskDraft.text.trim()}

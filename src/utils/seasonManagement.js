@@ -31,7 +31,9 @@ export const OCCURRENCE_STATUSES = {
 };
 
 const dayFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: TEAM_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+const timeFormatter = new Intl.DateTimeFormat('pt-BR', { timeZone: TEAM_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export const teamDay = (date = new Date()) => dayFormatter.format(date);
+export const teamTime = (instant) => timeFormatter.format(new Date(instant));
 export const showDay = (date) => validDate(date) ? date.split('-').reverse().join('/') : '';
 export const isManagementId = (id) => typeof id === 'string' && /^[\w-]{1,128}$/.test(id) && !['__proto__', 'constructor', 'prototype'].includes(id);
 

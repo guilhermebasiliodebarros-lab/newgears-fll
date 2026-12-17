@@ -2,7 +2,8 @@ import { ApiError, authenticate } from '../reports/firebase.js';
 import { validDate } from '../../src/utils/teamProcesses.js';
 import { xpRanking, xpStatement } from '../../src/utils/seasonXp.js';
 import { TRAINING_COACH_ACTIONS, TRAINING_PHOTO_MAX, TRAINING_STUDENT_ACTIONS } from '../../src/utils/trainingAssessment.js';
-import { readTrainingAssessment, saveTrainingAssessment } from './training.js';
+import { WEEKLY_REVIEW_ACTIONS } from '../../src/utils/trainingReview.js';
+import { readTrainingAssessment, saveTrainingAssessment, saveWeeklyReview } from './training.js';
 import {
   activeManagementProfile, addCalendarDays, dailyContent, emptyMemberManagement, isManagementId, managementContacts, managementEmail,
   managementText, ManagementError, memberConductView, occurrenceWindow, teamDay, updateConduct,
@@ -12,7 +13,7 @@ import { deliverOccurrenceMail, mailReady, newOccurrenceMail, occurrenceMailView
 
 const workspacePath = 'settings/workspace_season';
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
-const adminActions = new Set(['record', 'confirm', 'void', 'resolve', 'save-contacts', 'student-email', 'reserve', 'mail', 'answer-help', ...TRAINING_COACH_ACTIONS]);
+const adminActions = new Set(['record', 'confirm', 'void', 'resolve', 'save-contacts', 'student-email', 'reserve', 'mail', 'answer-help', ...TRAINING_COACH_ACTIONS, ...WEEKLY_REVIEW_ACTIONS]);
 const studentActions = new Set(['help', 'closing', 'respond', ...TRAINING_STUDENT_ACTIONS]);
 const trainingActions = new Set([...TRAINING_COACH_ACTIONS, ...TRAINING_STUDENT_ACTIONS]);
 const cleanDay = (record) => {
@@ -279,6 +280,7 @@ export async function handleManagementRequest(request, env, dependencies = {}) {
       if (input.action === 'student-email') return saveConduct(tx, scoped, input);
       if (scoped.profile.startDatePending) throw new ManagementError('Defina a data de início do ciclo antes de registrar treinos ou ocorrências.', 409);
       if (trainingActions.has(input.action)) return saveTrainingAssessment(tx, scoped, input);
+      if (WEEKLY_REVIEW_ACTIONS.includes(input.action)) return saveWeeklyReview(tx, scoped, input);
       if (['help', 'closing', 'answer-help'].includes(input.action)) return saveDay(tx, scoped, input);
       return saveConduct(tx, scoped, input);
     });

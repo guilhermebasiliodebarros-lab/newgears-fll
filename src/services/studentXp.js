@@ -1,6 +1,6 @@
 import { collection, deleteField, doc, runTransaction } from 'firebase/firestore';
 import { assertActiveSeason } from './teamProcesses.js';
-import { TASK_XP } from '../utils/seasonXp.js';
+import { safeXp, TASK_XP, xpLedger } from '../utils/seasonXp.js';
 import { calculateSchoolReportXp, getSchoolStageRecord, normalizeSchoolGrades, parseSchoolGrade, SCHOOL_REPORT_STAGE_CONFIG, SCHOOL_REPORT_SUBJECTS } from '../utils/schoolReport.js';
 
 const adapter = { collection, deleteField, doc, runTransaction };
@@ -8,10 +8,6 @@ const notifications = (value) => Array.isArray(value) ? value.filter((item) => i
 const requireAdmin = (user) => { if (user?.type !== 'admin') throw Error('Apenas o técnico pode alterar esta pontuação.'); };
 const canonical = (value) => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
 const sameValue = (left, right) => JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
-const safeXp = (value) => { const xp = Number(value ?? 0); if (!Number.isSafeInteger(xp)) throw Error('A pontuação precisa ser conferida antes de continuar.'); return xp; };
-const ledger = (student, amount, options, now) => ({ seasonId: options.seasonId, studentId: options.studentId, studentName: student.name || 'Aluno', amount,
-  source: options.source, sourceLabel: options.sourceLabel || options.source, mode: options.mode || (amount < 0 ? 'correction' : 'reward'), reason: options.reason || '',
-  notifyStudent: Boolean(options.notifyStudent), createdAt: now, createdBy: options.actor || options.user?.name || 'Técnico', referenceRecordId: '', ...options.metadata });
 
 // Read the roster and existing receipts before committing the Kanban transition.
 export async function prepareApprovedTaskXp({ transaction, store, db, task, id, seasonId, actor, now }) {
@@ -25,7 +21,7 @@ export async function prepareApprovedTaskXp({ transaction, store, db, task, id, 
     if (!person.exists() || person.data().status === 'inactive') throw Error('Confira os responsáveis ativos antes de aprovar a tarefa.');
     if (receipt.exists()) throw Error('Esta tarefa já tem um lançamento de XP. Confira o extrato.');
     const student = person.data();
-    const entry = ledger(student, TASK_XP, { studentId, seasonId, actor, source: 'kanban', sourceLabel: 'Entrega aprovada',
+    const entry = xpLedger(student, TASK_XP, { studentId, seasonId, actor, source: 'kanban', sourceLabel: 'Entrega aprovada',
       reason: task.text || 'Tarefa do Kanban', metadata: { referenceRecordId: id } }, now);
     return { studentRef, recordRef, entry, xp: safeXp(safeXp(student.xp) + TASK_XP) };
   }));
@@ -51,7 +47,7 @@ async function mutateXp(options, change) {
     const amount = safeXp(result.amount);
     const xp = safeXp(safeXp(student.xp) + amount);
     const data = { ...result.data, xp };
-    const entry = ledger(student, amount, { ...options, ...result.options }, now);
+    const entry = xpLedger(student, amount, { ...options, ...result.options }, now);
     transaction.update(studentRef, data);
     transaction.set(recordRef, { ...entry, ...result.record });
     if (entry.notifyStudent && amount < 0) {
@@ -100,7 +96,7 @@ export async function undoStudentXp({ db, user, studentId, seasonId, recordId, a
     if (entry.approvedSubmission && sameValue(student.submission, entry.approvedSubmission)) data.submission = entry.previousSubmission || null;
     transaction.update(studentRef, data);
     transaction.update(originalRef, { undoneAt: now, undoneBy: actor || user.name || 'Técnico' });
-    transaction.set(store.doc(db, 'xpRecords', `${recordId}__undo`), ledger(student, amount, { studentId, seasonId, user, actor, source: 'undo', mode: 'undo', reason: `Desfazer: ${entry.sourceLabel || entry.source}`, metadata: { referenceRecordId: recordId } }, now));
+    transaction.set(store.doc(db, 'xpRecords', `${recordId}__undo`), xpLedger(student, amount, { studentId, seasonId, user, actor, source: 'undo', mode: 'undo', reason: `Desfazer: ${entry.sourceLabel || entry.source}`, metadata: { referenceRecordId: recordId } }, now));
     if (entry.notifyStudent && entry.amount < 0) transaction.update(store.doc(db, 'xpLossRecords', recordId), { undoneAt: now, undoneBy: actor || user.name || 'Técnico' });
     return { student: { ...student, ...data, id: studentId }, duplicate: false };
   });
@@ -162,7 +158,7 @@ export async function reviewLeaderPenalty({ db, user, seasonId, id, approved, ac
     if (!approved) return { student: null };
     const amount = -Math.abs(safeXp(request.amount || 10));
     const reason = `Penalidade aprovada pelo técnico: ${String(request.reason || '').trim()}`;
-    const entry = ledger(student, amount, { studentId: request.studentId, seasonId, user, actor, source: 'penalty', mode: 'penalty', sourceLabel: 'Penalidade', reason, notifyStudent: true }, now);
+    const entry = xpLedger(student, amount, { studentId: request.studentId, seasonId, user, actor, source: 'penalty', mode: 'penalty', sourceLabel: 'Penalidade', reason, notifyStudent: true }, now);
     const data = { xp: safeXp(safeXp(student.xp) + amount), xpLossNotifications: [...notifications(student.xpLossNotifications), { id: noticeId, amount, reason, date: now, createdAt: now }] };
     transaction.update(studentRef, data);
     transaction.set(store.doc(db, 'xpRecords', noticeId), entry);

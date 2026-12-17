@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Camera, ClipboardCheck, Clock3 } from 'lucide-react';
 import { readInlineMedia } from '../../utils/inlineMedia';
-import { addCalendarDays, showDay, TRAINING_PRESENTATION } from '../../utils/seasonManagement';
+import { addCalendarDays, teamDay, TRAINING_PRESENTATION } from '../../utils/seasonManagement';
 import { isActiveStudent } from '../../utils/teamProcesses';
 import { mondayOf, TRAINING_ACTIVITY, TRAINING_DECISIONS, TRAINING_EVIDENCE_WINDOWS, TRAINING_PHOTO_MAX, trainingTime, withinTrainingWindow } from '../../utils/trainingAssessment';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import { useManagementResource } from './useManagementResource';
 import { DEMO_DAY } from './demoStore';
+import { CoachWeeklyReview, StudentWeeklyReview } from './TrainingWeeklyReview';
 
 const range = ({ start, end }) => start + '–' + end;
 const demoTimes = [
@@ -17,11 +18,13 @@ const demoTimes = [
   [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · revisão'],
 ];
 
-export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate }) {
+export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate, simulationNow }) {
   const [week, selectWeek] = useState('');
   const [demoNow, setDemoNow] = useState(demoTimes[1][0]);
-  const simulation = preview ? demoNow : undefined;
-  const resource = useManagementResource(api, { section: 'training-assessment', week, simulation, day: date }, Boolean(api && startDate));
+  const simulation = preview ? simulationNow || demoNow : undefined;
+  const viewDate = simulation ? teamDay(new Date(simulation)) : date;
+  const latest = addCalendarDays(mondayOf(viewDate), -7);
+  const resource = useManagementResource(api, { section: 'training-assessment', week: week <= latest ? week : '', simulation, day: date }, Boolean(api && startDate));
   const assessment = resource.data;
   const instant = simulation || now || assessment?.now;
   const time = instant ? trainingTime(instant) : '';
@@ -29,7 +32,7 @@ export default function TrainingAssessment({ api, date, technical, students, now
   return <section id="avaliacao-do-treino" tabIndex={-1} className="smg-panel smg-assessment" aria-label="Avaliação do treino">
     <div className="smg-split">
       <div><h3><ClipboardCheck size={19} /> Avaliação do treino</h3><p className="smg-muted">{technical ? 'Confira as apresentações das 11h às 11h20 e retome as pesquisas na semana seguinte.' : 'Apresente seu trabalho ao técnico das 11h às 11h20. Na semana seguinte, explique o que pesquisou e mostre como usou o resultado.'}</p></div>
-      {preview && <label className="smg-select">Horário da avaliação na simulação
+      {preview && !simulationNow && <label className="smg-select">Horário da avaliação na simulação
         <select value={demoNow} onChange={(event) => { setDemoNow(event.target.value); selectWeek(''); }}>{demoTimes.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
       </label>}
     </div>
@@ -38,17 +41,19 @@ export default function TrainingAssessment({ api, date, technical, students, now
     <ResourceState resource={resource} />
     {assessment && (technical
       ? <CoachAssessment {...{ api, assessment, students, startDate, simulation, selectWeek }} refresh={resource.refresh} />
-      : <StudentAssessment {...{ api, assessment, time, simulation }} refresh={resource.refresh} />)}
+      : <StudentAssessment {...{ api, assessment, time, simulation, startDate, selectWeek }} refresh={resource.refresh} />)}
   </section>;
 }
 
-function StudentAssessment({ api, assessment, time, simulation, refresh }) {
+function StudentAssessment({ api, assessment, time, simulation, startDate, selectWeek, refresh }) {
   const record = assessment.current[0];
   const complete = TRAINING_EVIDENCE_WINDOWS.every(({ id }) => record?.evidence[id]);
   const open = withinTrainingWindow(time, TRAINING_PRESENTATION);
-  const waiting = assessment.previous.some((item) => !item.review);
+  const released = assessment.makeups.some((item) => item.status === 'released');
+  const waiting = !assessment.reviews.length && assessment.previous.some((item) => !item.review);
   return <>
-    {waiting && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Você tem trabalho da semana passada para apresentar. Revise suas fontes e esteja pronto para explicar o que aplicou.</p>}
+    {released && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Sua reposição foi liberada. Combine a apresentação com o técnico para concluir sua avaliação.</p>}
+    {!released && waiting && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Você tem trabalho para apresentar. Revise suas fontes e esteja pronto para explicar o que aplicou.</p>}
     {assessment.scheduled ? <>
       <div className="smg-grid">
         {TRAINING_EVIDENCE_WINDOWS.map((block) => {
@@ -73,13 +78,7 @@ function StudentAssessment({ api, assessment, time, simulation, refresh }) {
         </>}
       </div>
     </> : <p className="smg-muted">Hoje está fora da escala de treino.</p>}
-    {assessment.previous.length > 0 && <section className="smg-assessment-history" aria-label="Minhas avaliações da semana anterior">
-      <h4>Minhas avaliações de {showDay(assessment.week)} a {showDay(assessment.end)}</h4>
-      {assessment.previous.map((item) => <details className="smg-detail" key={item.date}>
-        <summary>{showDay(item.date)} · {TRAINING_DECISIONS[item.review?.decision] || 'Aguardando revisão'}</summary>
-        <PresentationDetails {...{ api, simulation }} record={item} />
-      </details>)}
-    </section>}
+    <StudentWeeklyReview {...{ api, assessment, startDate, simulation, selectWeek }} Details={PresentationDetails} />
   </>;
 }
 
@@ -114,12 +113,7 @@ function PresentationForm({ api, date, simulation, refresh }) {
 function CoachAssessment({ api, assessment, students, startDate, simulation, selectWeek, refresh }) {
   const active = students.filter(isActiveStudent);
   const current = new Map(assessment.current.map((item) => [item.studentId, item]));
-  const earliest = mondayOf(startDate);
-  const latest = addCalendarDays(mondayOf(assessment.today), -7);
-  const previous = [...assessment.previous].sort((a, b) => Number(Boolean(a.review)) - Number(Boolean(b.review)) || a.date.localeCompare(b.date) || a.studentName.localeCompare(b.studentName, 'pt-BR'));
-
-  return <>
-    <div className="smg-grid">
+  return <div className="smg-stack">
       <section className="smg-assessment-card" aria-label="Apresentações de hoje">
         <h4><Clock3 size={17} aria-hidden="true" /> Apresentações de hoje</h4>
         {assessment.scheduled ? <ul className="smg-stack">{active.map((person) => {
@@ -135,31 +129,8 @@ function CoachAssessment({ api, assessment, students, startDate, simulation, sel
           </li>;
         })}</ul> : <p className="smg-muted">Hoje está fora da escala de treino.</p>}
       </section>
-      <section className="smg-assessment-card" aria-label="Revisão semanal">
-        <h4>Revisão semanal <span>{showDay(assessment.week)} a {showDay(assessment.end)}</span></h4>
-        <p className="smg-muted">Peça ao aluno para localizar uma fonte, explicar por que escolheu aquele caminho e refazer um teste ou mostrar como aplicou o que pesquisou.</p>
-        <div className="smg-actions">
-          <ActionButton disabled={assessment.week <= earliest} onClick={() => selectWeek(addCalendarDays(assessment.week, -7))}>Semana anterior</ActionButton>
-          <ActionButton disabled={assessment.week >= latest} onClick={() => selectWeek(addCalendarDays(assessment.week, 7))}>Semana seguinte</ActionButton>
-        </div>
-        {previous.length ? <ul className="smg-stack">{previous.map((record) => <li key={record.date + '/' + record.studentId}>
-          <details className="smg-detail">
-            <summary>{record.studentName} · {showDay(record.date)} · {TRAINING_DECISIONS[record.review?.decision] || 'Aguardando revisão'}</summary>
-            <PresentationDetails {...{ api, simulation, record }} />
-            <ActionForm onAction={(form) => api.write({ action: 'training-review', date: record.date, studentId: record.studentId, simulation, ...Object.fromEntries(form) })} onSuccess={refresh}>
-              <label>Pergunta feita ao aluno<textarea name="question" required minLength={8} maxLength={400} rows={2} defaultValue={record.review?.question} /></label>
-              <label>O que ele explicou ou demonstrou?<textarea name="explanation" required minLength={8} maxLength={500} rows={2} defaultValue={record.review?.explanation} /></label>
-              <label>Resultado<select name="decision" aria-label="Resultado da revisão" defaultValue={record.review?.decision || ''} required>
-                <option value="">Selecionar resultado</option>
-                {Object.entries(TRAINING_DECISIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select></label>
-              <ActionButton primary type="submit">Salvar revisão</ActionButton>
-            </ActionForm>
-          </details>
-        </li>)}</ul> : <p className="smg-muted">Nenhuma avaliação entregue nessa semana.</p>}
-      </section>
-    </div>
-  </>;
+      <CoachWeeklyReview {...{ api, assessment, students, startDate, simulation, selectWeek, refresh }} Details={PresentationDetails} />
+    </div>;
 }
 
 function PresentationDetails({ record, api, simulation }) {

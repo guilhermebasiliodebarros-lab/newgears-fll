@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, ArrowUpRight, ClipboardCheck, LifeBuoy, Users } from 'lucide-react';
-import { showDay } from '../../utils/seasonManagement';
+import { taskDeadlineLabel } from '../../utils/taskDeadlines';
 import { isActiveStudent, taskParticipants } from '../../utils/teamProcesses';
 import { belongsToStudent } from '../../utils/workflowImprovements';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
@@ -28,7 +28,7 @@ export default function CoachWorkQueue({ pending, students, records, api, date, 
     </div>
     {selected === 'review' && (review.length ? <ul className="smg-stack">
       {review.map((task) => <li className="smg-queue-row" key={task.id}>
-        <div><strong>{task.text}</strong><p>{taskParticipants(task, students).map((person) => person.name).join(', ') || 'Sem responsável'}{task.dueDate ? ' · ' + showDay(task.dueDate) : ''}</p></div>
+        <div><strong>{task.text}</strong><p>{taskParticipants(task, students).map((person) => person.name).join(', ') || 'Sem responsável'}{task.dueDate ? ' · ' + taskDeadlineLabel(task) : ''}</p></div>
         <ActionButton aria-label={'Revisar: ' + task.text} onClick={() => onOpenTask(task.id)}>Revisar <ArrowUpRight size={15} aria-hidden="true" /></ActionButton>
       </li>)}
     </ul> : <p className="smg-queue-empty">Nenhuma entrega aguardando revisão.</p>)}

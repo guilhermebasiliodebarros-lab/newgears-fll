@@ -50,6 +50,16 @@ export async function runWorkloadAndConflictsTests() {
   assert.deepEqual(memory.records.get('tasks/t').participants, task.participants);
   await assert.rejects(saveTaskDetails({ ...options, user: { type: 'student' } }), /Apenas o técnico/);
   await assert.rejects(saveTaskDetails({ ...options, expected: memory.records.get('tasks/t'), changes: { ...task, estimatedMinutes: 2500 } }), /2.400/);
+  const saveDeadline = (dueDate, dueTime) => {
+    const expected = memory.records.get('tasks/t');
+    return saveTaskDetails({ ...options, expected, changes: { ...expected, dueDate, dueTime } });
+  };
+  await saveDeadline('2027-02-17', '09:15');
+  assert.equal(memory.records.get('tasks/t').dueTime, '09:15');
+  await assert.rejects(saveDeadline('2027-02-17', '25:00'), /horário de prazo válido/);
+  assert.equal(memory.records.get('tasks/t').dueTime, '09:15');
+  await saveDeadline('', '09:15');
+  assert.equal(memory.records.get('tasks/t').dueTime, '');
   await saveWeeklyCapacity({ db: {}, user: options.user, studentId: 'a', minutes: 90, expected: 45, store: memory.store });
   await assert.rejects(saveWeeklyCapacity({ db: {}, user: options.user, studentId: 'a', minutes: 120, expected: 45, store: memory.store }), (error) => error.code === 'record-conflict');
   assert.equal(memory.records.get('students/a').weeklyCapacityMinutes, 90);

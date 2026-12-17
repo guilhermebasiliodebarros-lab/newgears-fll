@@ -192,19 +192,104 @@ async function checkAssessmentFlow(page, role) {
   await clock.selectOption({ label: 'Segunda seguinte · revisão' });
   const week = panel.getByRole('region', { name: 'Revisão semanal' });
   await week.getByText(/Ana Costa.*Aguardando revisão/).click();
-  await week.getByLabel('Pergunta feita ao aluno').fill('Por que a distância alterou a leitura?');
-  await week.getByLabel('O que ele explicou ou demonstrou?').fill('Repetiu o teste e comparou os valores na bancada.');
-  await week.getByLabel('Resultado da revisão').selectOption('validated');
-  await week.getByRole('button', { name: 'Salvar revisão' }).click();
+  await fillRubric(week);
+  await week.getByLabel('Devolutiva para o aluno (opcional)').fill('Repetiu o teste e comparou os valores na bancada.');
+  await week.getByRole('button', { name: 'Finalizar e lançar XP' }).click();
   await week.getByText(/Ana Costa.*Validada/).waitFor();
   await role('student');
   await clock.selectOption({ label: 'Segunda seguinte · revisão' });
-  await panel.getByText('17/02/2027 · Validada', { exact: true }).waitFor();
+  await panel.getByRole('region', { name: 'Minhas avaliações semanais' }).getByText('+26 XP', { exact: true }).waitFor();
   await page.getByLabel('Aluno', { exact: true }).selectOption('leo');
   await clock.selectOption({ label: 'Segunda seguinte · revisão' });
-  assert.equal(await panel.getByText('17/02/2027 · Validada', { exact: true }).count(), 0);
+  assert.equal(await panel.getByText('+26 XP', { exact: true }).count(), 0);
   await page.getByLabel('Aluno', { exact: true }).selectOption('ana');
   await role('technical');
+}
+
+async function fillRubric(week) {
+  await week.getByLabel('Pesquisa e fontes', { exact: true }).selectOption('below');
+  await week.getByLabel('Evidências do treino', { exact: true }).selectOption('expected');
+  await week.getByLabel('Aplicação prática', { exact: true }).selectOption('above');
+  await week.getByLabel('Explicação com as próprias palavras', { exact: true }).selectOption('exceeded');
+  await week.getByLabel(/Demonstrou um teste ou uma montagem na hora/).check();
+  await week.getByText('26 XP na avaliação', { exact: true }).waitFor();
+}
+
+async function checkTrainingDemo(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 860 }, reducedMotion: 'reduce' });
+  const errors = [];
+  try {
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === base && !url.pathname.startsWith('/api/')) return route.continue();
+      errors.push('Chamada externa no cenário de avaliação: ' + url.pathname);
+      return route.abort();
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.setDefaultTimeout(10000);
+    await page.goto(base + '/previa-2027/?testar=avaliacao');
+    await page.getByRole('heading', { name: 'Teste de prazo e XP' }).waitFor();
+    const nav = page.getByRole('navigation', { name: 'Áreas da prévia' });
+    const tab = (name) => nav.getByRole('button', { name, exact: true });
+    const role = (value) => page.getByLabel('Perfil', { exact: true }).selectOption(value);
+    const student = page.getByLabel('Aluno', { exact: true });
+    const clock = page.getByLabel('Relógio da simulação');
+    const warning = page.getByRole('region', { name: 'Prazos vencidos' }).getByRole('button', { name: /Prazo vencido: Conferir a calibração do sensor/ });
+    await role('student');
+    assert.equal(await student.inputValue(), 'alex-teste');
+    assert.equal(await warning.count(), 0);
+    await clock.selectOption({ label: '09h16 · Depois do prazo' });
+    await warning.waitFor();
+    await warning.click();
+    const task = page.locator('[data-task-id="prazo-de-teste"]');
+    await task.getByText(/Atrasado.*09:15/).waitFor();
+    assert.equal(await task.locator('time').getAttribute('datetime'), '2027-02-17T09:15');
+    await student.selectOption('ana');
+    assert.equal(await warning.count(), 0);
+    await student.selectOption('alex-teste');
+
+    await role('technical');
+    await clock.selectOption({ label: 'Segunda seguinte · Avaliação' });
+    const week = page.getByRole('region', { name: 'Revisão semanal' });
+    await week.getByText('Alex de Teste · Aguardando revisão', { exact: true }).click();
+    await week.getByRole('button', { name: 'Registrar falta', exact: true }).click();
+    await week.getByText('Alex de Teste · Falta registrada', { exact: true }).waitFor();
+    await clock.selectOption({ label: 'Outra segunda · Reposição' });
+    await week.getByRole('button', { name: 'Abrir revisão de 15/02/2027', exact: true }).click();
+    await week.getByText('Alex de Teste · Falta registrada', { exact: true }).click();
+    await week.getByRole('button', { name: 'Liberar reposição', exact: true }).click();
+    await week.getByText('Alex de Teste · Reposição liberada', { exact: true }).waitFor();
+
+    await role('student');
+    await page.getByText(/Sua reposição foi liberada/).waitFor();
+    await student.selectOption('ana');
+    await page.getByRole('region', { name: 'Minhas avaliações semanais' }).waitFor();
+    assert.equal(await page.getByText(/Sua reposição foi liberada/).count(), 0);
+    await student.selectOption('alex-teste');
+
+    await role('technical');
+    await week.getByRole('button', { name: 'Abrir revisão de 15/02/2027', exact: true }).click();
+    await week.getByText('Alex de Teste · Reposição liberada', { exact: true }).click();
+    await fillRubric(week);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await week.getByRole('button', { name: 'Finalizar e lançar XP', exact: true }).click();
+    await week.getByText('Alex de Teste · Validada · +26 XP', { exact: true }).waitFor();
+    await tab('XP da equipe').click();
+    await page.getByRole('button', { name: /Alex de Teste.*26 XP/ }).click();
+    await page.getByText('Rubrica da semana de 15/02/2027', { exact: true }).waitFor();
+
+    await role('student');
+    await tab('Meu XP').click();
+    const personal = page.getByRole('region', { name: 'Progresso individual' });
+    await personal.getByText('26 XP', { exact: true }).waitFor();
+    assert.equal(await personal.getByText('Rubrica da semana de 15/02/2027', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('Classificação privada', { exact: true }).count(), 0);
+    assert.equal(await personal.getByText('Ana Costa', { exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
 }
 
 async function run() {
@@ -382,7 +467,7 @@ async function run() {
     assert.equal(await page.locator('.smg-xp').getByText('Ana Costa').count(), 0);
     assert.equal(await tab('XP da equipe').count(), 0);
     await page.getByLabel('Aluno', { exact: true }).selectOption('ana');
-    await see('980 XP');
+    await see('1.006 XP');
     assert.equal(await page.getByText('Documentação do protótipo').count(), 0);
     await page.getByLabel('Aluno', { exact: true }).selectOption({ label: 'Júlia de Teste' });
     await tab('Diário').click();
@@ -623,8 +708,9 @@ async function run() {
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
     await checkSeasonNavigation(browser, base);
+    await checkTrainingDemo(browser, base);
     await checkPreviewLayout(browser, base);
-  console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, a avaliação, a revisão semanal, o e-mail simulado e a virada com data em aberto passaram.');
+  console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, os prazos com horário, a reposição, o XP privado, o e-mail simulado e a virada passaram.');
   } finally { await browser.close(); }
 }
 
