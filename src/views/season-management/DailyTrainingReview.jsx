@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { addCalendarDays, showDay } from '../../utils/seasonManagement';
 import { dailyReviewPhase, dailyReviewStudents } from '../../utils/dailyTrainingReview';
@@ -23,6 +23,10 @@ function CompletedReview({ review }) {
 
 export function CoachDailyReview({ api, today, time, simulation, students, queue, pending, Details }) {
   const [chosen, choose] = useState('');
+  const [expanded, setExpanded] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const openedSummary = useRef(null);
+  const focusAfterSave = useRef(null);
   const yesterday = addCalendarDays(today, -1);
   const days = queue.data?.days || [];
   const todayReview = days.find(({ date }) => date === yesterday);
@@ -44,6 +48,27 @@ export function CoachDailyReview({ api, today, time, simulation, students, queue
   const records = new Map(daily.data?.records.map((record) => [record.studentId, record]));
   const roster = [...people.values()].sort((a, b) => Number(reviews.has(a.id)) - Number(reviews.has(b.id))
     || (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+  const waiting = roster.filter((person) => person.canGrade && !reviews.has(person.id));
+  const openStudent = expanded?.date === date ? expanded.studentId : '';
+
+  useEffect(() => {
+    const target = focusAfterSave.current;
+    if (!daily.data || target?.date !== date || target.studentId !== openStudent || !openedSummary.current) return;
+    focusAfterSave.current = null;
+    openedSummary.current.focus({ preventScroll: true });
+    openedSummary.current.scrollIntoView({ block: 'start' });
+  }, [daily.data, date, openStudent]);
+
+  function finishReview(review, next) {
+    setSaved({ date, name: review.studentName });
+    if (next) {
+      const target = { date, studentId: next.id };
+      focusAfterSave.current = target;
+      setExpanded(target);
+    }
+    daily.refresh();
+    queue.refresh();
+  }
 
   return <section id="avaliacao-diaria" tabIndex={-1} className="smg-assessment-card" aria-label="Avaliação do dia anterior">
     <h4>Avaliação do dia anterior <span>09h30–09h50</span></h4>
@@ -67,18 +92,31 @@ export function CoachDailyReview({ api, today, time, simulation, students, queue
       <ResourceState resource={daily} />
       {phase === 'upcoming' && <p className="smg-notebox">A avaliação de ontem abre às 09h30.</p>}
       {daily.data && date && <div className="smg-stack" key={date}>
-        <h5>{phase === 'pending' ? 'Reposição' : 'Avaliação'} do treino de {showDay(date)}</h5>
+        <div className="smg-split">
+          <h5>{phase === 'pending' ? 'Reposição' : 'Avaliação'} do treino de {showDay(date)}</h5>
+          {roster.length > 0 && <p className="smg-muted">{reviews.size} de {roster.length} avaliados</p>}
+        </div>
+        {saved?.date === date && <p role="status" className="smg-text-good">Avaliação de {saved.name} salva.</p>}
         {!roster.length && <p className="smg-muted">Nenhum aluno ativo para avaliar neste treino.</p>}
         {roster.map((person) => {
           const review = reviews.get(person.id);
           const record = records.get(person.id);
           const status = review ? (review.grade.xp > 0 ? '+' : '') + review.grade.xp + ' XP' : 'Aguardando avaliação';
-          return <details key={person.id} className="smg-detail">
-            <summary>{person.name || 'Aluno'} · {status}</summary>
-            {record ? <Details {...{ api, simulation, record }} /> : <p className="smg-muted">Nenhuma evidência foi enviada para este treino.</p>}
+          const open = openStudent === person.id;
+          const next = waiting.length > 1 ? waiting[(waiting.indexOf(person) + 1) % waiting.length] : null;
+          return <details key={person.id} className="smg-detail smg-daily-student" open={open}>
+            <summary ref={open ? openedSummary : null} onClick={(event) => {
+              event.preventDefault();
+              setExpanded(open ? null : { date, studentId: person.id });
+            }}>{person.name || 'Aluno'} · {status}</summary>
+            {record ? <details className="smg-detail">
+              <summary>Ver evidências e apresentação</summary>
+              <Details {...{ api, simulation, record }} />
+            </details> : <p className="smg-muted">Nenhuma evidência foi enviada para este treino.</p>}
             {review ? <CompletedReview review={review} /> : person.canGrade && phase !== 'upcoming' &&
-              <RubricForm onGrade={(input) => api.write({ action: 'training-day-grade', date, studentId: person.id, simulation, ...input })}
-                refresh={() => { daily.refresh(); queue.refresh(); }} />}
+              <RubricForm quick nextStudent={next?.name || (next ? 'Aluno' : '')}
+                onGrade={(input) => api.write({ action: 'training-day-grade', date, studentId: person.id, simulation, ...input })}
+                refresh={({ review: completed }, advance) => finishReview(completed, advance ? next : null)} />}
           </details>;
         })}
       </div>}

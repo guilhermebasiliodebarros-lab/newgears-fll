@@ -316,6 +316,7 @@ async function checkDailyTrainingDemo(browser, base) {
     await schedule.locator('[aria-current="time"]').getByText('09:30–09:50', { exact: true }).waitFor();
     await panel.getByText('Alex de Teste · Aguardando avaliação', { exact: true }).click();
     await panel.getByRole('button', { name: 'Finalizar e lançar XP', exact: true }).waitFor();
+    await panel.getByText('Alex de Teste · Aguardando avaliação', { exact: true }).click();
     assert.equal(await notice.count(), 0);
 
     await time.selectOption({ label: '09h55 · Avaliação pendente' });
@@ -327,24 +328,40 @@ async function checkDailyTrainingDemo(browser, base) {
     await pending.getByRole('button', { name: 'Repor treino de 16/02/2027', exact: true }).waitFor();
     assert.equal(await selection.inputValue(), '2027-02-17');
     await pending.getByRole('button', { name: 'Repor treino de 16/02/2027', exact: true }).click();
-    const alex = panel.locator('details').filter({ has: page.getByText('Alex de Teste · Aguardando avaliação', { exact: true }) });
+    await page.setViewportSize({ width: 320, height: 860 });
+    const alex = panel.locator('.smg-daily-student').filter({ has: page.getByText('Alex de Teste · Aguardando avaliação', { exact: true }) });
     await alex.locator('summary').first().click();
-    await alex.getByLabel('Pesquisa e fontes', { exact: true }).selectOption('missing');
-    await alex.getByLabel('Evidências do treino', { exact: true }).selectOption('expected');
-    await alex.getByLabel('Aplicação prática', { exact: true }).selectOption('above');
-    await alex.getByLabel('Explicação com as próprias palavras', { exact: true }).selectOption('exceeded');
+    await alex.getByText('Ver evidências e apresentação', { exact: true }).click();
+    await alex.getByText('Comparei leituras em duas posições do sensor.', { exact: true }).waitFor();
+    const saveNext = alex.getByRole('button', { name: 'Salvar e abrir próximo aluno', exact: true });
+    await saveNext.click();
+    await alex.waitFor();
+    const score = (criterion, label) => alex.getByRole('group', { name: criterion, exact: true })
+      .getByRole('radio', { name: label, exact: true }).check();
+    await score('Pesquisa e fontes', 'Não demonstrou · 0 XP');
+    await score('Evidências do treino', 'Dentro do esperado · 5 XP');
+    await score('Aplicação prática', 'Acima do esperado · 7 XP');
+    await score('Explicação com as próprias palavras', 'Superou o esperado · 10 XP');
+    const question = 'Como você conferiu o efeito da luz na leitura?';
+    await alex.getByLabel('Pergunta curta (opcional)', { exact: true }).fill(question);
     await alex.getByLabel(/Demonstrou um teste ou uma montagem na hora/).check();
     await alex.getByText('24 XP na avaliação', { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-    await alex.getByRole('button', { name: 'Finalizar e lançar XP', exact: true }).click();
+    await saveNext.click();
     await panel.getByText('Alex de Teste · +24 XP', { exact: true }).waitFor();
     await pending.getByText('Treino de 16/02/2027 · 3 alunos', { exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Ana Costa · Aguardando avaliação');
+    const ana = panel.locator('.smg-daily-student[open]').filter({ hasText: 'Ana Costa · Aguardando avaliação' });
+    await ana.getByText('0 XP na avaliação', { exact: true }).waitFor();
+    assert.equal(await ana.locator('input[type="radio"]:checked').count(), 0);
+    await panel.getByText('1 de 4 avaliados', { exact: true }).waitFor();
 
     await page.getByLabel('Perfil', { exact: true }).selectOption('student');
     assert.equal(await notice.count(), 0);
     const personal = page.getByRole('region', { name: 'Minha avaliação diária', exact: true });
     await personal.getByLabel('Consultar outro treino').fill('2027-02-16');
     await personal.getByText('Avaliação concluída em reposição', { exact: false }).waitFor();
+    await personal.getByText(question, { exact: false }).waitFor();
     await page.getByRole('navigation', { name: 'Áreas da prévia' }).getByRole('button', { name: 'Meu XP', exact: true }).click();
     const xp = page.getByRole('region', { name: 'Progresso individual' });
     await xp.getByText('24 XP', { exact: true }).waitFor();

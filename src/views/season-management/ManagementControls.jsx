@@ -14,12 +14,13 @@ export function ActionForm({ onAction, onSuccess, successText = 'Registro salvo.
     event.preventDefault();
     if (busy) return;
     const form = event.currentTarget;
+    const submitter = event.nativeEvent.submitter;
     setBusy(true);
     setResult(null);
     try {
       const response = await onAction(new FormData(form));
       setResult({ message: successText });
-      onSuccess?.(response, form);
+      onSuccess?.(response, form, submitter);
     } catch (error) {
       setResult({ error: error.message || 'Não foi possível salvar.' });
     } finally { setBusy(false); }

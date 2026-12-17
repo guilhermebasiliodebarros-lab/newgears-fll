@@ -54,7 +54,8 @@ export function rubricGrade(input) {
   const ratings = Object.fromEntries(RUBRIC_CRITERIA.map(({ id }) => [id, input.ratings[id]]));
   const checks = RUBRIC_CHECKS.filter(({ id }) => input.checks.includes(id)).map(({ id }) => id);
   const feedback = managementText(input.feedback, 0, 500, 'Resuma a devolutiva em até 500 caracteres.');
-  return { ratings, checks, decision: input.decision, feedback, xp: rubricTotal(ratings, checks) };
+  const question = managementText(input.question, 0, 240, 'Resuma a pergunta em até 240 caracteres.');
+  return { ratings, checks, decision: input.decision, feedback, xp: rubricTotal(ratings, checks), ...(question && { question }) };
 }
 
 export function updateWeeklyReview(previous, input, { week, person, now, hasPresentation }) {

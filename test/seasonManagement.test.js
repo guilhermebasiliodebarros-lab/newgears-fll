@@ -226,14 +226,19 @@ async function checkDailyTrainingReviews() {
   assert.deepEqual(xpAfterZero.data.records.map(({ amount }) => amount), [0]);
   assert.equal(xpAfterZero.data.records[0].rubric[0].level, 'Não demonstrou');
 
-  const olderGrade = { ...grade, date: '2027-02-16', checks: ['demonstrated'], ratings: { ...grade.ratings, evidence: 'expected', explanation: 'exceeded' } };
+  const olderGrade = {
+    ...grade, date: '2027-02-16', checks: ['demonstrated'], question: 'Como conferiu a leitura do sensor?',
+    ratings: { ...grade.ratings, evidence: 'expected', explanation: 'exceeded' },
+  };
   const results = await Promise.all([call(olderGrade, { clock: late }), call(olderGrade, { clock: late })]);
   assert.deepEqual(results.map(({ data }) => data.review.grade.xp), [17, 17]);
   assert.equal(results[0].data.review.makeup, true);
   assert.equal(store.items['students/ana'].xp, 17);
   assert.equal((await call({ ...olderGrade, checks: [] }, { clock: late })).status, 409);
   const personalQuery = { section: 'training-daily-review', date: olderGrade.date };
-  assert.equal((await call(null, { as: student, get: personalQuery, clock: late })).data.review.grade.xp, 17);
+  const studentReview = (await call(null, { as: student, get: personalQuery, clock: late })).data.review;
+  assert.equal(studentReview.grade.xp, 17);
+  assert.equal(studentReview.grade.question, olderGrade.question);
   assert.equal((await call(null, { as: other, get: personalQuery, clock: late })).data.review, null);
   assert.equal((await call(null, { as: other, get: { ...personalQuery, studentId: 'ana' }, clock: late })).status, 403);
   const { data: personal } = await call(null, { as: student, get: { section: 'xp' }, clock: late });

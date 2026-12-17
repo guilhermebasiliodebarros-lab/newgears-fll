@@ -105,6 +105,25 @@
 .smg-assessment-summary dt { color: var(--smg-text); margin-top: .45rem; font-weight: 690; }
 .smg-rubric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; }
 .smg-rubric-grid label { align-content: start; }
+.smg-rubric-grid--quick { grid-template-columns: minmax(0, 1fr); }
+.smg .smg-form .smg-score-card {
+  grid-template-columns: minmax(0, 1fr); padding: .58rem .7rem .75rem; border: 1px solid var(--smg-edge); border-radius: .7rem;
+}
+.smg-score-card legend { padding-inline: .3rem; font-weight: 700; }
+.smg-score-options {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.1rem), 1fr)); width: 100%; max-width: 35rem; min-width: 0; gap: .42rem;
+}
+.smg-score-option { position: relative; }
+.smg .smg-form .smg-score-option input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.smg-score-option > span {
+  display: grid; align-content: center; justify-items: center; gap: .1rem; min-height: 3.65rem; padding: .35rem .25rem;
+  background: #14263a; border: 1px solid var(--smg-edge); border-radius: .6rem; text-align: center;
+}
+.smg-score-option > span strong { white-space: nowrap; font-size: .95rem; }
+.smg .smg-form .smg-score-option small { color: inherit; font-size: .72rem; line-height: 1.15; overflow-wrap: anywhere; }
+.smg-score-option input:checked + span { background: #a8efc6; color: #102e2a; border-color: #a8efc6; }
+.smg-score-option input:focus-visible + span { outline: 2px solid var(--smg-accent); outline-offset: 3px; }
+.smg-daily-student > summary { scroll-margin-top: 5rem; }
 .smg-rubric-grid small { color: var(--smg-muted); }
 .smg-rubric-total { color: var(--smg-accent); font-weight: 800; font-variant-numeric: tabular-nums; }
 .smg-rubric-breakdown { display: grid; gap: .45rem; }
