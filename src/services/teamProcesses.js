@@ -91,6 +91,7 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
     const settings = await transaction.get(settingsRef); const current = settings.data() || {};
     if ((current.activeSeasonId || 'legacy') !== seasonId) throw new Error('A temporada já mudou. Atualize a página.');
     if (current.transitionLock) return current.transitionLock;
+    if (!Array.isArray(options.studentIds)) throw new Error('Confira a configuração dos cadastros da temporada.');
     if (!validDate(options.startDate) && !nextManagementProfile(options, proposedId)?.startDatePending) throw new Error('Informe a data de início ou deixe para definir no próximo ciclo.');
     const value = { nextSeasonId: proposedId, seasonId, options, actor, startedAt: new Date().toISOString() };
     transaction.set(settingsRef, { transitionLock: value }, { merge: true });
@@ -101,7 +102,7 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
   const snapshots = await Promise.all(collections.map((name) => getDocs(name === 'logbook' ? collectionGroup(db, name) : collection(db, name))));
   const roster = await getDocs(collection(db, 'students'));
   const chosen = roster.docs.filter((item) => selected.has(item.id)).map((item) => ({ ...item.data(), id: item.id, status: 'active' }));
-  if (chosen.length !== selected.size || !chosen.length) throw new Error('Confira os integrantes da próxima temporada antes de continuar.');
+  if (chosen.length !== selected.size) throw new Error('Os cadastros salvos para a retomada mudaram. Confira o encerramento.');
   const belongs = (item) => !item.data().seasonId || item.data().seasonId === seasonId;
   const records = snapshots.flatMap((snapshot) => snapshot.docs.filter(belongs));
   const counts = Object.fromEntries(collections.map((name, index) => [name, snapshots[index].docs.filter(belongs).length]));
@@ -118,8 +119,8 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
     copies.slice(offset, offset + 400).forEach((item) => {
       const data = item.data();
       if (item.ref.parent.id === 'tasks') {
-        if (Array.isArray(data.participants)) {
-          data.participants = data.participants.filter((person) => selected.has(person.id));
+        if (Array.isArray(data.participants) || selected.size === 0) {
+          data.participants = Array.isArray(data.participants) ? data.participants.filter((person) => selected.has(person?.id)) : [];
           data.author = data.participants.map((person) => person.name).join(', ') || null;
           data.assigneeId = data.participants[0]?.id || '';
         }
@@ -158,7 +159,10 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
     workspaceSettings.filter((item) => item.exists()).forEach((item) => transaction.set(doc(db, 'teamSeasons', seasonId, 'workspace', item.id), { seasonId, title: ({ weekly_missions: 'Metas da semana', rubric_innovation: 'Rubrica de inovação', rubric_robot_design: 'Rubrica de design do robô' })[item.id], data: item.data() }));
     if (lock.options.carryProject === false) transaction.set(projectRef, { ...DEFAULT_PROJECT_SUMMARY, updatedAt: now });
     currentRoster.filter((item) => item.exists()).forEach((item) => transaction.set(doc(db, 'teamSeasons', seasonId, 'students', item.id), { name: item.data().name || 'Aluno', submission: item.data().submission || null, seasonId }));
-    currentRoster.filter((item) => item.exists()).forEach((item) => transaction.update(item.ref, selected.has(item.id) ? { status: 'active', archivedAt: null, archivedBy: null, submission: null } : { status: 'inactive', archivedAt: item.data().archivedAt || now, archivedBy: actor }));
+    currentRoster.filter((item) => item.exists()).forEach((item) => {
+      if (selected.has(item.id)) transaction.update(item.ref, { status: 'active', archivedAt: null, archivedBy: null, submission: null });
+      else if (isActiveStudent(item.data())) transaction.update(item.ref, { status: 'inactive', archivedAt: now, archivedBy: actor });
+    });
   });
   return { id: lock.nextSeasonId, name: lock.options.nextName, ...(managementProfile ? { managementProfile } : {}) };
 }

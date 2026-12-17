@@ -63,8 +63,8 @@ async function checkSeasonNavigation(browser, base) {
     const firestore = await require('node:fs/promises').readFile('test/fixtures/workflowFirestoreMock.js', 'utf8');
     await context.route('**/node_modules/.vite/deps/firebase_firestore.js*', (route) => route.fulfill({ contentType: 'application/javascript', body: firestore }));
     await context.addInitScript(() => {
-      const user = location.search.includes('student') ? { type: 'student', data: { id: 'alice', name: 'Alice', username: 'alice' } } : { type: 'admin', name: 'Técnico fictício' };
-      localStorage.setItem('roboquest_user', JSON.stringify(user));
+      if (new URLSearchParams(location.search).has('login')) localStorage.removeItem('roboquest_user');
+      else localStorage.setItem('roboquest_user', JSON.stringify({ type: 'admin', name: 'Técnico fictício' }));
       localStorage.setItem('roboquest_last_activity', String(Date.now()));
     });
     const page = await context.newPage();
@@ -81,7 +81,22 @@ async function checkSeasonNavigation(browser, base) {
     assert.equal(await page.getByRole('button', { name: 'Encerrar temporada', exact: true }).count(), 0);
     assert.equal(await page.evaluate(() => window.__workflowFixture.get('settings/workspace_season').activeSeasonId), 'legacy');
     await area('Rubricas FLL').click();
-    await page.evaluate(() => window.__workflowFixture.patch('settings/workspace_season', { activeSeasonId: 'next-test', activeSeasonName: 'Preparação da equipe', planningConfig: { startDate: '', startDatePending: true }, managementProfile: { version: 1, seasonId: 'next-test', startDate: '', startDatePending: true } }));
+    await page.getByRole('button', { name: 'Encerrar temporada', exact: true }).click();
+    const rollover = page.getByRole('dialog', { name: 'Encerrar e iniciar temporada' });
+    await rollover.getByText(/O novo ciclo começa com a equipe vazia/).waitFor();
+    assert.equal(await rollover.locator('[name="nextStudentIds"]').count(), 0);
+    await rollover.getByRole('checkbox', { name: /Definir a data depois/ }).check();
+    await rollover.getByRole('checkbox', { name: 'Conferi o arquivamento, as pendências e o início do novo ciclo.' }).check();
+    await rollover.getByRole('button', { name: 'Arquivar e iniciar próximo ciclo' }).click();
+    await page.waitForFunction(() => window.__workflowFixture.get('settings/workspace_season').managementProfile?.startDatePending === true);
+    const rolloverState = await page.evaluate(() => ({
+      archived: window.__workflowFixture.get('teamSeasons/legacy').status,
+      roster: window.__workflowFixture.get('teamSeasons/legacy').teamSnapshot.map((student) => student.id),
+      previousStatuses: ['alice', 'bob'].map((id) => window.__workflowFixture.get('students/' + id).status),
+      newRoster: window.__workflowFixture.get('settings/workspace_season').planningConfig.participantIds,
+    }));
+    assert.deepEqual(rolloverState, { archived: 'archived', roster: ['alice', 'bob'], previousStatuses: ['inactive', 'inactive'], newRoster: [] });
+    await area('Central de competição').click();
     await page.getByText('Modalidade a definir', { exact: true }).waitFor();
     assert.equal(await menu.getByRole('button', { name: 'Rubricas FLL' }).count(), 0);
     assert.equal(await menu.getByRole('button', { name: 'Reta final' }).count(), 0);
@@ -97,6 +112,14 @@ async function checkSeasonNavigation(browser, base) {
     const tools = page.getByRole('navigation', { name: 'Ferramentas da equipe' });
     await tools.getByRole('button', { name: /Alunos/ }).click();
     await page.getByRole('heading', { name: 'Gerenciar alunos' }).waitFor();
+    await page.getByRole('button', { name: 'Novo aluno', exact: true }).click();
+    const newProfile = page.getByRole('dialog', { name: 'Novo aluno' });
+    await newProfile.getByPlaceholder('Ex: Ana Silva', { exact: true }).fill('Alice');
+    await newProfile.getByPlaceholder('Ex: 8º A', { exact: true }).fill('8º A');
+    await newProfile.getByPlaceholder('ana.fll', { exact: true }).fill('alice');
+    await newProfile.getByPlaceholder('1234', { exact: true }).fill('fixture-new-account');
+    await newProfile.getByRole('button', { name: 'Cadastrar Aluno', exact: true }).click();
+    await page.waitForFunction(() => window.__workflowFixture.get('students/fixture-auto')?.xp === 0);
     await area('Kanban').click();
     await page.getByRole('region', { name: 'Quadro de tarefas por etapa' }).waitFor();
     await area('Agenda').click();
@@ -106,7 +129,13 @@ async function checkSeasonNavigation(browser, base) {
     await area('XP da equipe').click();
     await page.getByRole('region', { name: 'Painel do técnico' }).getByRole('heading', { name: 'XP da equipe' }).waitFor();
     assert.equal(await page.locator('.smg-xp-ranking').count(), 0);
-    await page.goto(base + '/?role=student');
+    await page.goto(base + '/?login');
+    await page.getByLabel('Seu usuário').fill('alice');
+    await page.getByLabel('Sua senha').fill('fixture');
+    await page.getByRole('button', { name: 'Entrar na base' }).click();
+    await page.getByText(/Seu acesso foi inativado/).waitFor();
+    await page.getByLabel('Sua senha').fill('fixture-new-account');
+    await page.getByRole('button', { name: 'Entrar na base' }).click();
     await page.getByRole('heading', { name: 'Seu treino de hoje' }).waitFor();
     assert.equal(await area('Alunos').count(), 0);
     await area('Meu XP').click();
@@ -497,20 +526,31 @@ async function run() {
     await roster.filter({ hasText: /Ana Costa.*Inativo/ }).waitFor();
     await roster.filter({ hasText: /Nina Alves.*Ativo/ }).waitFor();
     await tab('Testar virada').click();
-    await page.getByLabel('Conferi a equipe e as pendências').check();
+    assert.equal(await page.getByRole('group', { name: 'Integrantes que seguem' }).count(), 0);
+    await page.getByLabel('Conferi o arquivamento e as pendências').check();
     await click('Simular arquivamento e ativação');
     await see(/ativada na simulação/);
+    await see(/O próximo ciclo está sem alunos ativos/);
+    await page.getByText('Consultar histórico simulado', { exact: true }).click();
+    await see(/cadastros preservados/);
+    const studentRole = page.getByLabel('Perfil', { exact: true }).locator('option[value="student"]');
+    assert.equal(await studentRole.evaluate((option) => option.disabled), true);
+    await tab('Alunos').click();
+    await page.getByRole('button', { name: 'Novo aluno', exact: true }).click();
+    await page.getByLabel('Nome do aluno').fill('Leo do Seletivo');
+    await click('Salvar aluno');
+    await see('Aluno cadastrado.');
     await tab('Caixa de teste').click();
     await see('Nenhum aviso simulado.');
     await tab('Avisos e suplentes').click();
     await see('Temporada 2027 aberta na simulação');
     assert.equal(await managementField.inputValue(), plannedManagement.join('\n'));
-    await page.getByRole('combobox', { name: 'Integrante', exact: true }).selectOption('leo');
+    await page.getByRole('combobox', { name: 'Integrante', exact: true }).selectOption({ label: 'Leo do Seletivo' });
     await page.getByLabel('Endereço para os avisos').fill('leo@example.test');
     await click('Salvar e-mail do aluno');
     await see('Registro salvo.');
     await tab('Convivência').click();
-    await page.getByRole('combobox', { name: 'Integrante', exact: true }).selectOption('leo');
+    await page.getByRole('combobox', { name: 'Integrante', exact: true }).selectOption({ label: 'Leo do Seletivo' });
     await page.getByLabel('Horário aproximado').fill('08:40');
     await page.getByLabel('Regra', { exact: true }).selectOption('authorization');
     await page.getByLabel('O que aconteceu?').fill('Alterou uma montagem durante a atividade sem combinar.');

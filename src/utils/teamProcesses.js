@@ -44,7 +44,7 @@ export function validatePlanning(config, students) {
   if (!Number.isInteger(Number(config.reportDueDay)) || config.reportDueDay < 0 || config.reportDueDay > 6) throw new Error('Escolha o dia de entrega dos relatórios.');
   if (config.pauseWeeks?.some((day) => !validDate(day))) throw new Error('Informe as pausas no formato AAAA-MM-DD.');
   const ids = [...config.participantIds, ...config.captainIds, ...config.traineeIds];
-  if (!ids.length) throw new Error('Selecione pelo menos um integrante para a escala.');
+  if (!ids.length && students.some(isActiveStudent)) throw new Error('Selecione pelo menos um integrante para a escala.');
   if (new Set(ids).size !== ids.length || ids.some((id) => !students.some((s) => s.id === id && isActiveStudent(s)))) throw new Error('Confira os integrantes: cada aluno ativo deve ter apenas um papel.');
   return { ...config, ...(config.startDatePending && { startDatePending: false }), totalWeeks: Number(config.totalWeeks), reportDueDay: Number(config.reportDueDay), pauseWeeks: [...new Set(config.pauseWeeks || [])] };
 }

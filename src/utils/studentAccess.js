@@ -3,8 +3,8 @@ export const INACTIVE_STUDENT_MESSAGE = 'Seu acesso foi inativado porque você n
 export function resolveLegacyStudentLogin(students, username, password) {
   const userClean = username.trim().toLowerCase();
   const passClean = password.trim();
-  const student = students.find((item) => item.username && item.username.toLowerCase().trim() === userClean && item.password === passClean);
-  if (!student) return { student: null, error: 'Usuário ou senha incorretos.' };
-  if (student.status === 'inactive') return { student: null, error: INACTIVE_STUDENT_MESSAGE };
-  return { student, error: '' };
+  const matches = students.filter((item) => item.username && item.username.toLowerCase().trim() === userClean && item.password === passClean);
+  const student = matches.find((item) => item.status !== 'inactive');
+  if (student) return { student, error: '' };
+  return { student: null, error: matches.length ? INACTIVE_STUDENT_MESSAGE : 'Usuário ou senha incorretos.' };
 }

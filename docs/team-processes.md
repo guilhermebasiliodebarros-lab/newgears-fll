@@ -54,7 +54,7 @@ O acesso autenticado também recusa requisições de alunos inativos na API de r
 
 ## Encerrar temporada
 
-Confira os nomes do ciclo atual e seguinte, data de início, integrantes e pendências. Escolha se tarefas abertas, compromissos pendentes e o projeto de inovação devem continuar. Se desmarcar o projeto, o próximo ciclo começa com o formulário inicial; o projeto anterior permanece no arquivo. Os não selecionados são arquivados; XP, conquistas e frequência acumulada acompanham os escolhidos. As entregas são preservadas no arquivo da temporada e limpas para o próximo ciclo.
+Confira o nome das temporadas, o início do próximo ciclo e as pendências. Escolha se tarefas abertas, compromissos pendentes e o projeto de inovação devem continuar. O ciclo seguinte começa com a equipe vazia. Cadastre os aprovados em **Alunos** depois do processo seletivo, inclusive quem participou de um ciclo anterior. Os cadastros antigos, com XP, conquistas, frequência e entregas, ficam acessíveis no histórico da temporada encerrada. O projeto anterior também fica no histórico.
 
 Tarefas, agenda, avaliações, chamadas, aplicações do rodízio, diário, treinos, evolução do protótipo, contatos, divulgação, decisões, XP e check-ins ficam associados ao ciclo encerrado. Relatórios recebem a temporada pela API. Código, anexos, versões do robô e materiais compartilhados continuam como acervo reutilizável.
 

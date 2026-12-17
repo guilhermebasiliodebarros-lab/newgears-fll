@@ -14,15 +14,14 @@ export async function setStudentAccess({ db, user, studentId, active, actor, sea
   const studentRef = store.doc(db, 'students', studentId);
   const logRef = store.doc(store.collection(db, 'activityLogs'));
   return store.runTransaction(db, async (transaction) => {
+    const settings = await assertActiveSeason(transaction, db, seasonId, store);
     const snapshot = await transaction.get(studentRef);
     if (!snapshot.exists()) throw new Error('O aluno não foi encontrado. Atualize a lista.');
     const student = snapshot.data();
     const status = active ? 'active' : 'inactive';
     if ((student.status !== 'inactive') === active) return;
     const changes = [];
-    let settings;
     if (!active && handoff) {
-      settings = await assertActiveSeason(transaction, db, seasonId, store);
       const assignments = handoff.tasks || [];
       if (!Array.isArray(assignments) || assignments.length > 100 || new Set(assignments.map((item) => item.taskId)).size !== assignments.length) throw new Error('Revise a lista de tarefas para redistribuir (máximo de 100).');
       for (const assignment of assignments) {

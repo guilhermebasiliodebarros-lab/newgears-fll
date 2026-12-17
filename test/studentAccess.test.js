@@ -20,11 +20,13 @@ export async function runStudentAccessTests() {
   assert.equal(resolveLegacyStudentLogin([original], ' ALUNO ', ' existing-password ').student, original);
   const inactiveLogin = { ...original, status: 'inactive' };
   assert.deepEqual(resolveLegacyStudentLogin([inactiveLogin], 'aluno', 'existing-password'), { student: null, error: INACTIVE_STUDENT_MESSAGE });
+  const newLogin = { id: 'fresh-student', username: 'aluno', password: 'existing-password', status: 'active', xp: 0 };
+  assert.equal(resolveLegacyStudentLogin([inactiveLogin, newLogin], 'aluno', 'existing-password').student, newLogin);
   for (const roster of [[original], [inactiveLogin]]) {
     assert.deepEqual(resolveLegacyStudentLogin(roster, 'aluno', 'wrong-password'), { student: null, error: 'Usuário ou senha incorretos.' });
     assert.deepEqual(resolveLegacyStudentLogin(roster, 'unknown', 'existing-password'), { student: null, error: 'Usuário ou senha incorretos.' });
   }
-  const memory = memoryStore({ 'students/a': original, ...history });
+  const memory = memoryStore({ 'settings/workspace_season': { activeSeasonId: 'current' }, 'students/a': original, ...history });
   const options = { db: {}, user: { type: 'admin', uid: 'coach' }, actor: 'Técnico', studentId: 'a', seasonId: 'current', store: memory.store };
 
   await assert.rejects(setStudentAccess({ ...options, user: { type: 'student' }, active: false }), /Apenas o técnico/);
@@ -62,5 +64,10 @@ export async function runStudentAccessTests() {
   assert.equal(logs().length, 2);
   assert.match(logs()[1].action, /reativou/);
   await setStudentAccess({ ...options, active: true });
+  assert.equal(logs().length, 2);
+
+  memory.records.set('settings/workspace_season', { activeSeasonId: 'current', transitionLock: { nextSeasonId: 'next' } });
+  await assert.rejects(setStudentAccess({ ...options, active: false }), /está sendo encerrada/);
+  assert.equal(memory.records.get('students/a').status, 'active');
   assert.equal(logs().length, 2);
 }

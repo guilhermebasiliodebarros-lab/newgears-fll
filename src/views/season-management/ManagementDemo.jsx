@@ -140,26 +140,27 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
     <p className="smg-muted">A simulação usa exclusivamente os dados de teste desta aba.</p>
     <p className="smg-notebox">{currentSeasonName} · {model.activated ? 'Histórico simulado' : 'Ciclo em andamento'}</p>
     {model.activated ? <><p className="smg-text-good">{model.nextName} ativada na simulação.</p>
+      {!model.students.some((person) => person.status !== 'inactive') && <p className="smg-notebox">O próximo ciclo está sem alunos ativos. Abra Alunos para cadastrar quem passar pelo processo seletivo.</p>}
       {model.archive && <details className="smg-detail"><summary>Consultar histórico simulado</summary>
         <p>{model.archive.students.length} cadastros preservados · {model.archive.tasks.length} tarefas arquivadas · {model.archive.occurrences} registros de convivência</p>
         <p>{model.archive.events?.length || 0} compromissos e {model.archive.entries?.length || 0} registros do diário arquivados.</p>
         {model.archive.tasks.length > 0 && <ul className="smg-rule-list">{model.archive.tasks.map((task) => <li key={task.id}>{task.text}</li>)}</ul>}
       </details>}
       <ActionButton primary onClick={openToday}>Abrir Hoje</ActionButton></> : <ActionForm onAction={async (values) => {
-      const studentIds = values.getAll('keep');
-      if (!studentIds.length) throw new Error('Selecione pelo menos um integrante.');
-      const students = model.students.map((person) => ({ ...person, status: studentIds.includes(person.id) ? 'active' : 'inactive' }));
+      const students = model.students.map((person) => ({ ...person, status: 'inactive' }));
       const nextName = values.get('name').trim();
       if (!nextName) throw new Error('Informe o nome do próximo ciclo.');
-    const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, trainingAssessments: model.trainingAssessments, trainingPhotos: model.trainingPhotos, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
-      const directory = { ...model.directory, reserves: model.directory.reserves.filter((item) => !studentIds.includes(item.studentId)) };
-    onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks: values.has('carry') ? model.tasks.filter((task) => task.status !== 'done') : [], nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {} });
+      const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, trainingAssessments: model.trainingAssessments, trainingPhotos: model.trainingPhotos, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
+      const directory = { ...model.directory, reserves: [] };
+      const tasks = values.has('carry') ? model.tasks.filter((task) => task.status !== 'done')
+        .map((task) => ({ ...task, participants: [], author: null, assigneeId: '', ...(task.block && { block: { ...task.block, helpFromId: '' } }) })) : [];
+      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {} });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
-      <fieldset className="smg-inset"><legend>Integrantes que seguem</legend>{model.students.map((person) => <label className="smg-checkbox" key={person.id}><input type="checkbox" name="keep" value={person.id} defaultChecked={person.status !== 'inactive'} />{person.name}</label>)}</fieldset>
+      <p className="smg-notebox">A equipe começa vazia para o próximo processo seletivo. Os cadastros de teste ficam no histórico simulado.</p>
       <label className="smg-checkbox"><input type="checkbox" name="carry" /> Levar tarefas abertas para o novo ciclo</label>
       <label className="smg-checkbox"><input type="checkbox" name="carryEvents" /> Levar compromissos abertos para o novo ciclo</label>
-      <label className="smg-checkbox"><input type="checkbox" required /> Conferi a equipe e as pendências</label>
+      <label className="smg-checkbox"><input type="checkbox" required /> Conferi o arquivamento e as pendências</label>
       <ActionButton type="submit" primary>Simular arquivamento e ativação</ActionButton>
     </ActionForm>}
   </section>;

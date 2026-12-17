@@ -3424,28 +3424,27 @@ const handleDeleteRound = async (id) => {
       };
 
       try {
-          if (isEditing) {
-              // Atualiza aluno existente
-              const studentRef = doc(db, "students", modal.data.id);
-              await updateDoc(studentRef, studentData);
-              showNotification("Dados do aluno atualizados!");
-          } else {
-              // Cria novo aluno
-              await addDoc(collection(db, "students"), studentData);
-              showNotification(registerStandby ? 'Cadastro inativo salvo. Inclua-o em Avisos e suplentes.' : 'Aluno cadastrado com acesso!');
-          }
+          const studentRef = isEditing ? doc(db, 'students', isEditing) : doc(collection(db, 'students'));
+          await runTransaction(db, async (transaction) => {
+              await assertActiveSeason(transaction, db, activeTeamSeasonId || 'legacy');
+              if (isEditing) transaction.update(studentRef, studentData);
+              else transaction.set(studentRef, studentData);
+          });
+          const notice = isEditing ? 'Dados do aluno atualizados!'
+              : registerStandby ? 'Cadastro inativo salvo. Inclua-o em Avisos e suplentes.' : 'Aluno cadastrado com acesso!';
+          showNotification(notice);
           void recordActivity({
               action: isEditing ? 'atualizou o perfil de um integrante' : 'cadastrou um novo integrante',
               category: 'team',
               title: studentData.name,
               detail: studentData.specialty || 'Perfil da equipe atualizado.',
-              entityId: modal.data?.id || ''
+              entityId: studentRef.id
           });
           
           closeModal(); 
       } catch (error) {
           console.error("Erro ao salvar aluno:", error);
-          showNotification("Erro ao salvar. Veja o console (F12).", "error");
+          showNotification(error.message || 'Não foi possível salvar o cadastro.', 'error');
       }
   }
 
@@ -4572,8 +4571,8 @@ const handleDeleteRound = async (id) => {
     if (currentUser?.type !== 'admin' || !isAdmin || !workspaceSeasonLoaded || isTransitioningSeason) return;
     const form = new FormData(event.currentTarget);
     const startDatePending = form.has('nextManagement') && form.has('startDatePending');
-    const options = seasonTransitionLock?.options || { currentName: String(form.get('currentSeasonName') || '').trim(), nextName: String(form.get('nextSeasonName') || '').trim(), studentIds: form.getAll('nextStudentIds').map(String), startDate: startDatePending ? '' : String(form.get('nextStartDate') || ''), startDatePending, carryTasks: form.has('carryTasks'), carryEvents: form.has('carryEvents'), carryProject: form.has('carryProject'), managementVersion: form.has('nextManagement') ? MANAGEMENT_VERSION : 0 };
-    if (!options.currentName || !options.nextName || (!options.startDatePending && !validDate(options.startDate)) || !options.studentIds.length || !form.has('reviewedTransition')) { showNotification('Confira os nomes, a data e os integrantes da próxima equipe.', 'error'); return; }
+    const options = seasonTransitionLock?.options || { currentName: String(form.get('currentSeasonName') || '').trim(), nextName: String(form.get('nextSeasonName') || '').trim(), studentIds: [], startDate: startDatePending ? '' : String(form.get('nextStartDate') || ''), startDatePending, carryTasks: form.has('carryTasks'), carryEvents: form.has('carryEvents'), carryProject: form.has('carryProject'), managementVersion: form.has('nextManagement') ? MANAGEMENT_VERSION : 0 };
+    if (!options.currentName || !options.nextName || (!options.startDatePending && !validDate(options.startDate)) || !form.has('reviewedTransition')) { showNotification('Confira os nomes, o início do próximo ciclo e as opções de arquivamento.', 'error'); return; }
     if (reportsWorkspace.enabled && (reportsWorkspace.loading || reportsWorkspace.error)) { showNotification('Aguarde os relatórios carregarem antes de encerrar.', 'error'); return; }
     setIsTransitioningSeason(true);
     try {
@@ -6197,11 +6196,11 @@ const handleFileSelect = (e) => {
               <div className="rounded-[24px] border border-cyan-300/15 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(15,23,42,0.5)_58%,rgba(16,185,129,0.08))] p-5">
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-200/75">Ciclo da equipe</p>
                 <h2 className="mt-2 text-2xl font-black text-white">Encerrar e iniciar temporada</h2>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Tarefas, agenda, rodízio e avaliações ficam no histórico. Confira quem segue e quais recursos entram no novo ciclo.</p>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Cadastros, tarefas, agenda, rodízio e avaliações ficam no histórico. Escolha os materiais e as pendências que deseja levar para o novo ciclo.</p>
               </div>
 
               <form onSubmit={handleSeasonTransition} className="space-y-4">
-                <SeasonTransitionChecklist key={seasonTransitionLock?.nextSeasonId || 'new-transition'} students={allStudents} tasks={tasks} events={events} lock={seasonTransitionLock} startDate={dateKey(new Date(new Date().getFullYear() + 1, 0, 1))} />
+                <SeasonTransitionChecklist key={seasonTransitionLock?.nextSeasonId || 'new-transition'} tasks={tasks} events={events} lock={seasonTransitionLock} startDate={dateKey(new Date(new Date().getFullYear() + 1, 0, 1))} />
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">Temporada que termina
                     <input name="currentSeasonName" required maxLength={80} defaultValue={seasonTransitionLock?.options.currentName || activeTeamSeasonName} readOnly={Boolean(seasonTransitionLock)} className="mt-2 w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-sm font-semibold normal-case text-white outline-none focus:border-cyan-300/40" />
@@ -6217,8 +6216,8 @@ const handleFileSelect = (e) => {
                     <p className="mt-2 text-xs leading-relaxed text-slate-400">Tarefas, agenda, avaliações, frequência, diário, treinos, evolução do protótipo e registros de XP ficam vinculados ao ciclo encerrado.</p>
                   </div>
                   <div className="rounded-[18px] border border-emerald-300/10 bg-emerald-300/[0.035] p-4">
-                    <p className="text-xs font-black text-emerald-100">Continua com a equipe</p>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-400">XP e conquistas acompanham os integrantes escolhidos. Código, anexos e materiais do robô continuam disponíveis. O planejamento do novo ciclo pode ser configurado na aba Rodízio.</p>
+                    <p className="text-xs font-black text-emerald-100">Acervo e planejamento</p>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400">Código, anexos e materiais do robô ficam disponíveis para o novo ciclo. Configure o calendário em Rodízio e cadastre os aprovados em Alunos.</p>
                   </div>
                 </div>
 
