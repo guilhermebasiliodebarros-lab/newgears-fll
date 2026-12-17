@@ -125,7 +125,7 @@ Para habilitar registros reais, conclua o [acesso autenticado](auth-migration.md
 
 ## Guia da seleção
 
-Abra **Guia da seleção** no cabeçalho da prévia ou acesse `/previa-2027/selecao/`. A turma pode ler o guia antes de ter contas. No **Modo apresentação**, avance por etapas com os botões ou as setas do teclado. Use **Ver guia completo** para voltar à leitura. A última etapa abre o cenário fictício de Alex no perfil Aluno em outra aba.
+Em **Hoje → Programação da manhã**, abra **Guia da seleção** ou acesse `/previa-2027/selecao/`. A turma pode ler o guia antes de ter contas. No **Modo apresentação**, avance por etapas com os botões ou as setas do teclado. Use **Ver guia completo** para voltar à leitura. A última etapa abre o cenário fictício de Alex no perfil Aluno em outra aba.
 
 ## Bloqueios de tarefas
 

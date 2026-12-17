@@ -12,11 +12,18 @@ async function checkSelectionGuide(browser, base) {
       errors.push('Chamada externa no guia da seleção: ' + url.pathname);
       return route.abort();
     });
-    const page = await context.newPage();
+    const preview = await context.newPage();
+    preview.on('pageerror', (error) => errors.push(error.message));
+    preview.setDefaultTimeout(12000);
+    await preview.goto(base + '/previa-2027/');
+    const schedule = preview.getByRole('region', { name: 'Programação do treino', exact: true });
+    await schedule.getByText('07:00–07:15', { exact: true }).waitFor();
+    const [page] = await Promise.all([
+      preview.waitForEvent('popup'),
+      schedule.getByRole('link', { name: 'Guia da seleção', exact: true }).click(),
+    ]);
     page.on('pageerror', (error) => errors.push(error.message));
     page.setDefaultTimeout(12000);
-    await page.goto(base + '/previa-2027/');
-    await page.getByRole('link', { name: 'Guia da seleção', exact: true }).click();
     assert.equal(new URL(page.url()).pathname, '/previa-2027/selecao/');
     await page.getByRole('heading', { name: 'Seu treino na New Gears', exact: true }).waitFor();
     const guide = page.getByRole('main');

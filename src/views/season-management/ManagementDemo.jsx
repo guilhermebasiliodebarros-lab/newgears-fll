@@ -91,7 +91,6 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       <div className="smg-demo-brand"><span className="smg-demo-mark"><FlaskConical size={25} /></span><div><strong>New Gears</strong><small>Prévia da próxima temporada</small></div></div>
       <div className="smg-actions">
         <span className="smg-preview-label">Dados fictícios</span>
-        <a className="smg-link" href="/previa-2027/selecao/"><BookOpen size={17} aria-hidden="true" /> Guia da seleção</a>
         <label className="smg-select">Perfil<select aria-label="Perfil" value={role} onChange={(event) => { setRole(event.target.value); navigate('overview'); }}><option value="technical">Técnico</option><option value="student" disabled={!active.length}>Aluno</option></select></label>
         {!technical && <label className="smg-select">Aluno<select aria-label="Aluno" value={student?.id || ''} onChange={(event) => setStudentId(event.target.value)}>{active.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>}
         <ActionButton onClick={() => setResetOpen(!resetOpen)}><RotateCcw size={16} /> Reiniciar teste</ActionButton>
