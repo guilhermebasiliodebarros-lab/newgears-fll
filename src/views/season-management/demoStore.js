@@ -2,7 +2,7 @@ import { addCalendarDays, dailyContent, emptyMemberManagement, managementEmail, 
 import { assessmentKey, assessmentPeriod, mondayOf, onAssessmentDay, TRAINING_COACH_ACTIONS, TRAINING_STUDENT_ACTIONS, updateTrainingAssessment } from '../../utils/trainingAssessment';
 import { validDate } from '../../utils/teamProcesses';
 import { xpRanking, xpStatement } from '../../utils/seasonXp';
-import { updateWeeklyReview, weeklyReviewKey, trainingReviewXp, WEEKLY_REVIEW_ACTIONS } from '../../utils/trainingReview';
+import { dailyRubricFor, updateWeeklyReview, weeklyReviewKey, trainingReviewXp, WEEKLY_REVIEW_ACTIONS } from '../../utils/trainingReview';
 import { assertDailyReviewDate, dailyReviewQueue, finalizeDailyReview } from '../../utils/dailyTrainingReview';
 import { browserStorage, createBrowserStorage } from '../../utils/browserStorage';
 
@@ -28,6 +28,33 @@ const assessmentClock = (value) => {
   const instant = new Date(value);
   return Number.isFinite(instant.getTime()) ? instant.toISOString() : DEMO_DAY + 'T12:10:00Z';
 };
+function sampleAssessments() {
+  const records = sampleReviewDates.map((date) => {
+    const id = assessmentKey(date, DEMO_REVIEW_STUDENT.id);
+    return [id, {
+      id, date, studentId: DEMO_REVIEW_STUDENT.id, studentName: DEMO_REVIEW_STUDENT.name,
+      evidence: {}, presentedAt: date + 'T14:15:00Z',
+      presentation: { id: 'apresentacao-de-teste', at: date + 'T14:10:00Z', track: 'practical',
+        startingPoint: 'O sensor estava no primeiro suporte e ainda não tínhamos uma medida de referência.',
+        delivered: 'Comparei leituras em duas posições do sensor.',
+        learned: 'A luz ambiente afetou a leitura. Conferi no manual e repeti cinco vezes na mesma bancada.',
+        next: 'Testar a montagem sob a mesma luz com outra distância.' },
+    }];
+  });
+  const date = sampleReviewDates[1];
+  const id = assessmentKey(date, 'ana');
+  records.push([id, {
+    id, date, studentId: 'ana', studentName: 'Ana Costa', evidence: {}, presentedAt: date + 'T14:15:00Z',
+    presentation: { id: 'apresentacao-pesquisa-de-teste', at: date + 'T14:10:00Z', track: 'research',
+      startingPoint: 'Como medir se uma roda está patinando no tapete?',
+      delivered: 'Li um guia sobre atrito e enviei uma pergunta à professora de física.',
+      learned: 'O guia apresenta a diferença entre aderência e deslizamento. Aguardo uma sugestão de medição.',
+      contact: { status: 'sent', summary: 'Perguntei se dava para comparar a distância percorrida com o número de voltas da roda.' },
+      next: 'Resumir o guia no Diário e preparar uma comparação para discutir com a equipe.' },
+  }]);
+  return Object.fromEntries(records);
+}
+
 const seed = (trainingScenario) => ({
   scope: crypto.randomUUID(),
   students: [
@@ -56,16 +83,7 @@ const seed = (trainingScenario) => ({
     'xpRecords/inicial-' + studentId, { studentId, amount, source: 'initial', sourceLabel: 'Saldo de demonstração', seasonId: DEMO_SEASON.id, createdAt: '2027-02-01T10:00:00Z' },
   ])),
   days: {}, trainingReviews: {}, trainingReviewDays: {}, trainingPhotos: {}, inbox: [], competition: { title: '', program: '', rules: '' }, activated: false,
-  trainingAssessments: trainingScenario ? Object.fromEntries(sampleReviewDates.map((date) => {
-    const id = assessmentKey(date, DEMO_REVIEW_STUDENT.id);
-    return [id, {
-      id, date, studentId: DEMO_REVIEW_STUDENT.id, studentName: DEMO_REVIEW_STUDENT.name,
-      evidence: {}, presentedAt: date + 'T14:15:00Z',
-      presentation: { id: 'apresentacao-de-teste', at: date + 'T14:10:00Z', delivered: 'Comparei leituras em duas posições do sensor.',
-        learned: 'A luz ambiente afetou a leitura. Conferi no manual e repeti cinco vezes na mesma bancada.',
-        next: 'Testar a montagem sob a mesma luz com outra distância.' },
-    }];
-  })) : {},
+  trainingAssessments: trainingScenario ? sampleAssessments() : {},
 });
 
 function readInitial(storageKey, trainingScenario) {
@@ -80,8 +98,14 @@ function readInitial(storageKey, trainingScenario) {
       });
       const sampleStatements = value.activated ? {} : defaults.taskDocuments;
       const sampleTraining = value.activated ? {} : defaults.trainingAssessments;
-      return { ...defaults, ...value, students, taskDocuments: { ...sampleStatements, ...value.taskDocuments },
-        trainingAssessments: { ...sampleTraining, ...value.trainingAssessments },
+      const trainingAssessments = { ...sampleTraining, ...value.trainingAssessments };
+      for (const [id, example] of Object.entries(sampleTraining)) {
+        const saved = trainingAssessments[id];
+        if (saved?.presentation?.id === 'apresentacao-de-teste' && !saved.presentation.track) {
+          trainingAssessments[id] = { ...saved, presentation: { ...saved.presentation, track: example.presentation.track, startingPoint: example.presentation.startingPoint } };
+        }
+      }
+      return { ...defaults, ...value, students, taskDocuments: { ...sampleStatements, ...value.taskDocuments }, trainingAssessments,
         entries: value.entries ?? (value.activated ? [] : defaults.entries), events: value.events ?? (value.activated ? [] : defaults.events) };
     }
   } catch { /* Simulations can run with browser storage disabled. */ }
@@ -210,7 +234,8 @@ export function createDemoStore(trainingScenario = false) {
         const savedDay = draft.trainingReviewDays[date];
         assertDailyReviewDate(date, { today, startDate: dailyStart, planning: assessmentPlanning, savedDay });
         if (!person || person.status === 'inactive') throw new Error('Selecione um aluno ativo para a avaliação.');
-        const result = finalizeDailyReview(savedDay, input, { student: person, date, today, now });
+        const presentation = draft.trainingAssessments[assessmentKey(date, studentId)]?.presentation;
+        const result = finalizeDailyReview(savedDay, input, { student: person, date, today, now, rubric: dailyRubricFor(presentation) });
         if (result.changed) {
           awardReview(draft, result.review, person, now);
           draft.trainingReviewDays[date] = result.day;

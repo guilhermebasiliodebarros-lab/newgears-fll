@@ -50,9 +50,9 @@ export function assertDailyReviewDate(date, { today, startDate, planning, savedD
   }
 }
 
-export function finalizeDailyReview(savedDay, input, { student, date, today, now }) {
+export function finalizeDailyReview(savedDay, input, { student, date, today, now, rubric }) {
   const previous = savedDay?.reviews?.[student.id];
-  const grade = rubricGrade(input);
+  const grade = rubricGrade(input, previous ? previous.grade.rubric : rubric);
   if (previous) {
     if (!sameValue(previous.grade, grade)) throw new ManagementError('A avaliação desse treino já foi finalizada.', 409);
     return { review: previous, changed: false };

@@ -2,7 +2,7 @@ import { validDate } from '../../src/utils/teamProcesses.js';
 import { isManagementId, ManagementError } from '../../src/utils/seasonManagement.js';
 import { assessmentKey, assessmentPeriod, onAssessmentDay, TRAINING_EVIDENCE_WINDOWS, updateTrainingAssessment } from '../../src/utils/trainingAssessment.js';
 
-import { updateWeeklyReview, weeklyReviewKey, trainingReviewXp } from '../../src/utils/trainingReview.js';
+import { dailyRubricFor, updateWeeklyReview, weeklyReviewKey, trainingReviewXp } from '../../src/utils/trainingReview.js';
 import { assertDailyReviewDate, dailyReviewQueue, finalizeDailyReview, validDailyReviewDate } from '../../src/utils/dailyTrainingReview.js';
 
 const recordPath = (root, date, id) => root + '/trainingAssessments/' + assessmentKey(date, id);
@@ -103,10 +103,10 @@ export async function saveDailyReview(tx, context, input) {
   const date = input.date;
   if (!validDailyReviewDate(date, today, profile.startDate)) throw new ManagementError('Escolha um treino anterior desta temporada.');
   const path = dailyPath(root, date);
-  const [student, previous] = await Promise.all([tx.get('students/' + id), tx.get(path)]);
+  const [student, previous, assessment] = await Promise.all([tx.get('students/' + id), tx.get(path), tx.get(recordPath(root, date, id))]);
   if (!student || student.status === 'inactive') throw new ManagementError('Selecione um aluno ativo para a avaliação.', 409);
   assertDailyReviewDate(date, { today, startDate: profile.startDate, planning: workspace.planningConfig, savedDay: previous });
-  const result = finalizeDailyReview(previous, input, { student: { ...student, id }, date, today, now });
+  const result = finalizeDailyReview(previous, input, { student: { ...student, id }, date, today, now, rubric: dailyRubricFor(assessment?.presentation) });
   if (result.changed) {
     await recordReviewXp(tx, context, result.review, student);
     tx.set(path, result.day);

@@ -1,7 +1,7 @@
 import { sameValue } from './recordConflicts.js';
 import { ManagementError, managementText, showDay } from './seasonManagement.js';
 import { safeXp, xpLedger } from './seasonXp.js';
-import { assessmentKey, TRAINING_DECISIONS } from './trainingAssessment.js';
+import { assessmentKey, TRAINING_ACTIVITY, TRAINING_DECISIONS } from './trainingAssessment.js';
 
 export const WEEKLY_REVIEW_ACTIONS = ['training-week-absent', 'training-week-release', 'training-week-grade'];
 export const RUBRIC_LEVELS = {
@@ -11,16 +11,56 @@ export const RUBRIC_LEVELS = {
   above: { label: 'Acima do esperado', xp: 7 },
   exceeded: { label: 'Superou o esperado', xp: 10 },
 };
-export const RUBRIC_CRITERIA = [
+const explanation = { id: 'explanation', label: 'Explicação com as próprias palavras', detail: 'Explicou o que fez e respondeu a uma pergunta sobre o trabalho.' };
+const weeklyCriteria = [
   { id: 'research', label: 'Pesquisa e fontes', detail: 'Mostrou a fonte e explicou como conferiu a informação.' },
-  { id: 'evidence', label: 'Evidências do treino', detail: 'Mostrou a evolução do trabalho com registros feitos durante o treino.' },
-  { id: 'practice', label: 'Aplicação prática', detail: 'Relacionou a pesquisa ao que montou, programou ou testou.' },
-  { id: 'explanation', label: 'Explicação com as próprias palavras', detail: 'Explicou o que fez e respondeu a uma pergunta sobre o trabalho.' },
+  { id: 'evidence', label: 'Evidências do treino', detail: 'Apontou um registro e explicou o que ele mostra.' },
+  { id: 'practice', label: 'Aplicação prática', detail: 'Explicou como o trabalho ajudou a chegar a uma conclusão ou decisão do projeto.' },
+  explanation,
 ];
-export const RUBRIC_CHECKS = [
+const weeklyChecks = [
   { id: 'sourceOpened', label: 'Abriu a fonte original durante a revisão', xp: 2 },
   { id: 'demonstrated', label: 'Demonstrou um teste ou uma montagem na hora', xp: 2 },
 ];
+
+const dailyEvidence = {
+  id: 'evidence', label: 'Registro e evidência',
+  detail: 'Mostrou um registro do próprio trabalho e explicou o que ele documenta. No primeiro treino, um registro claro do ponto de partida vale como evidência.',
+};
+const dailyCriteria = {
+  daily: [
+    { id: 'research', label: 'Ponto de partida e objetivo', detail: 'Explicou de onde partiu e o que pretendia fazer ou descobrir.' },
+    { id: 'practice', label: 'Resultado ou próximo passo', detail: 'Contou o que observou ou aprendeu e indicou um próximo passo.' },
+  ],
+  practical: [
+    { id: 'research', label: 'Objetivo e mudança no robô', detail: 'Disse o que queria fazer e explicou uma montagem, mudança ou decisão da qual participou.' },
+    { id: 'practice', label: 'Teste ou observação', detail: 'Explicou o que conferiu, o que aconteceu e como isso orienta o próximo teste ou a próxima montagem.' },
+  ],
+  research: [
+    { id: 'research', label: 'Pergunta e fontes', detail: 'Apresentou a pergunta e explicou por que o artigo, material ou contato ajudava a investigá-la.' },
+    { id: 'practice', label: 'Conclusão ou andamento da pesquisa', detail: 'Explicou uma descoberta ou o que aguarda do contato e indicou o próximo passo.' },
+  ],
+};
+const dailyChecks = {
+  practical: [
+    { ...weeklyChecks[0], label: 'Mostrou o código, esquema ou registro do teste durante a revisão' },
+    weeklyChecks[1],
+  ],
+  research: [
+    { ...weeklyChecks[0], label: 'Abriu a fonte original ou mostrou o contato durante a revisão' },
+    { ...weeklyChecks[1], label: 'Conferiu uma descoberta com outra fonte durante a revisão' },
+  ],
+};
+
+export function dailyRubricFor(presentation) {
+  return Object.hasOwn(TRAINING_ACTIVITY, presentation?.track) ? presentation.track : 'daily';
+}
+
+export function trainingRubric(variant) {
+  if (!Object.hasOwn(dailyCriteria, variant)) return { criteria: weeklyCriteria, checks: weeklyChecks };
+  const [objective, outcome] = dailyCriteria[variant];
+  return { criteria: [objective, dailyEvidence, outcome, explanation], checks: dailyChecks[variant] || weeklyChecks };
+}
 
 export const weeklyReviewKey = assessmentKey;
 export const weeklyReviewLabel = (review) => ({
@@ -29,33 +69,35 @@ export const weeklyReviewLabel = (review) => ({
   graded: TRAINING_DECISIONS[review?.grade?.decision] || 'Avaliada',
 })[review?.status] || 'Aguardando revisão';
 
-export function rubricBreakdown(ratings, checks) {
+export function rubricBreakdown(ratings, checks, variant) {
+  const rubric = trainingRubric(variant);
   return [
-    ...RUBRIC_CRITERIA.map(({ id, label }) => ({
+    ...rubric.criteria.map(({ id, label }) => ({
       id, label, level: RUBRIC_LEVELS[ratings[id]]?.label || '', xp: RUBRIC_LEVELS[ratings[id]]?.xp || 0,
     })),
-    ...RUBRIC_CHECKS.map(({ id, label, xp }) => ({ id, label, level: '', xp: checks.includes(id) ? xp : 0 })),
+    ...rubric.checks.map(({ id, label, xp }) => ({ id, label, level: '', xp: checks.includes(id) ? xp : 0 })),
   ];
 }
 
-export function rubricTotal(ratings, checks) {
-  return rubricBreakdown(ratings, checks).reduce((sum, item) => sum + item.xp, 0);
+export function rubricTotal(ratings, checks, variant) {
+  return rubricBreakdown(ratings, checks, variant).reduce((sum, item) => sum + item.xp, 0);
 }
 
-export function rubricGrade(input) {
-  if (!input.ratings || Object.keys(input.ratings).length !== RUBRIC_CRITERIA.length
-      || !RUBRIC_CRITERIA.every(({ id }) => Object.hasOwn(RUBRIC_LEVELS, input.ratings[id]))) {
+export function rubricGrade(input, variant) {
+  const rubric = trainingRubric(variant);
+  if (!input.ratings || Object.keys(input.ratings).length !== rubric.criteria.length
+      || !rubric.criteria.every(({ id }) => Object.hasOwn(RUBRIC_LEVELS, input.ratings[id]))) {
     throw new ManagementError('Marque um nível em cada critério da rubrica.');
   }
-  if (!Array.isArray(input.checks) || input.checks.some((id) => !RUBRIC_CHECKS.some((check) => check.id === id))) {
+  if (!Array.isArray(input.checks) || input.checks.some((id) => !rubric.checks.some((check) => check.id === id))) {
     throw new ManagementError('Confira os itens marcados na avaliação.');
   }
   if (!Object.hasOwn(TRAINING_DECISIONS, input.decision)) throw new ManagementError('Escolha o resultado da revisão.');
-  const ratings = Object.fromEntries(RUBRIC_CRITERIA.map(({ id }) => [id, input.ratings[id]]));
-  const checks = RUBRIC_CHECKS.filter(({ id }) => input.checks.includes(id)).map(({ id }) => id);
+  const ratings = Object.fromEntries(rubric.criteria.map(({ id }) => [id, input.ratings[id]]));
+  const checks = rubric.checks.filter(({ id }) => input.checks.includes(id)).map(({ id }) => id);
   const feedback = managementText(input.feedback, 0, 500, 'Resuma a devolutiva em até 500 caracteres.');
   const question = managementText(input.question, 0, 240, 'Resuma a pergunta em até 240 caracteres.');
-  return { ratings, checks, decision: input.decision, feedback, xp: rubricTotal(ratings, checks), ...(question && { question }) };
+  return { ratings, checks, decision: input.decision, feedback, xp: rubricTotal(ratings, checks, variant), ...(question && { question }), ...(variant && { rubric: variant }) };
 }
 
 export function updateWeeklyReview(previous, input, { week, person, now, hasPresentation }) {
@@ -92,7 +134,7 @@ export function trainingReviewXp(review, student, { seasonId, actor, now }) {
     source: daily ? 'training_day_review' : 'training_review',
     sourceLabel: daily ? 'Avaliação diária do treino' : 'Avaliação semanal do treino',
     reason: (daily ? 'Treino de ' : 'Rubrica da semana de ') + showDay(period),
-    metadata: { referenceRecordId: review.id, rubric: rubricBreakdown(review.grade.ratings, review.grade.checks) },
+    metadata: { referenceRecordId: review.id, rubric: rubricBreakdown(review.grade.ratings, review.grade.checks, review.grade.rubric) },
   }, now);
   return { recordId, entry, xp: safeXp(safeXp(student.xp) + amount) };
 }

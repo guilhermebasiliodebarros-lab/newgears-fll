@@ -8,7 +8,12 @@ export const TRAINING_EVIDENCE_WINDOWS = [
 export const TRAINING_PHOTO_MAX = 180000;
 export const TRAINING_STUDENT_ACTIONS = ['training-evidence', 'training-submit'];
 export const TRAINING_COACH_ACTIONS = ['training-presented', 'training-review'];
-export const TRAINING_ACTIVITY = { research: 'Pesquisa', practical: 'Montagem, programação ou teste' };
+export const TRAINING_ACTIVITY = { research: 'Pesquisa, leitura ou contato', practical: 'Montagem, programação ou teste' };
+export const TRAINING_CONTACT_STATUSES = {
+  sent: 'Mensagem enviada · aguardando retorno',
+  answered: 'Resposta recebida',
+  conversation: 'Conversa realizada',
+};
 export const TRAINING_DECISIONS = { validated: 'Validada', retry: 'Refazer e apresentar' };
 
 const weekday = (date) => new Date(date + 'T12:00:00Z').getUTCDay();
@@ -69,7 +74,7 @@ export function updateTrainingAssessment(record, input, { date, today, now, pers
     if (!withinTrainingWindow(time, block)) throw new ManagementError('Registre a evidência durante o horário desse bloco de treino.', 409);
     if (!Object.hasOwn(TRAINING_ACTIVITY, input.activity)) throw new ManagementError('Escolha o tipo de atividade.');
     const text = managementText(input.text, 12, 500, 'Descreva o trabalho que estava fazendo e o resultado parcial.');
-    const source = managementText(input.source, input.activity === 'research' ? 4 : 0, 500, 'Informe a fonte consultada na pesquisa.');
+    const source = managementText(input.source, input.activity === 'research' ? 4 : 0, 500, 'Informe a fonte ou o contato da pesquisa.');
     const photo = trainingPhoto(input.photo);
     return { record: { ...current, evidence: { ...current.evidence, [block.id]: { id: input.id, activity: input.activity, text, source, at: now } } }, changed: true, photo };
   }
@@ -79,5 +84,15 @@ export function updateTrainingAssessment(record, input, { date, today, now, pers
   if (!withinTrainingWindow(time, TRAINING_PRESENTATION)) throw new ManagementError('Envie sua avaliação entre 11h e 11h20, no horário de Brasília.', 409);
   if (!TRAINING_EVIDENCE_WINDOWS.every(({ id }) => current.evidence[id])) throw new ManagementError('Registre a foto e o andamento nos dois blocos para enviar a avaliação.', 409);
   const summary = dailyContent('closing', input);
+  if (input.track !== undefined) {
+    if (!Object.hasOwn(TRAINING_ACTIVITY, input.track)) throw new ManagementError('Escolha a atividade principal da apresentação.');
+    summary.track = input.track;
+    summary.startingPoint = managementText(input.startingPoint, 3, 240, 'Registre o ponto de partida ou a pergunta da pesquisa.');
+    if (input.track === 'research' && input.contactStatus) {
+      if (!Object.hasOwn(TRAINING_CONTACT_STATUSES, input.contactStatus)) throw new ManagementError('Selecione a situação do contato.');
+      const description = managementText(input.contactSummary, 3, 400, 'Descreva o que perguntou ou o que a pessoa respondeu.');
+      summary.contact = { status: input.contactStatus, summary: description };
+    }
+  }
   return { record: { ...current, presentation: { ...summary, id: input.id, at: now } }, changed: true };
 }

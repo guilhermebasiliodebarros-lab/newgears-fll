@@ -3,7 +3,7 @@ import { Camera, ClipboardCheck, Clock3 } from 'lucide-react';
 import { readInlineMedia } from '../../utils/inlineMedia';
 import { addCalendarDays, TRAINING_PRESENTATION } from '../../utils/seasonManagement';
 import { isActiveStudent } from '../../utils/teamProcesses';
-import { mondayOf, TRAINING_ACTIVITY, TRAINING_DECISIONS, TRAINING_EVIDENCE_WINDOWS, TRAINING_PHOTO_MAX, trainingTime, withinTrainingWindow } from '../../utils/trainingAssessment';
+import { mondayOf, TRAINING_ACTIVITY, TRAINING_CONTACT_STATUSES, TRAINING_DECISIONS, TRAINING_EVIDENCE_WINDOWS, TRAINING_PHOTO_MAX, trainingTime, withinTrainingWindow } from '../../utils/trainingAssessment';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import { useManagementResource } from './useManagementResource';
 import { demoTrainingTimes } from './demoStore';
@@ -11,6 +11,21 @@ import { CoachDailyReview, StudentDailyReview } from './DailyTrainingReview';
 import { CoachWeeklyReview, StudentWeeklyReview } from './TrainingWeeklyReview';
 
 const range = ({ start, end }) => start + '–' + end;
+const evidenceAnchor = (id) => 'evidencia-treino-' + id;
+const presentationGuides = {
+  practical: {
+    startingPoint: 'Qual era o ponto de partida?',
+    delivered: 'O que você montou, mudou ou testou?',
+    learned: 'O que você observou e qual registro mostra isso?',
+    hint: 'Se você começou hoje, mostre o esboço, as peças separadas ou a primeira montagem. Um teste que falhou também pode explicar sua próxima decisão.',
+  },
+  research: {
+    startingPoint: 'Que pergunta você queria responder?',
+    delivered: 'O que você leu, pesquisou ou com quem falou?',
+    learned: 'O que descobriu ou que resposta está esperando?',
+    hint: 'Cite o artigo ou a conversa e explique o que entendeu. Se enviou uma pergunta, você pode mostrar o trecho relevante da mensagem e dizer o que aguarda.',
+  },
+};
 export default function TrainingAssessment({ api, date, time, technical, students, startDate, simulation, setDemoClock, queue, overdueReviews }) {
   const [week, selectWeek] = useState('');
   const latest = addCalendarDays(mondayOf(date), -7);
@@ -44,12 +59,12 @@ function StudentAssessment({ api, assessment, time, simulation, startDate, selec
   const waiting = !assessment.reviews.length && assessment.previous.some((item) => !item.review);
   return <>
     {released && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Sua reposição foi liberada. Combine a apresentação com o técnico para concluir sua avaliação.</p>}
-    {!released && waiting && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Você tem trabalho para apresentar. Revise suas fontes e esteja pronto para explicar o que aplicou.</p>}
+    {!released && waiting && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Você tem trabalho para apresentar. Separe seus registros e prepare-se para explicar o que fez e o próximo passo.</p>}
     {assessment.scheduled ? <>
       <div className="smg-grid">
         {TRAINING_EVIDENCE_WINDOWS.map((block) => {
           const entry = record?.evidence[block.id];
-          return <div key={block.id} className="smg-assessment-card">
+          return <div key={block.id} id={evidenceAnchor(block.id)} className="smg-assessment-card">
             <h4>{block.title} <span>{range(block)}</span></h4>
             {entry ? <Evidence entry={entry} {...{ api, record, block, simulation }} /> : (
               withinTrainingWindow(time, block)
@@ -61,10 +76,14 @@ function StudentAssessment({ api, assessment, time, simulation, startDate, selec
       </div>
       <div className="smg-assessment-card">
         <h4>Minha apresentação <span>{range(TRAINING_PRESENTATION)}</span></h4>
-        {record?.presentation ? <><p className="smg-text-good">Avaliação entregue às {trainingTime(record.presentation.at)}.</p>
-          <p>{record.presentedAt ? 'Apresentação confirmada pelo técnico.' : 'Mostre o trabalho e as duas evidências ao técnico.'}</p></> : <>
-          {!complete && <p className="smg-text-warn">Os dois registros com foto são exigidos para enviar a apresentação.</p>}
-          {open && complete && <PresentationForm key={assessment.today} {...{ api, simulation, refresh }} date={assessment.today} />}
+        {record?.presentation ? <><p className="smg-text-good">Roteiro entregue às {trainingTime(record.presentation.at)}.</p>
+          <p>{record.presentedAt ? 'Apresentação confirmada pelo técnico.' : 'Use o roteiro para apresentar ao técnico e aponte as evidências que ajudam a explicar seu trabalho.'}</p>
+          <PresentationSummary presentation={record.presentation} />
+          <PresentationEvidence record={record} />
+        </> : <>
+          <p className="smg-muted">Prepare um roteiro curto com o objetivo, o que você fez, o que observou e o próximo passo. Depois, explique ao técnico com suas próprias palavras.</p>
+          {!complete && <p className="smg-text-warn">Os dois registros com foto ou captura são exigidos para enviar a apresentação.</p>}
+          {open && complete && <PresentationForm key={assessment.today} {...{ api, simulation, refresh, record }} date={assessment.today} />}
           {!open && <p className="smg-muted">{time < TRAINING_PRESENTATION.start ? 'O formulário abre às 11h.' : 'O envio de hoje encerrou às 11h20.'}</p>}
         </>}
       </div>
@@ -84,21 +103,66 @@ function EvidenceForm({ api, simulation, block, date, refresh }) {
       {Object.entries(TRAINING_ACTIVITY).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
     </select></label>
     <label>O que você está fazendo e o que já encontrou?<textarea name="text" required minLength={12} maxLength={500} rows={2} /></label>
-    <label>Fonte consultada <input name="source" maxLength={500} required={activity === 'research'} placeholder="Link, livro ou material consultado" /></label>
-    <label>Foto do trabalho em andamento<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" required /></label>
-    <small>Mostre o protótipo, o caderno ou a tela do trabalho. O sistema grava o horário em que recebe o registro.</small>
+    <label>Fonte ou contato <input name="source" maxLength={500} minLength={activity === 'research' ? 4 : undefined} required={activity === 'research'} placeholder="Título, link ou canal do contato" /></label>
+    <label>Foto ou captura do trabalho em andamento<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required /></label>
+    <small>Mostre o protótipo, o caderno, o teste ou um trecho relevante da fonte ou da conversa. O sistema grava o horário em que recebe o registro.</small>
     <ActionButton primary type="submit"><Camera size={16} /> Registrar evidência</ActionButton>
   </ActionForm>;
 }
 
-function PresentationForm({ api, date, simulation, refresh }) {
+function PresentationForm({ api, date, simulation, refresh, record }) {
   const [id] = useState(() => crypto.randomUUID());
+  const [track, setTrack] = useState(record.evidence.second.activity);
+  const [contactStatus, setContactStatus] = useState('');
+  const guide = presentationGuides[track];
   return <ActionForm onAction={(form) => api.write({ action: 'training-submit', date, id, simulation, ...Object.fromEntries(form) })} onSuccess={refresh}>
-    <label>O que você fez na prática?<textarea name="delivered" rows={2} required minLength={3} maxLength={300} /></label>
-    <label>O que você descobriu e como conferiu?<textarea name="learned" rows={2} required minLength={3} maxLength={300} /></label>
-    <label>O que vai testar ou fazer a seguir?<textarea name="next" rows={2} required minLength={3} maxLength={300} /></label>
-    <ActionButton primary type="submit">Entregar avaliação</ActionButton>
+    <label>Atividade principal da apresentação<select name="track" value={track} onChange={(event) => setTrack(event.target.value)}>
+      {Object.entries(TRAINING_ACTIVITY).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+    </select></label>
+    <small>{guide.hint}</small>
+    <PresentationEvidence record={record} />
+    <label>{guide.startingPoint}<input name="startingPoint" required minLength={3} maxLength={240} /></label>
+    <label>{guide.delivered}<textarea name="delivered" rows={2} required minLength={3} maxLength={300} /></label>
+    <label>{guide.learned}<textarea name="learned" rows={2} required minLength={3} maxLength={300} /></label>
+    {track === 'research' && <>
+      <label>Situação do contato (opcional)<select name="contactStatus" value={contactStatus} onChange={(event) => setContactStatus(event.target.value)}>
+        <option value="">Sem contato para registrar</option>
+        {Object.entries(TRAINING_CONTACT_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      {contactStatus && <label>Registro do contato<textarea name="contactSummary" rows={2} required minLength={3} maxLength={400} placeholder="O que você perguntou ou qual resposta recebeu?" /></label>}
+    </>}
+    <label>Qual é o próximo passo?<textarea name="next" rows={2} required minLength={3} maxLength={300} /></label>
+    <ActionButton primary type="submit">Entregar roteiro</ActionButton>
   </ActionForm>;
+}
+
+function PresentationEvidence({ record }) {
+  const blocks = TRAINING_EVIDENCE_WINDOWS.filter((block) => record.evidence[block.id]);
+  if (!blocks.length) return null;
+  return <div className="smg-notebox">
+    <strong>Registros que acompanham o roteiro</strong>
+    <ul className="smg-stack">{blocks.map((block) => (
+      <li key={block.id}>
+        <a className="smg-link" href={'#' + evidenceAnchor(block.id)}>{block.title}</a> · {trainingTime(record.evidence[block.id].at)}
+      </li>
+    ))}</ul>
+  </div>;
+}
+
+function PresentationSummary({ presentation }) {
+  const guide = Object.hasOwn(presentationGuides, presentation.track) ? presentationGuides[presentation.track] : null;
+  return <dl className="smg-assessment-summary">
+    {guide && <>
+      <dt>Atividade principal</dt><dd>{TRAINING_ACTIVITY[presentation.track]}</dd>
+      <dt>{guide.startingPoint}</dt><dd>{presentation.startingPoint}</dd>
+    </>}
+    <dt>{guide?.delivered || 'Trabalho realizado'}</dt><dd>{presentation.delivered}</dd>
+    <dt>{guide?.learned || 'Descoberta e verificação'}</dt><dd>{presentation.learned}</dd>
+    {presentation.contact && <>
+      <dt>{TRAINING_CONTACT_STATUSES[presentation.contact.status]}</dt><dd>{presentation.contact.summary}</dd>
+    </>}
+    <dt>Próximo passo</dt><dd>{presentation.next}</dd>
+  </dl>;
 }
 
 function CoachAssessment({ api, assessment, students, startDate, simulation, selectWeek, refresh }) {
@@ -130,11 +194,7 @@ function PresentationDetails({ record, api, simulation }) {
       <strong>{block.title}</strong>
       <Evidence {...{ api, simulation, block, record }} entry={record.evidence[block.id]} />
     </div>)}
-    {record.presentation && <dl className="smg-assessment-summary">
-      <dt>Trabalho realizado</dt><dd>{record.presentation.delivered}</dd>
-      <dt>Descoberta e verificação</dt><dd>{record.presentation.learned}</dd>
-      <dt>Próximo passo</dt><dd>{record.presentation.next}</dd>
-    </dl>}
+    {record.presentation && <PresentationSummary presentation={record.presentation} />}
     {record.review && <div className="smg-notebox"><strong>{TRAINING_DECISIONS[record.review.decision]}</strong><p>{record.review.question}</p><p>{record.review.explanation}</p></div>}
   </>;
 }
@@ -145,7 +205,7 @@ function Evidence({ api, record, block, entry, simulation }) {
   return <div className="smg-assessment-evidence">
     <p><time dateTime={entry.at}>{trainingTime(entry.at)}</time> · {TRAINING_ACTIVITY[entry.activity]}</p>
     <p>{entry.text}</p>
-    {entry.source && <p>Fonte consultada · {entry.source}</p>}
+    {entry.source && <p>Fonte ou contato · {entry.source}</p>}
     <ActionButton aria-expanded={visible} onClick={() => setVisible(!visible)}><Camera size={15} /> {visible ? 'Ocultar foto' : 'Ver foto'}</ActionButton>
     {visible && <><ResourceState resource={photo} />{photo.data?.photo && <img src={photo.data.photo} alt={'Evidência do trabalho às ' + trainingTime(entry.at)} />}</>}
   </div>;

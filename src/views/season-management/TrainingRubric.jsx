@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, ClipboardCheck } from 'lucide-react';
 import { TRAINING_DECISIONS } from '../../utils/trainingAssessment';
-import { rubricBreakdown, rubricTotal, RUBRIC_CHECKS, RUBRIC_CRITERIA, RUBRIC_LEVELS } from '../../utils/trainingReview';
+import { rubricBreakdown, rubricTotal, RUBRIC_LEVELS, trainingRubric } from '../../utils/trainingReview';
 import { ActionButton, ActionForm } from './ManagementControls';
 
 export function RubricBreakdown({ items }) {
@@ -13,7 +13,7 @@ export function RubricBreakdown({ items }) {
 export function RubricResult({ grade, label }) {
   return <div className="smg-assessment-card">
     <h5>{label} <strong className="smg-text-good">{grade.xp > 0 && '+'}{grade.xp} XP</strong></h5>
-    <RubricBreakdown items={rubricBreakdown(grade.ratings, grade.checks)} />
+    <RubricBreakdown items={rubricBreakdown(grade.ratings, grade.checks, grade.rubric)} />
     {grade.question && <p><strong>Pergunta da avaliação</strong> {grade.question}</p>}
     {grade.feedback && <p className="smg-preline">{grade.feedback}</p>}
   </div>;
@@ -35,18 +35,37 @@ function ScoreButtons({ criterion: { id, label, detail }, rating, onChange }) {
   </fieldset>;
 }
 
-export function RubricForm({ onGrade, refresh, quick = false, nextStudent }) {
+const sampleQuestions = {
+  practical: 'O que esse teste mostrou e o que você vai verificar a seguir?',
+  research: 'O que essa fonte respondeu ou o que falta descobrir?',
+  daily: 'Qual foi o seu primeiro passo e como você registrou?',
+};
+
+export function RubricForm({ onGrade, refresh, quick = false, nextStudent, rubric }) {
   const [ratings, setRatings] = useState({});
   const [checks, setChecks] = useState([]);
+  const { criteria, checks: bonusChecks } = trainingRubric(rubric);
   return <ActionForm onAction={(form) => onGrade({
     ratings, checks, decision: form.get('decision'), feedback: form.get('feedback'),
     ...(quick && { question: form.get('question') }),
   })} onSuccess={(result, _form, submitter) => refresh(result, submitter?.value === 'next')}>
-    {quick && <label>Pergunta curta (opcional)
-      <input name="question" maxLength={240} placeholder="O que mudou no teste e como você conferiu?" />
-    </label>}
+    {quick && <>
+      <details className="smg-detail">
+        <summary>Como escolher a nota</summary>
+        <ul className="smg-stack">
+          <li><strong>0 XP</strong> · Não demonstrou o critério.</li>
+          <li><strong>2 XP</strong> · Demonstrou só parte do que o critério pede.</li>
+          <li><strong>5 XP</strong> · Cumpriu o critério e explicou com um exemplo do treino.</li>
+          <li><strong>7 XP</strong> · Justificou uma escolha ou fez uma conferência adicional.</li>
+          <li><strong>10 XP</strong> · Comparou alternativas ou verificou a conclusão e explicou a decisão.</li>
+        </ul>
+      </details>
+      <label>Pergunta curta (opcional)
+        <input name="question" maxLength={240} placeholder={sampleQuestions[rubric]} />
+      </label>
+    </>}
     <div className={'smg-rubric-grid' + (quick ? ' smg-rubric-grid--quick' : '')}>
-      {RUBRIC_CRITERIA.map((criterion) => {
+      {criteria.map((criterion) => {
         const { id, label, detail } = criterion;
         const select = (value) => setRatings((current) => ({ ...current, [id]: value }));
         return quick
@@ -61,7 +80,7 @@ export function RubricForm({ onGrade, refresh, quick = false, nextStudent }) {
       })}
     </div>
     <div className="smg-stack" role="group" aria-label="Itens adicionais da rubrica">
-      {RUBRIC_CHECKS.map(({ id, label, xp }) => <label key={id} className="smg-checkbox">
+      {bonusChecks.map(({ id, label, xp }) => <label key={id} className="smg-checkbox">
         <input name={id} type="checkbox" checked={checks.includes(id)}
           onChange={(event) => setChecks(event.target.checked ? [...checks, id] : checks.filter((checked) => checked !== id))} />
         {label} · +{xp} XP
@@ -74,7 +93,7 @@ export function RubricForm({ onGrade, refresh, quick = false, nextStudent }) {
     </label>
     <label>Devolutiva para o aluno (opcional)<textarea name="feedback" rows={2} maxLength={500} /></label>
     <div className="smg-split">
-      <output aria-live="polite" className="smg-rubric-total">{rubricTotal(ratings, checks)} XP na avaliação</output>
+      <output aria-live="polite" className="smg-rubric-total">{rubricTotal(ratings, checks, rubric)} XP na avaliação</output>
       <div className="smg-actions">
         {nextStudent && <ActionButton primary type="submit" value="next"><ArrowRight size={16} /> Salvar e abrir próximo aluno</ActionButton>}
         <ActionButton primary={!nextStudent} type="submit" value="save"><ClipboardCheck size={16} /> Finalizar e lançar XP</ActionButton>

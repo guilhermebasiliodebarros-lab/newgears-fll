@@ -3,6 +3,7 @@ import { Bell } from 'lucide-react';
 import { addCalendarDays, showDay } from '../../utils/seasonManagement';
 import { dailyReviewPhase, dailyReviewStudents } from '../../utils/dailyTrainingReview';
 import { TRAINING_DECISIONS } from '../../utils/trainingAssessment';
+import { dailyRubricFor } from '../../utils/trainingReview';
 import { ActionButton, ResourceState } from './ManagementControls';
 import { RubricForm, RubricResult } from './TrainingRubric';
 import { useManagementResource } from './useManagementResource';
@@ -114,7 +115,7 @@ export function CoachDailyReview({ api, today, time, simulation, students, queue
               <Details {...{ api, simulation, record }} />
             </details> : <p className="smg-muted">Nenhuma evidência foi enviada para este treino.</p>}
             {review ? <CompletedReview review={review} /> : person.canGrade && phase !== 'upcoming' &&
-              <RubricForm quick nextStudent={next?.name || (next ? 'Aluno' : '')}
+              <RubricForm quick rubric={dailyRubricFor(record?.presentation)} nextStudent={next?.name || (next ? 'Aluno' : '')}
                 onGrade={(input) => api.write({ action: 'training-day-grade', date, studentId: person.id, simulation, ...input })}
                 refresh={({ review: completed }, advance) => finishReview(completed, advance ? next : null)} />}
           </details>;

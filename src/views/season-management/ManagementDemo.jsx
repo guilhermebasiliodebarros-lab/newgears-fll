@@ -32,6 +32,8 @@ const reviewClock = [
   { value: DEMO_DAY + 'T12:16:00Z', label: '09h16 · Depois do prazo' },
   { value: DEMO_DAY + 'T12:40:00Z', label: '09h40 · Avaliação de ontem' },
   { value: DEMO_DAY + 'T12:55:00Z', label: '09h55 · Avaliação pendente' },
+  { value: DEMO_DAY + 'T13:15:00Z', label: '10h15 · Segundo registro' },
+  { value: DEMO_DAY + 'T14:10:00Z', label: '11h10 · Preparar apresentação' },
   { value: addCalendarDays(DEMO_DAY, 1) + 'T12:40:00Z', label: 'Dia seguinte · Reposição diária' },
   { value: addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T11:00:00Z', label: 'Segunda seguinte · Avaliação' },
   { value: addCalendarDays(mondayOf(DEMO_DAY), 14) + 'T11:00:00Z', label: 'Outra segunda · Reposição' },
@@ -104,7 +106,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
     })}</nav>
     <section className="smg-demo-main" aria-label="Prévia da equipe">
       {trainingScenario && <section className="smg-panel smg-split" aria-label="Cenário de teste">
-        <div><h2>Teste de prazo e XP</h2><p className="smg-muted">Alex de Teste tem uma tarefa com prazo às 09h15 e um treino de ontem pronto para avaliar com a rubrica.</p></div>
+        <div><h2>Teste de prazo e XP</h2><p className="smg-muted">Teste o prazo das 09h15 com Alex. Às 09h40, avalie a montagem do Alex e a pesquisa da Ana. Mude para o perfil Aluno para registrar o treino de hoje.</p></div>
         <label className="smg-select">Relógio da simulação<select value={simulatedClock} onChange={(event) => setSimulatedClock(event.target.value)}>
           {reviewClock.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select></label>

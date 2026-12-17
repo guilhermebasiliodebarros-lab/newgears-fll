@@ -225,11 +225,13 @@ async function checkDailyTrainingReviews() {
   assert.equal(xpAfterZero.data.xp, 0);
   assert.deepEqual(xpAfterZero.data.records.map(({ amount }) => amount), [0]);
   assert.equal(xpAfterZero.data.records[0].rubric[0].level, 'Não demonstrou');
+  assert.equal(xpAfterZero.data.records[0].rubric[0].label, 'Ponto de partida e objetivo');
 
   const olderGrade = {
     ...grade, date: '2027-02-16', checks: ['demonstrated'], question: 'Como conferiu a leitura do sensor?',
     ratings: { ...grade.ratings, evidence: 'expected', explanation: 'exceeded' },
   };
+  store.items[root + '/trainingAssessments/' + olderGrade.date + '__ana'] = { presentation: { track: 'research' } };
   const results = await Promise.all([call(olderGrade, { clock: late }), call(olderGrade, { clock: late })]);
   assert.deepEqual(results.map(({ data }) => data.review.grade.xp), [17, 17]);
   assert.equal(results[0].data.review.makeup, true);
@@ -239,11 +241,13 @@ async function checkDailyTrainingReviews() {
   const studentReview = (await call(null, { as: student, get: personalQuery, clock: late })).data.review;
   assert.equal(studentReview.grade.xp, 17);
   assert.equal(studentReview.grade.question, olderGrade.question);
+  assert.equal(studentReview.grade.rubric, 'research');
   assert.equal((await call(null, { as: other, get: personalQuery, clock: late })).data.review, null);
   assert.equal((await call(null, { as: other, get: { ...personalQuery, studentId: 'ana' }, clock: late })).status, 403);
   const { data: personal } = await call(null, { as: student, get: { section: 'xp' }, clock: late });
   assert.deepEqual(personal.records.map(({ amount }) => amount), [17, 0]);
   assert.deepEqual(personal.records[0].rubric.map(({ xp }) => xp), [0, 5, 0, 10, 0, 2]);
+  assert.equal(personal.records[0].rubric[2].label, 'Conclusão ou andamento da pesquisa');
   assert.equal('ranking' in personal, false);
 }
 
@@ -269,7 +273,10 @@ async function checkTrainingAssessments() {
   assert.equal((await call(presentation, { as: student, clock: clock('14:10') })).status, 409);
   assert.equal((await call({ ...checkpoint, block: 'second', id: 'receipt-2', activity: 'practical', source: '' }, { as: student, clock: clock('13:15') })).status, 200);
   assert.equal((await call(presentation, { as: student, clock: clock('14:20') })).status, 409);
-  assert.equal((await call(presentation, { as: student, clock: clock('14:10') })).status, 200);
+  assert.equal((await call({ ...presentation, track: 'practical' }, { as: student, clock: clock('14:10') })).status, 400);
+  const submitted = await call(presentation, { as: student, clock: clock('14:10') });
+  assert.equal(submitted.status, 200);
+  assert.equal(submitted.data.assessment.presentation.track, undefined);
   assert.equal((await call({ action: 'training-presented', date, studentId: 'ana' }, { clock: clock('14:11') })).status, 200);
   assert.equal((await call(review, { clock: clock('14:15') })).status, 409);
   assert.equal((await call(review, { as: student, clock: nextMonday })).status, 403);
@@ -282,6 +289,19 @@ async function checkTrainingAssessments() {
   const evidence = { section: 'training-photo', date, block: 'first', studentId: 'ana' };
   assert.equal((await call(null, { as: other, get: evidence })).status, 403);
   assert.equal((await call(null, { as: student, get: evidence })).data.photo, photo);
+
+  assert.equal((await call(checkpoint, { as: other, clock: clock('11:15') })).status, 200);
+  assert.equal((await call({ ...checkpoint, block: 'second', id: 'receipt-2' }, { as: other, clock: clock('13:15') })).status, 200);
+  const research = {
+    ...presentation, id: 'research-1', track: 'research', startingPoint: 'Como a luz pode alterar a leitura?',
+    delivered: 'Consultei um manual e escrevi à professora.', learned: 'Aguardo uma sugestão.', next: 'Comparar a luz em duas bancadas.',
+    contactStatus: 'sent', contactSummary: 'Perguntei como reduzir a interferência da luz.',
+  };
+  assert.equal((await call({ ...research, contactStatus: 'invalid' }, { as: other, clock: clock('14:10') })).status, 400);
+  const submittedResearch = await call(research, { as: other, clock: clock('14:10') });
+  assert.deepEqual(submittedResearch.data.assessment.presentation.contact, { status: 'sent', summary: research.contactSummary });
+  assert.equal(submittedResearch.data.assessment.presentation.startingPoint, research.startingPoint);
+  assert.deepEqual((await call(research, { as: other, clock: clock('14:25') })).data, submittedResearch.data);
 
   const weekly = { week: '2027-02-15', studentId: 'ana' };
   const advancedMonday = new Date('2027-03-01T11:00:00Z');
