@@ -24,7 +24,6 @@ export default defineConfig({
   define: { __GIRO_VOICE_WASM_URL__: JSON.stringify(voiceWasmURL), 'import.meta.env.VITE_APP_BUILD': JSON.stringify(new Date().toISOString()) },
   optimizeDeps: { include: ['@huggingface/transformers'] },
   worker: { format: 'es' },
-  base: "./",
   build: {
     rollupOptions: {
       output: {

@@ -2,7 +2,9 @@
 // prevents the React application (or one of its initial dependencies) from loading.
 import { installDiagnostics, reportClientIssue } from './services/clientDiagnostics';
 installDiagnostics();
-import('./main.jsx').catch((error) => {
+const standalonePreview = /^\/previa-2027\/?$/.test(window.location.pathname);
+const startup = standalonePreview ? import('./preview2027.jsx') : import('./main.jsx');
+startup.catch((error) => {
   reportClientIssue(error, { area: 'startup', kind: 'module-load' });
   console.error('[New Gears] Não foi possível iniciar o aplicativo.', error);
   const title = document.querySelector('[data-startup-title]');

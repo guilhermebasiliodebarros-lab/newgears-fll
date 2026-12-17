@@ -5,13 +5,6 @@ import { outlookPreviewBridge } from './outlookPreviewVite.js';
 export const mailTestDevPlugin = () => ({
   name: 'newgears-local-mail-test',
   configureServer(server) {
-    server.middlewares.use((req, _res, next) => {
-      const url = new URL(req.url, 'http://localhost');
-      if (url.pathname === '/previa-2027/' || url.pathname === '/previa-2027') {
-        req.url = '/test/fixtures/next-season.html' + url.search;
-      }
-      next();
-    });
     server.middlewares.use('/api/team-management/mail-test', async (req, res) => {
       const host = req.headers.host || '';
       const loopback = ['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
