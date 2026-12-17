@@ -89,7 +89,10 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
 
 function TrainingSchedule({ time, preview }) {
   return <section className="smg-panel smg-training-schedule" aria-label="Programação do treino">
-    <h3><Clock3 size={19} /> Programação da manhã</h3>
+    <div className="smg-split">
+      <h3><Clock3 size={19} /> Programação da manhã</h3>
+      <a className="smg-link" href="https://codex-previa-avaliacao-xp.newgears-fll.pages.dev/previa-2027/selecao/" target="_blank" rel="noopener"><BookOpen size={17} aria-hidden="true" /> Guia da seleção</a>
+    </div>
     {time && <p className="smg-schedule-clock"><time dateTime={time}>{time}</time> · {preview ? 'Horário simulado' : 'Horário de Brasília'}</p>}
     <ol className="smg-schedule">
       {TRAINING_BLOCKS.map((block) => {
