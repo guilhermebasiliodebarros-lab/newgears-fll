@@ -94,7 +94,7 @@
 .smg-schedule-now { display: inline-block; margin-inline-start: .45rem; padding: .05rem .35rem; border-radius: .3rem; background: #a8efc6; color: #0f2821; font-size: .73rem; font-weight: 730; }
 .smg-schedule .smg-assessment-slot { background: #273026; border: 1px solid #625a3b; border-radius: .7rem; padding: .65rem .6rem; }
 .smg-schedule .smg-assessment-slot strong, .smg-schedule .smg-assessment-slot .smg-time { color: var(--smg-warn); }
-.smg-assessment { scroll-margin-top: 5rem; }
+.smg-assessment, #avaliacao-diaria, #detalhes-da-avaliacao-diaria { scroll-margin-top: 5rem; }
 .smg-assessment :is(.smg-assessment-card, .smg-assessment-history, .smg-assessment-evidence) { display: grid; gap: .55rem; min-width: 0; align-content: start; }
 .smg-assessment-card { padding: .8rem; border: 1px solid var(--smg-edge); border-radius: .75rem; background: #102032; }
 .smg-assessment h4 { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; font-weight: 730; }

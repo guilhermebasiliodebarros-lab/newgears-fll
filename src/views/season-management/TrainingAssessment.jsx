@@ -1,43 +1,34 @@
 import { useState } from 'react';
 import { Camera, ClipboardCheck, Clock3 } from 'lucide-react';
 import { readInlineMedia } from '../../utils/inlineMedia';
-import { addCalendarDays, teamDay, TRAINING_PRESENTATION } from '../../utils/seasonManagement';
+import { addCalendarDays, TRAINING_PRESENTATION } from '../../utils/seasonManagement';
 import { isActiveStudent } from '../../utils/teamProcesses';
 import { mondayOf, TRAINING_ACTIVITY, TRAINING_DECISIONS, TRAINING_EVIDENCE_WINDOWS, TRAINING_PHOTO_MAX, trainingTime, withinTrainingWindow } from '../../utils/trainingAssessment';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import { useManagementResource } from './useManagementResource';
-import { DEMO_DAY } from './demoStore';
+import { demoTrainingTimes } from './demoStore';
+import { CoachDailyReview, StudentDailyReview } from './DailyTrainingReview';
 import { CoachWeeklyReview, StudentWeeklyReview } from './TrainingWeeklyReview';
 
 const range = ({ start, end }) => start + '–' + end;
-const demoTimes = [
-  [DEMO_DAY + 'T11:15:00Z', '08h15 · primeiro registro'],
-  [DEMO_DAY + 'T12:10:00Z', '09h10 · pausa'],
-  [DEMO_DAY + 'T13:15:00Z', '10h15 · segundo registro'],
-  [DEMO_DAY + 'T14:10:00Z', '11h10 · apresentação'],
-  [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · revisão'],
-];
-
-export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate, simulationNow }) {
+export default function TrainingAssessment({ api, date, time, technical, students, startDate, simulation, setDemoClock, queue, overdueReviews }) {
   const [week, selectWeek] = useState('');
-  const [demoNow, setDemoNow] = useState(demoTimes[1][0]);
-  const simulation = preview ? simulationNow || demoNow : undefined;
-  const viewDate = simulation ? teamDay(new Date(simulation)) : date;
-  const latest = addCalendarDays(mondayOf(viewDate), -7);
+  const latest = addCalendarDays(mondayOf(date), -7);
   const resource = useManagementResource(api, { section: 'training-assessment', week: week <= latest ? week : '', simulation, day: date }, Boolean(api && startDate));
   const assessment = resource.data;
-  const instant = simulation || now || assessment?.now;
-  const time = instant ? trainingTime(instant) : '';
 
   return <section id="avaliacao-do-treino" tabIndex={-1} className="smg-panel smg-assessment" aria-label="Avaliação do treino">
     <div className="smg-split">
-      <div><h3><ClipboardCheck size={19} /> Avaliação do treino</h3><p className="smg-muted">{technical ? 'Confira as apresentações das 11h às 11h20 e retome as pesquisas na semana seguinte.' : 'Apresente seu trabalho ao técnico das 11h às 11h20. Na semana seguinte, explique o que pesquisou e mostre como usou o resultado.'}</p></div>
-      {preview && !simulationNow && <label className="smg-select">Horário da avaliação na simulação
-        <select value={demoNow} onChange={(event) => { setDemoNow(event.target.value); selectWeek(''); }}>{demoTimes.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
+      <div><h3><ClipboardCheck size={19} /> Avaliação do treino</h3><p className="smg-muted">{technical ? 'Avalie o treino anterior pela manhã e confira as apresentações de hoje das 11h às 11h20.' : 'Revise o trabalho de ontem das 09h30 às 09h50. Apresente o trabalho de hoje ao técnico das 11h às 11h20.'}</p></div>
+      {setDemoClock && <label className="smg-select">Horário da avaliação na simulação
+        <select value={simulation} onChange={(event) => { setDemoClock(event.target.value); selectWeek(''); }}>{demoTrainingTimes.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
       </label>}
     </div>
     {!startDate && <p className="smg-callout">A data do primeiro treino ainda está em aberto.</p>}
     {startDate && !api && <p className="smg-callout">As evidências e avaliações ficam disponíveis pelo acesso autenticado da equipe.</p>}
+    {api && startDate && (technical
+      ? <CoachDailyReview {...{ api, time, simulation, students, queue }} pending={overdueReviews} today={date} Details={PresentationDetails} />
+      : <StudentDailyReview {...{ api, simulation, startDate }} today={date} />)}
     <ResourceState resource={resource} />
     {assessment && (technical
       ? <CoachAssessment {...{ api, assessment, students, startDate, simulation, selectWeek }} refresh={resource.refresh} />

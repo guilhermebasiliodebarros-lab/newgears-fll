@@ -15,6 +15,16 @@ export function managementFirestore(env) {
       });
       return (records || []).filter((item) => item.document).map((item) => decodeDocument(item.document));
     },
+    async dailyReviewDays(root) {
+      const records = await firestoreRequest(env, root + ':runQuery', {
+        method: 'POST',
+        body: JSON.stringify({ structuredQuery: {
+          from: [{ collectionId: 'trainingReviewDays' }],
+          select: { fields: [{ fieldPath: 'date' }, { fieldPath: 'completedIds' }] },
+        } }),
+      });
+      return (records || []).filter((item) => item.document).map((item) => decodeDocument(item.document));
+    },
     async weeklyReviews(root, { week, makeupStudentId } = {}) {
       const fieldPath = week ? 'week' : 'makeupStudentId';
       const op = week || makeupStudentId ? 'EQUAL' : 'GREATER_THAN';

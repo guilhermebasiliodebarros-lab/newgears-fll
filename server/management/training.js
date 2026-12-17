@@ -2,10 +2,12 @@ import { validDate } from '../../src/utils/teamProcesses.js';
 import { isManagementId, ManagementError } from '../../src/utils/seasonManagement.js';
 import { assessmentKey, assessmentPeriod, onAssessmentDay, TRAINING_EVIDENCE_WINDOWS, updateTrainingAssessment } from '../../src/utils/trainingAssessment.js';
 
-import { updateWeeklyReview, weeklyReviewKey, weeklyReviewXp } from '../../src/utils/trainingReview.js';
+import { updateWeeklyReview, weeklyReviewKey, trainingReviewXp } from '../../src/utils/trainingReview.js';
+import { assertDailyReviewDate, dailyReviewQueue, finalizeDailyReview, validDailyReviewDate } from '../../src/utils/dailyTrainingReview.js';
 
 const recordPath = (root, date, id) => root + '/trainingAssessments/' + assessmentKey(date, id);
 const reviewPath = (root, week, id) => root + '/trainingReviews/' + weeklyReviewKey(week, id);
+const dailyPath = (root, date) => root + '/trainingReviewDays/' + date;
 
 function selectStudent(technical, user, requested) {
   if (!technical && requested && requested !== user.studentId) throw new ManagementError('Esta avaliação pertence a outro aluno.', 403);
@@ -67,6 +69,51 @@ export async function saveTrainingAssessment(tx, context, input) {
   return { assessment: record };
 }
 
+export async function readDailyReview({ target, store, technical, user, today, profile, root, workspace }) {
+  const planning = workspace?.planningConfig;
+  if (target.get('section') === 'training-daily-queue') {
+    if (!technical) throw new ManagementError('A fila de avaliações é exclusiva do técnico.', 403);
+    if (!workspace || !validDate(profile.startDate) || today <= profile.startDate) return { days: [] };
+    const [students, dayReviews] = await Promise.all([store.list('students'), store.dailyReviewDays(root)]);
+    return { days: dailyReviewQueue({ students, dayReviews, today, startDate: profile.startDate, planning }) };
+  }
+
+  const date = target.get('date');
+  if (!validDailyReviewDate(date, today, profile.startDate)) throw new ManagementError('Escolha um treino anterior desta temporada.');
+  const id = technical ? '' : selectStudent(false, user, target.get('studentId'));
+  const [day, records] = await Promise.all([
+    store.get(dailyPath(root, date)),
+    technical ? store.assessments(root, date, date) : [],
+  ]);
+  if (!technical) return { review: day?.reviews?.[id] || null };
+  return { records, reviews: Object.values(day?.reviews || {}) };
+}
+
+async function recordReviewXp(tx, { profile, user, now }, review, student) {
+  const { recordId, entry, xp } = trainingReviewXp(review, student, { seasonId: profile.seasonId, actor: user.name, now });
+  const ledgerPath = 'xpRecords/' + recordId;
+  if (await tx.get(ledgerPath)) throw new ManagementError('Esta avaliação já tem um lançamento de XP. Confira o extrato.', 409);
+  if (entry.amount) tx.set('students/' + review.studentId, { xp }, true);
+  tx.set(ledgerPath, entry);
+}
+
+export async function saveDailyReview(tx, context, input) {
+  const { profile, root, user, technical, today, now, workspace } = context;
+  const id = selectStudent(technical, user, input.studentId);
+  const date = input.date;
+  if (!validDailyReviewDate(date, today, profile.startDate)) throw new ManagementError('Escolha um treino anterior desta temporada.');
+  const path = dailyPath(root, date);
+  const [student, previous] = await Promise.all([tx.get('students/' + id), tx.get(path)]);
+  if (!student || student.status === 'inactive') throw new ManagementError('Selecione um aluno ativo para a avaliação.', 409);
+  assertDailyReviewDate(date, { today, startDate: profile.startDate, planning: workspace.planningConfig, savedDay: previous });
+  const result = finalizeDailyReview(previous, input, { student: { ...student, id }, date, today, now });
+  if (result.changed) {
+    await recordReviewXp(tx, context, result.review, student);
+    tx.set(path, result.day);
+  }
+  return { review: result.review };
+}
+
 export async function saveWeeklyReview(tx, { profile, root, user, technical, today, now }, input) {
   const id = selectStudent(technical, user, input.studentId);
   if (!validDate(input.week)) throw new ManagementError('Informe a segunda-feira da semana avaliada.');
@@ -80,13 +127,7 @@ export async function saveWeeklyReview(tx, { profile, root, user, technical, tod
   const result = updateWeeklyReview(previous, input, {
     week: period.start, person: { id, name: student.name }, now, hasPresentation: assessments.some((record) => record?.presentation),
   });
-  if (result.award) {
-    const { recordId, entry, xp } = weeklyReviewXp(result.review, student, { seasonId: profile.seasonId, actor: user.name, now });
-    const ledgerPath = 'xpRecords/' + recordId;
-    if (await tx.get(ledgerPath)) throw new ManagementError('Esta avaliação já tem um lançamento de XP. Confira o extrato.', 409);
-    tx.set('students/' + id, { xp }, true);
-    tx.set(ledgerPath, entry);
-  }
+  if (result.award) await recordReviewXp(tx, { profile, user, now }, result.review, student);
   if (result.changed) tx.set(path, result.review);
   return { review: result.review };
 }

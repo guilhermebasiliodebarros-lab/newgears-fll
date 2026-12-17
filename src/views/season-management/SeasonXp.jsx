@@ -4,6 +4,7 @@ import { TASK_XP, xpProgress } from '../../utils/seasonXp';
 import { adjustStudentXp, undoStudentXp } from '../../services/studentXp';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import { useManagementResource } from './useManagementResource';
+import { RubricBreakdown } from './TrainingRubric';
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', timeZone: 'America/Sao_Paulo' });
 
@@ -48,6 +49,9 @@ function Statement({ records, service, refresh }) {
         <span className="smg-muted">{Number.isFinite(date.getTime()) && dateFormat.format(date)} · {entry.sourceLabel || 'Ajuste'}{entry.undone && ' · Estornado'}</span>
         {entry.reason && <p>{entry.reason}</p>}</div>
         <strong className={entry.amount < 0 ? 'smg-text-warn' : 'smg-text-good'}>{entry.amount > 0 && '+'}{entry.amount} XP</strong></div>
+        {entry.rubric?.length > 0 && <details className="smg-detail">
+          <summary>XP por critério</summary><RubricBreakdown items={entry.rubric} />
+        </details>}
         {service && entry.source === 'manual' && !entry.undone && (undo === entry.id ?
           <ActionForm onAction={() => undoStudentXp({ ...service, recordId: entry.id })} onSuccess={() => { setUndo(''); refresh(); }}>
             <div className="smg-actions"><ActionButton type="submit">Confirmar estorno</ActionButton><ActionButton onClick={() => setUndo('')}>Cancelar</ActionButton></div>

@@ -292,6 +292,75 @@ async function checkTrainingDemo(browser, base) {
   }
 }
 
+async function checkDailyTrainingDemo(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 860 }, reducedMotion: 'reduce' });
+  const errors = [];
+  try {
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === base && !url.pathname.startsWith('/api/')) return route.continue();
+      errors.push('Chamada externa no teste de avaliação diária: ' + url.pathname);
+      return route.abort();
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.setDefaultTimeout(11000);
+    await page.goto(base + '/previa-2027/?testar=avaliacao');
+    const time = page.getByLabel('Relógio da simulação');
+    const panel = page.getByRole('region', { name: 'Avaliação do dia anterior', exact: true });
+    const notice = page.getByRole('button', { name: 'Ver avaliações pendentes', exact: true });
+    await panel.getByText('A avaliação de ontem abre às 09h30.', { exact: true }).waitFor();
+    assert.equal(await notice.count(), 0);
+    await time.selectOption({ label: '09h40 · Avaliação de ontem' });
+    const schedule = page.getByRole('region', { name: 'Programação do treino' });
+    await schedule.locator('[aria-current="time"]').getByText('09:30–09:50', { exact: true }).waitFor();
+    await panel.getByText('Alex de Teste · Aguardando avaliação', { exact: true }).click();
+    await panel.getByRole('button', { name: 'Finalizar e lançar XP', exact: true }).waitFor();
+    assert.equal(await notice.count(), 0);
+
+    await time.selectOption({ label: '09h55 · Avaliação pendente' });
+    await notice.click();
+    const pending = panel.getByRole('region', { name: 'Avaliações pendentes', exact: true });
+    await pending.getByText('Treino de 16/02/2027 · 4 alunos', { exact: true }).waitFor();
+    await time.selectOption({ label: 'Dia seguinte · Reposição diária' });
+    const selection = panel.getByLabel('Dia do treino avaliado', { exact: true });
+    await pending.getByRole('button', { name: 'Repor treino de 16/02/2027', exact: true }).waitFor();
+    assert.equal(await selection.inputValue(), '2027-02-17');
+    await pending.getByRole('button', { name: 'Repor treino de 16/02/2027', exact: true }).click();
+    const alex = panel.locator('details').filter({ has: page.getByText('Alex de Teste · Aguardando avaliação', { exact: true }) });
+    await alex.locator('summary').first().click();
+    await alex.getByLabel('Pesquisa e fontes', { exact: true }).selectOption('missing');
+    await alex.getByLabel('Evidências do treino', { exact: true }).selectOption('expected');
+    await alex.getByLabel('Aplicação prática', { exact: true }).selectOption('above');
+    await alex.getByLabel('Explicação com as próprias palavras', { exact: true }).selectOption('exceeded');
+    await alex.getByLabel(/Demonstrou um teste ou uma montagem na hora/).check();
+    await alex.getByText('24 XP na avaliação', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await alex.getByRole('button', { name: 'Finalizar e lançar XP', exact: true }).click();
+    await panel.getByText('Alex de Teste · +24 XP', { exact: true }).waitFor();
+    await pending.getByText('Treino de 16/02/2027 · 3 alunos', { exact: true }).waitFor();
+
+    await page.getByLabel('Perfil', { exact: true }).selectOption('student');
+    assert.equal(await notice.count(), 0);
+    const personal = page.getByRole('region', { name: 'Minha avaliação diária', exact: true });
+    await personal.getByLabel('Consultar outro treino').fill('2027-02-16');
+    await personal.getByText('Avaliação concluída em reposição', { exact: false }).waitFor();
+    await page.getByRole('navigation', { name: 'Áreas da prévia' }).getByRole('button', { name: 'Meu XP', exact: true }).click();
+    const xp = page.getByRole('region', { name: 'Progresso individual' });
+    await xp.getByText('24 XP', { exact: true }).waitFor();
+    await xp.getByText('XP por critério', { exact: true }).click();
+    await xp.getByText('Não demonstrou · 0 XP', { exact: true }).waitFor();
+    await xp.getByText('Superou o esperado · 10 XP', { exact: true }).waitFor();
+    assert.equal(await xp.getByText('Treino de 16/02/2027', { exact: true }).count(), 1);
+    await page.getByLabel('Aluno', { exact: true }).selectOption('ana');
+    await xp.getByRole('heading', { name: 'Ana Costa', exact: true }).waitFor();
+    assert.equal(await xp.getByText('Treino de 16/02/2027', { exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
 async function run() {
   const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined, headless: true });
   const base = process.env.MANAGEMENT_TEST_BASE || 'http://127.0.0.1:5173';
@@ -709,8 +778,9 @@ async function run() {
     assert.deepEqual(external, []);
     await checkSeasonNavigation(browser, base);
     await checkTrainingDemo(browser, base);
+    await checkDailyTrainingDemo(browser, base);
     await checkPreviewLayout(browser, base);
-  console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, os prazos com horário, a reposição, o XP privado, o e-mail simulado e a virada passaram.');
+  console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, os prazos, as avaliações diária e semanal, a reposição, o XP privado, o e-mail simulado e a virada passaram.');
   } finally { await browser.close(); }
 }
 

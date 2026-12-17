@@ -1,8 +1,9 @@
-import { dailyContent, emptyMemberManagement, managementEmail, managementEmailList, memberConductView, occurrenceEmail, occurrenceRecipients, occurrenceWindow, teamDay, updateConduct } from '../../utils/seasonManagement';
-import { assessmentKey, assessmentPeriod, onAssessmentDay, TRAINING_COACH_ACTIONS, TRAINING_STUDENT_ACTIONS, updateTrainingAssessment } from '../../utils/trainingAssessment';
+import { addCalendarDays, dailyContent, emptyMemberManagement, managementEmail, managementEmailList, memberConductView, occurrenceEmail, occurrenceRecipients, occurrenceWindow, teamDay, updateConduct } from '../../utils/seasonManagement';
+import { assessmentKey, assessmentPeriod, mondayOf, onAssessmentDay, TRAINING_COACH_ACTIONS, TRAINING_STUDENT_ACTIONS, updateTrainingAssessment } from '../../utils/trainingAssessment';
 import { validDate } from '../../utils/teamProcesses';
 import { xpRanking, xpStatement } from '../../utils/seasonXp';
-import { updateWeeklyReview, weeklyReviewKey, weeklyReviewXp, WEEKLY_REVIEW_ACTIONS } from '../../utils/trainingReview';
+import { updateWeeklyReview, weeklyReviewKey, trainingReviewXp, WEEKLY_REVIEW_ACTIONS } from '../../utils/trainingReview';
+import { assertDailyReviewDate, dailyReviewQueue, finalizeDailyReview } from '../../utils/dailyTrainingReview';
 import { browserStorage, createBrowserStorage } from '../../utils/browserStorage';
 
 export const DEMO_DAY = '2027-02-17';
@@ -13,8 +14,16 @@ export const demoStorage = createBrowserStorage(() => window.sessionStorage);
 const key = 'newgears-previa-temporada-v1';
 const managementDraftKey = 'newgears-previa-2027-emails-da-gestao';
 const coach = { uid: 'tecnico-teste', name: 'Técnico de teste' };
-const assessmentPlanning = { trainingDays: [1, 3] };
-const sampleAssessmentDay = '2027-02-15';
+const sampleReviewDates = ['2027-02-15', '2027-02-16'];
+export const demoTrainingTimes = [
+  [DEMO_DAY + 'T11:15:00Z', '08h15 · primeiro registro'],
+  [DEMO_DAY + 'T12:10:00Z', '09h10 · pausa'],
+  [DEMO_DAY + 'T12:40:00Z', '09h40 · avaliação de ontem'],
+  [DEMO_DAY + 'T12:55:00Z', '09h55 · avaliação pendente'],
+  [DEMO_DAY + 'T13:15:00Z', '10h15 · segundo registro'],
+  [DEMO_DAY + 'T14:10:00Z', '11h10 · apresentação'],
+  [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · revisão'],
+];
 const assessmentClock = (value) => {
   const instant = new Date(value);
   return Number.isFinite(instant.getTime()) ? instant.toISOString() : DEMO_DAY + 'T12:10:00Z';
@@ -46,16 +55,17 @@ const seed = (trainingScenario) => ({
   taskDocuments: Object.fromEntries([['ana', 980], ['leo', 1320], ['bia', 680]].map(([studentId, amount]) => [
     'xpRecords/inicial-' + studentId, { studentId, amount, source: 'initial', sourceLabel: 'Saldo de demonstração', seasonId: DEMO_SEASON.id, createdAt: '2027-02-01T10:00:00Z' },
   ])),
-  days: {}, trainingReviews: {}, trainingPhotos: {}, inbox: [], competition: { title: '', program: '', rules: '' }, activated: false,
-  trainingAssessments: trainingScenario ? {
-    [assessmentKey(sampleAssessmentDay, DEMO_REVIEW_STUDENT.id)]: {
-      id: assessmentKey(sampleAssessmentDay, DEMO_REVIEW_STUDENT.id), date: sampleAssessmentDay, studentId: DEMO_REVIEW_STUDENT.id, studentName: DEMO_REVIEW_STUDENT.name,
-      evidence: {}, presentedAt: sampleAssessmentDay + 'T14:15:00Z',
-      presentation: { id: 'apresentacao-de-teste', at: sampleAssessmentDay + 'T14:10:00Z', delivered: 'Comparei leituras em duas posições do sensor.',
+  days: {}, trainingReviews: {}, trainingReviewDays: {}, trainingPhotos: {}, inbox: [], competition: { title: '', program: '', rules: '' }, activated: false,
+  trainingAssessments: trainingScenario ? Object.fromEntries(sampleReviewDates.map((date) => {
+    const id = assessmentKey(date, DEMO_REVIEW_STUDENT.id);
+    return [id, {
+      id, date, studentId: DEMO_REVIEW_STUDENT.id, studentName: DEMO_REVIEW_STUDENT.name,
+      evidence: {}, presentedAt: date + 'T14:15:00Z',
+      presentation: { id: 'apresentacao-de-teste', at: date + 'T14:10:00Z', delivered: 'Comparei leituras em duas posições do sensor.',
         learned: 'A luz ambiente afetou a leitura. Conferi no manual e repeti cinco vezes na mesma bancada.',
         next: 'Testar a montagem sob a mesma luz com outra distância.' },
-    },
-  } : {},
+    }];
+  })) : {},
 });
 
 function readInitial(storageKey, trainingScenario) {
@@ -69,7 +79,9 @@ function readInitial(storageKey, trainingScenario) {
         return sample?.xp ? { ...person, xp: sample.xp } : person;
       });
       const sampleStatements = value.activated ? {} : defaults.taskDocuments;
+      const sampleTraining = value.activated ? {} : defaults.trainingAssessments;
       return { ...defaults, ...value, students, taskDocuments: { ...sampleStatements, ...value.taskDocuments },
+        trainingAssessments: { ...sampleTraining, ...value.trainingAssessments },
         entries: value.entries ?? (value.activated ? [] : defaults.entries), events: value.events ?? (value.activated ? [] : defaults.events) };
     }
   } catch { /* Simulations can run with browser storage disabled. */ }
@@ -97,6 +109,8 @@ function withManagementDraft(model, draftKey) {
 }
 
 export function createDemoStore(trainingScenario = false) {
+  const assessmentPlanning = { trainingDays: trainingScenario ? [1, 2, 3, 4, 5] : [1, 3] };
+  const dailyStart = trainingScenario ? sampleReviewDates[1] : DEMO_SEASON.startDate;
   const storageKey = trainingScenario ? key + '-avaliacao' : key;
   const draftKey = trainingScenario ? managementDraftKey + '-avaliacao' : managementDraftKey;
   let state = readInitial(storageKey, trainingScenario);
@@ -117,6 +131,23 @@ export function createDemoStore(trainingScenario = false) {
         const photo = state.trainingPhotos[assessmentKey(query.date, studentId) + '/' + query.block];
         if (!photo) throw new Error('A foto não foi encontrada.');
         return { photo };
+      }
+      if (query.section === 'training-daily-queue') {
+        if (!technical) throw new Error('A fila de avaliações é exclusiva do técnico.');
+        const today = teamDay(new Date(assessmentClock(query.simulation)));
+        return { days: dailyReviewQueue({
+          students: state.students, dayReviews: Object.values(state.trainingReviewDays),
+          today, startDate: dailyStart, planning: assessmentPlanning,
+        }) };
+      }
+      if (query.section === 'training-daily-review') {
+        if (!technical && query.studentId && query.studentId !== studentId) throw new Error('Esta avaliação pertence a outro aluno.');
+        const reviews = state.trainingReviewDays[query.date]?.reviews || {};
+        if (!technical) return { review: reviews[studentId] || null };
+        return {
+          records: Object.values(state.trainingAssessments).filter((item) => item.date === query.date),
+          reviews: Object.values(reviews),
+        };
       }
       if (query.section === 'training-assessment') {
         if (!technical && query.studentId && query.studentId !== studentId) throw new Error('Esta avaliação pertence a outro aluno.');
@@ -161,11 +192,32 @@ export function createDemoStore(trainingScenario = false) {
       return mail;
     }
 
+    function awardReview(draft, review, person, now) {
+      const { recordId, entry, xp } = trainingReviewXp(review, person, { seasonId: DEMO_SEASON.id, actor: coach.name, now });
+      draft.taskDocuments['xpRecords/' + recordId] = entry;
+      person.xp = xp;
+    }
+
     const write = async (input) => {
       assertDemoRole(technical, input.action);
       const draft = structuredClone(withManagementDraft(state, draftKey));
       const studentId = matchedId(input);
       const person = draft.students.find((item) => item.id === studentId);
+      if (input.action === 'training-day-grade') {
+        const now = assessmentClock(input.simulation);
+        const today = teamDay(new Date(now));
+        const date = input.date;
+        const savedDay = draft.trainingReviewDays[date];
+        assertDailyReviewDate(date, { today, startDate: dailyStart, planning: assessmentPlanning, savedDay });
+        if (!person || person.status === 'inactive') throw new Error('Selecione um aluno ativo para a avaliação.');
+        const result = finalizeDailyReview(savedDay, input, { student: person, date, today, now });
+        if (result.changed) {
+          awardReview(draft, result.review, person, now);
+          draft.trainingReviewDays[date] = result.day;
+          changed(save(draft));
+        }
+        return { review: result.review };
+      }
       if (WEEKLY_REVIEW_ACTIONS.includes(input.action)) {
         const now = assessmentClock(input.simulation);
         const period = assessmentPeriod(teamDay(new Date(now)), DEMO_SEASON.startDate, input.week);
@@ -173,11 +225,7 @@ export function createDemoStore(trainingScenario = false) {
         const id = weeklyReviewKey(period.start, studentId);
         const hasPresentation = period.dates.some((day) => draft.trainingAssessments[assessmentKey(day, studentId)]?.presentation);
         const result = updateWeeklyReview(draft.trainingReviews[id], input, { week: period.start, person, now, hasPresentation });
-        if (result.award) {
-          const { recordId, entry, xp } = weeklyReviewXp(result.review, person, { seasonId: DEMO_SEASON.id, actor: coach.name, now });
-          draft.taskDocuments['xpRecords/' + recordId] = entry;
-          person.xp = xp;
-        }
+        if (result.award) awardReview(draft, result.review, person, now);
         if (result.changed) {
           draft.trainingReviews[id] = result.review;
           changed(save(draft));

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { handleManagementRequest } from '../server/management/api.js';
 import { activeManagementProfile, nextManagementProfile, occurrenceWindow, teamDay } from '../src/utils/seasonManagement.js';
+import { dailyReviewPhase } from '../src/utils/dailyTrainingReview.js';
 
 const date = '2027-02-17';
 const now = new Date(date + 'T13:00:00Z');
@@ -24,6 +25,7 @@ function inMemoryStore(initial) {
     items, get,
     list: (path) => Object.keys(items).filter((key) => key.startsWith(path + '/') && !key.slice(path.length + 1).includes('/')).map(get),
     xpHistory: () => Object.keys(items).filter((path) => path.startsWith('xpRecords/')).map(get),
+    dailyReviewDays: (root) => Object.keys(items).filter((path) => path.startsWith(root + '/trainingReviewDays/')).map(get),
     weeklyReviews: (root, { week, makeupStudentId } = {}) => Object.keys(items).filter((path) => path.startsWith(root + '/trainingReviews/')).map(get)
       .filter((record) => week ? record.week === week : record.makeupStudentId && (!makeupStudentId || record.makeupStudentId === makeupStudentId)),
     byDay: (path, day) => Object.keys(items).filter((key) => key.startsWith(path + '/days/' + day + '__')).map(get),
@@ -75,6 +77,7 @@ export async function runSeasonManagementTests() {
   assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], date).nextExpiry, '2027-02-18');
   assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], '2027-02-18').count, 0);
   await checkTrainingAssessments();
+  await checkDailyTrainingReviews();
 
   const store = inMemoryStore(initialState());
   const requests = [];
@@ -184,6 +187,59 @@ export async function runSeasonManagementTests() {
   const history = await backdate(null, { get: { section: 'conduct', studentId: 'ana' } });
   assert.equal(history.data.member.cases[0].through, '2027-02-08');
   assert.equal(backdated.items[root + '/members/ana'].cases[0].status, 'open');
+}
+
+async function checkDailyTrainingReviews() {
+  const store = inMemoryStore(initialState());
+  store.items[workspacePath].planningConfig.trainingDays = [1, 2, 3, 4, 5];
+  store.items['students/other'].joinedAt = '2027-02-18T11:00:00Z';
+  const call = harness(store);
+  const clock = (day, time) => new Date(day + 'T' + time + ':00Z');
+  const before = clock('2027-02-18', '12:29');
+  const regular = clock('2027-02-18', '12:30');
+  const late = clock('2027-02-19', '11:30');
+  const queue = { section: 'training-daily-queue' };
+  const grade = {
+    action: 'training-day-grade', studentId: 'ana', date, decision: 'validated', checks: [],
+    ratings: { research: 'missing', evidence: 'missing', practice: 'missing', explanation: 'missing' },
+  };
+  assert.equal(dailyReviewPhase(date, '2027-02-18', '09:29'), 'upcoming');
+  assert.equal(dailyReviewPhase(date, '2027-02-18', '09:30'), 'open');
+  assert.equal(dailyReviewPhase(date, '2027-02-18', '09:50'), 'pending');
+  assert.equal(dailyReviewPhase(date, '2027-02-19', '08:30'), 'pending');
+  const scheduled = (await call(null, { get: queue, clock: regular })).data.days;
+  assert.equal(scheduled.find((item) => item.date === date).remaining, 1);
+  assert.equal(scheduled.some((item) => item.date === '2027-02-14'), false);
+  assert.equal((await call(null, { as: student, get: queue, clock: regular })).status, 403);
+  assert.equal((await call(grade, { clock: before })).status, 409);
+  assert.equal((await call(grade, { as: student, clock: regular })).status, 403);
+  assert.equal((await call({ ...grade, studentId: 'other' }, { clock: regular })).status, 409);
+  assert.equal((await call({ ...grade, date: '2027-02-18' }, { clock: regular })).status, 400);
+  const zero = await call(grade, { clock: regular });
+  assert.equal(zero.status, 200);
+  assert.equal(zero.data.review.grade.xp, 0);
+  assert.equal(zero.data.review.makeup, false);
+  assert.equal((await call(null, { get: queue, clock: regular })).data.days.find((item) => item.date === date).remaining, 0);
+  assert.equal((await call(grade, { clock: regular })).status, 200);
+  const xpAfterZero = await call(null, { as: student, get: { section: 'xp' }, clock: regular });
+  assert.equal(xpAfterZero.data.xp, 0);
+  assert.deepEqual(xpAfterZero.data.records.map(({ amount }) => amount), [0]);
+  assert.equal(xpAfterZero.data.records[0].rubric[0].level, 'Não demonstrou');
+
+  const olderGrade = { ...grade, date: '2027-02-16', checks: ['demonstrated'], ratings: { ...grade.ratings, evidence: 'expected', explanation: 'exceeded' } };
+  const results = await Promise.all([call(olderGrade, { clock: late }), call(olderGrade, { clock: late })]);
+  assert.deepEqual(results.map(({ data }) => data.review.grade.xp), [17, 17]);
+  assert.equal(results[0].data.review.makeup, true);
+  assert.equal(store.items['students/ana'].xp, 17);
+  assert.equal((await call({ ...olderGrade, checks: [] }, { clock: late })).status, 409);
+  const personalQuery = { section: 'training-daily-review', date: olderGrade.date };
+  assert.equal((await call(null, { as: student, get: personalQuery, clock: late })).data.review.grade.xp, 17);
+  assert.equal((await call(null, { as: other, get: personalQuery, clock: late })).data.review, null);
+  assert.equal((await call(null, { as: other, get: { ...personalQuery, studentId: 'ana' }, clock: late })).status, 403);
+  const { data: personal } = await call(null, { as: student, get: { section: 'xp' }, clock: late });
+  assert.deepEqual(personal.records.map(({ amount }) => amount), [17, 0]);
+  assert.deepEqual(personal.records[0].rubric.map(({ xp }) => xp), [0, 5, 0, 10, 0, 2]);
+  assert.equal('ranking' in personal, false);
 }
 
 async function checkTrainingAssessments() {

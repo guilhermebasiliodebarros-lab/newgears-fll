@@ -1,9 +1,9 @@
-import { addCalendarDays, dailyContent, isManagementId, ManagementError, managementText, teamTime, TRAINING_PRESENTATION } from './seasonManagement.js';
+import { addCalendarDays, dailyContent, isManagementId, ManagementError, managementText, PREVIOUS_TRAINING_REVIEW, teamTime, TRAINING_PRESENTATION } from './seasonManagement.js';
 import { buildRotationSchedule, validDate } from './teamProcesses.js';
 
 export const TRAINING_EVIDENCE_WINDOWS = [
   { id: 'first', title: 'Primeiro registro', start: '07:15', end: '09:00' },
-  { id: 'second', title: 'Segundo registro', start: '09:30', end: '11:00' },
+  { id: 'second', title: 'Segundo registro', start: PREVIOUS_TRAINING_REVIEW.end, end: '11:00' },
 ];
 export const TRAINING_PHOTO_MAX = 180000;
 export const TRAINING_STUDENT_ACTIONS = ['training-evidence', 'training-submit'];

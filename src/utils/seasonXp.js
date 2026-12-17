@@ -49,8 +49,9 @@ export function xpStatement(entries, studentId, seasonId, technical) {
   return entries.filter((entry) => entry.studentId === studentId && entry.seasonId === seasonId)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, 30)
-    .map(({ id, amount, source, sourceLabel, reason, createdAt, undoneAt, notifyStudent }) => ({
+    .map(({ id, amount, source, sourceLabel, reason, createdAt, undoneAt, notifyStudent, rubric }) => ({
       id, amount, source, sourceLabel, createdAt, undone: Boolean(undoneAt),
       reason: technical || amount > 0 || notifyStudent ? reason || '' : '',
+      ...(Array.isArray(rubric) && { rubric }),
     }));
 }

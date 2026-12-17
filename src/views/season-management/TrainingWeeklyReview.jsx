@@ -1,10 +1,9 @@
-import { useState } from 'react';
-import { ClipboardCheck } from 'lucide-react';
 import { addCalendarDays, showDay } from '../../utils/seasonManagement';
 import { mondayOf, TRAINING_DECISIONS } from '../../utils/trainingAssessment';
 import { isActiveStudent } from '../../utils/teamProcesses';
-import { rubricTotal, RUBRIC_CHECKS, RUBRIC_CRITERIA, RUBRIC_LEVELS, weeklyReviewLabel } from '../../utils/trainingReview';
+import { weeklyReviewLabel } from '../../utils/trainingReview';
 import { ActionButton, ActionForm } from './ManagementControls';
+import { RubricForm, RubricResult } from './TrainingRubric';
 
 function ReviewWeeks({ assessment, startDate, selectWeek }) {
   const { week, end, today } = assessment;
@@ -18,58 +17,6 @@ function ReviewWeeks({ assessment, startDate, selectWeek }) {
   </div>;
 }
 
-function ReviewResult({ review }) {
-  const { grade } = review;
-  return <div className="smg-assessment-card">
-    <h5>{weeklyReviewLabel(review)} <strong className="smg-text-good">+{grade.xp} XP</strong></h5>
-    <dl className="smg-rubric-breakdown">
-      {RUBRIC_CRITERIA.map(({ id, label }) => {
-        const level = RUBRIC_LEVELS[grade.ratings[id]];
-        return <div key={id}><dt>{label}</dt><dd>{level.label} · {level.xp} XP</dd></div>;
-      })}
-      {RUBRIC_CHECKS.filter(({ id }) => grade.checks.includes(id)).map(({ id, label, xp }) =>
-        <div key={id}><dt>{label}</dt><dd>+{xp} XP</dd></div>)}
-    </dl>
-    {grade.feedback && <p className="smg-preline">{grade.feedback}</p>}
-  </div>;
-}
-
-function RubricForm({ write, refresh }) {
-  const [ratings, setRatings] = useState({});
-  const [checks, setChecks] = useState([]);
-  return <ActionForm onAction={(form) => write('training-week-grade', {
-    ratings, checks, decision: form.get('decision'), feedback: form.get('feedback'),
-  })} onSuccess={refresh}>
-    <div className="smg-rubric-grid">
-      {RUBRIC_CRITERIA.map(({ id, label, detail }) =>
-        <label key={id}>{label}
-          <small>{detail}</small>
-          <select aria-label={label} name={id} required value={ratings[id] || ''} onChange={(event) => setRatings({ ...ratings, [id]: event.target.value })}>
-            <option value="">Escolher nível</option>
-            {Object.entries(RUBRIC_LEVELS).map(([value, level]) => <option key={value} value={value}>{level.label} · {level.xp} XP</option>)}
-          </select>
-        </label>)}
-    </div>
-    <div className="smg-stack" role="group" aria-label="Itens adicionais da rubrica">
-      {RUBRIC_CHECKS.map(({ id, label, xp }) => <label key={id} className="smg-checkbox">
-        <input name={id} type="checkbox" checked={checks.includes(id)}
-          onChange={(event) => setChecks(event.target.checked ? [...checks, id] : checks.filter((checked) => checked !== id))} />
-        {label} · +{xp} XP
-      </label>)}
-    </div>
-    <label>Resultado da revisão
-      <select name="decision" aria-label="Resultado da revisão" defaultValue="validated">
-        {Object.entries(TRAINING_DECISIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-    </label>
-    <label>Devolutiva para o aluno (opcional)<textarea name="feedback" rows={2} maxLength={500} /></label>
-    <div className="smg-split">
-      <output aria-live="polite" className="smg-rubric-total">{rubricTotal(ratings, checks)} XP na avaliação</output>
-      <ActionButton primary type="submit"><ClipboardCheck size={16} /> Finalizar e lançar XP</ActionButton>
-    </div>
-  </ActionForm>;
-}
-
 function ReviewRow({ api, simulation, refresh, week, studentId, name, review, records, active, Details }) {
   const write = (action, input) => api.write({ action, week, studentId, simulation, ...input });
   const hasWork = records.length > 0;
@@ -80,14 +27,14 @@ function ReviewRow({ api, simulation, refresh, week, studentId, name, review, re
       <Details {...{ api, simulation, record }} />
     </details>)}
     {!hasWork && <p className="smg-muted">Nenhuma avaliação diária entregue para essa semana.</p>}
-    {review?.grade ? <ReviewResult review={review} /> : active && <>
+    {review?.grade ? <RubricResult grade={review.grade} label={weeklyReviewLabel(review)} /> : active && <>
       {review?.status === 'absent' ? <ActionForm onAction={() => write('training-week-release')} onSuccess={refresh}>
         <ActionButton primary type="submit">Liberar reposição</ActionButton>
       </ActionForm> : <>
         <ActionForm onAction={() => write('training-week-absent')} onSuccess={refresh}>
           <ActionButton type="submit">Registrar falta</ActionButton>
         </ActionForm>
-        {(hasWork || review?.status === 'released') && <RubricForm {...{ write, refresh }} />}
+        {(hasWork || review?.status === 'released') && <RubricForm onGrade={(input) => write('training-week-grade', input)} refresh={refresh} />}
       </>}
     </>}
   </details>;
@@ -138,7 +85,7 @@ export function StudentWeeklyReview({ api, assessment, startDate, simulation, se
     {makeups.map((item) => <button type="button" className="smg-link" key={item.id} onClick={() => selectWeek(item.week)}>
       {weeklyReviewLabel(item)} · Semana de {showDay(item.week)}
     </button>)}
-    {review?.grade ? <ReviewResult review={review} /> : (
+    {review?.grade ? <RubricResult grade={review.grade} label={weeklyReviewLabel(review)} /> : (
       <p className="smg-notebox">{review ? weeklyReviewLabel(review) : assessment.previous.length ? 'Aguardando revisão' : 'Nenhuma avaliação entregue nessa semana.'}</p>
     )}
     {assessment.previous.map((record) => <details className="smg-detail" key={record.id}>

@@ -30,6 +30,9 @@ const demoMorning = Date.parse(DEMO_DAY + 'T12:10:00Z');
 const reviewClock = [
   { value: DEMO_DAY + 'T11:50:00Z', label: '08h50 · Antes do prazo' },
   { value: DEMO_DAY + 'T12:16:00Z', label: '09h16 · Depois do prazo' },
+  { value: DEMO_DAY + 'T12:40:00Z', label: '09h40 · Avaliação de ontem' },
+  { value: DEMO_DAY + 'T12:55:00Z', label: '09h55 · Avaliação pendente' },
+  { value: addCalendarDays(DEMO_DAY, 1) + 'T12:40:00Z', label: 'Dia seguinte · Reposição diária' },
   { value: addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T11:00:00Z', label: 'Segunda seguinte · Avaliação' },
   { value: addCalendarDays(mondayOf(DEMO_DAY), 14) + 'T11:00:00Z', label: 'Outra segunda · Reposição' },
 ];
@@ -101,7 +104,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
     })}</nav>
     <section className="smg-demo-main" aria-label="Prévia da equipe">
       {trainingScenario && <section className="smg-panel smg-split" aria-label="Cenário de teste">
-        <div><h2>Teste de prazo e XP</h2><p className="smg-muted">Alex de Teste tem uma tarefa com prazo às 09h15 e uma entrega fictícia pronta para a revisão da semana seguinte.</p></div>
+        <div><h2>Teste de prazo e XP</h2><p className="smg-muted">Alex de Teste tem uma tarefa com prazo às 09h15 e um treino de ontem pronto para avaliar com a rubrica.</p></div>
         <label className="smg-select">Relógio da simulação<select value={simulatedClock} onChange={(event) => setSimulatedClock(event.target.value)}>
           {reviewClock.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select></label>
@@ -177,11 +180,11 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
       const students = model.students.map((person) => ({ ...person, status: 'inactive' }));
       const nextName = values.get('name').trim();
       if (!nextName) throw new Error('Informe o nome do próximo ciclo.');
-      const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, trainingAssessments: model.trainingAssessments, trainingReviews: model.trainingReviews, trainingPhotos: model.trainingPhotos, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
+      const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, trainingAssessments: model.trainingAssessments, trainingReviews: model.trainingReviews, trainingReviewDays: model.trainingReviewDays, trainingPhotos: model.trainingPhotos, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
       const directory = { ...model.directory, reserves: [] };
       const tasks = values.has('carry') ? model.tasks.filter((task) => task.status !== 'done')
         .map((task) => ({ ...task, participants: [], author: null, assigneeId: '', ...(task.block && { block: { ...task.block, helpFromId: '' } }) })) : [];
-      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingReviews: {}, trainingPhotos: {} });
+      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingReviews: {}, trainingReviewDays: {}, trainingPhotos: {} });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
       <p className="smg-notebox">A equipe começa vazia para o próximo processo seletivo. Os cadastros de teste ficam no histórico simulado.</p>

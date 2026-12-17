@@ -5,6 +5,7 @@ import { assessmentKey, TRAINING_DECISIONS } from './trainingAssessment.js';
 
 export const WEEKLY_REVIEW_ACTIONS = ['training-week-absent', 'training-week-release', 'training-week-grade'];
 export const RUBRIC_LEVELS = {
+  missing: { label: 'Não demonstrou', xp: 0 },
   below: { label: 'Abaixo do esperado', xp: 2 },
   expected: { label: 'Dentro do esperado', xp: 5 },
   above: { label: 'Acima do esperado', xp: 7 },
@@ -28,12 +29,20 @@ export const weeklyReviewLabel = (review) => ({
   graded: TRAINING_DECISIONS[review?.grade?.decision] || 'Avaliada',
 })[review?.status] || 'Aguardando revisão';
 
-export function rubricTotal(ratings, checks) {
-  return RUBRIC_CRITERIA.reduce((sum, { id }) => sum + (RUBRIC_LEVELS[ratings[id]]?.xp || 0), 0)
-    + RUBRIC_CHECKS.reduce((sum, { id, xp }) => sum + (checks.includes(id) ? xp : 0), 0);
+export function rubricBreakdown(ratings, checks) {
+  return [
+    ...RUBRIC_CRITERIA.map(({ id, label }) => ({
+      id, label, level: RUBRIC_LEVELS[ratings[id]]?.label || '', xp: RUBRIC_LEVELS[ratings[id]]?.xp || 0,
+    })),
+    ...RUBRIC_CHECKS.map(({ id, label, xp }) => ({ id, label, level: '', xp: checks.includes(id) ? xp : 0 })),
+  ];
 }
 
-function rubricGrade(input) {
+export function rubricTotal(ratings, checks) {
+  return rubricBreakdown(ratings, checks).reduce((sum, item) => sum + item.xp, 0);
+}
+
+export function rubricGrade(input) {
   if (!input.ratings || Object.keys(input.ratings).length !== RUBRIC_CRITERIA.length
       || !RUBRIC_CRITERIA.every(({ id }) => Object.hasOwn(RUBRIC_LEVELS, input.ratings[id]))) {
     throw new ManagementError('Marque um nível em cada critério da rubrica.');
@@ -71,13 +80,18 @@ export function updateWeeklyReview(previous, input, { week, person, now, hasPres
   return { review: { ...review, status: 'released', makeupStudentId: person.id, releasedAt: now }, changed: true };
 }
 
-export function weeklyReviewXp(review, student, { seasonId, actor, now }) {
-  const recordId = 'training-review-' + encodeURIComponent(JSON.stringify([seasonId, review.week, review.studentId]));
+export function trainingReviewXp(review, student, { seasonId, actor, now }) {
+  const daily = Boolean(review.date);
+  const period = review.date || review.week;
+  const recordId = (daily ? 'training-day-review-' : 'training-review-')
+    + encodeURIComponent(JSON.stringify([seasonId, period, review.studentId]));
   const amount = review.grade.xp;
   const entry = xpLedger(student, amount, {
-    seasonId, studentId: review.studentId, actor, source: 'training_review', sourceLabel: 'Avaliação semanal do treino',
-    reason: 'Rubrica da semana de ' + showDay(review.week), notifyStudent: true,
-    metadata: { referenceRecordId: review.id },
+    seasonId, studentId: review.studentId, actor, notifyStudent: true,
+    source: daily ? 'training_day_review' : 'training_review',
+    sourceLabel: daily ? 'Avaliação diária do treino' : 'Avaliação semanal do treino',
+    reason: (daily ? 'Treino de ' : 'Rubrica da semana de ') + showDay(period),
+    metadata: { referenceRecordId: review.id, rubric: rubricBreakdown(review.grade.ratings, review.grade.checks) },
   }, now);
   return { recordId, entry, xp: safeXp(safeXp(student.xp) + amount) };
 }
