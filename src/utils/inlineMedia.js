@@ -10,6 +10,7 @@ export function validateInlineFile(file, { allowPdf = false } = {}) {
 
 export async function readInlineMedia(file, options) {
   const kind = validateInlineFile(file, options);
+  const maximumLength = options?.maximumLength || INLINE_MEDIA_LIMIT;
   if (kind === 'pdf' && !(await file.slice(0, 5).text()).startsWith('%PDF-')) throw Error('O arquivo não é um PDF válido.');
   const raw = await new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -19,7 +20,7 @@ export async function readInlineMedia(file, options) {
     reader.readAsDataURL(file);
   });
   if (kind === 'pdf') {
-    if (raw.length > INLINE_MEDIA_LIMIT) throw Error('O PDF ultrapassa o limite para este anexo.');
+    if (raw.length > maximumLength) throw Error('O PDF ultrapassa o limite para este anexo.');
     return raw;
   }
   return new Promise((resolve, reject) => {
@@ -28,7 +29,7 @@ export async function readInlineMedia(file, options) {
     image.onload = () => {
       try {
         if (!image.naturalWidth || !image.naturalHeight) throw Error('Foto inválida.');
-        if (raw.length <= INLINE_MEDIA_LIMIT && Math.max(image.naturalWidth, image.naturalHeight) <= 1600) { resolve(raw); return; }
+        if (!options?.encodeJpeg && raw.length <= maximumLength && Math.max(image.naturalWidth, image.naturalHeight) <= 1600) { resolve(raw); return; }
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d');
         if (!context) throw Error('Este navegador não conseguiu preparar a foto.');
@@ -39,7 +40,7 @@ export async function readInlineMedia(file, options) {
           context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
           context.drawImage(image, 0, 0, canvas.width, canvas.height);
           const result = canvas.toDataURL('image/jpeg', 0.85 - (attempt % 3) * 0.15);
-          if (result.startsWith('data:image/jpeg;') && result.length <= INLINE_MEDIA_LIMIT) { resolve(result); return; }
+          if (result.startsWith('data:image/jpeg;') && result.length <= maximumLength) { resolve(result); return; }
           if (attempt % 3 === 2) scale *= 0.75;
         }
         throw Error('Não foi possível compactar a foto. Escolha uma imagem menor.');

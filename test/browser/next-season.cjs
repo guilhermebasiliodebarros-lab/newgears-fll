@@ -81,10 +81,18 @@ async function checkSeasonNavigation(browser, base) {
     assert.equal(await page.getByRole('button', { name: 'Encerrar temporada', exact: true }).count(), 0);
     assert.equal(await page.evaluate(() => window.__workflowFixture.get('settings/workspace_season').activeSeasonId), 'legacy');
     await area('Rubricas FLL').click();
-    await page.evaluate(() => window.__workflowFixture.patch('settings/workspace_season', { activeSeasonId: 'next-test', activeSeasonName: 'Preparação da equipe', managementProfile: { version: 1, seasonId: 'next-test', startDate: '2026-01-01' } }));
+    await page.evaluate(() => window.__workflowFixture.patch('settings/workspace_season', { activeSeasonId: 'next-test', activeSeasonName: 'Preparação da equipe', planningConfig: { startDate: '', startDatePending: true }, managementProfile: { version: 1, seasonId: 'next-test', startDate: '', startDatePending: true } }));
     await page.getByText('Modalidade a definir', { exact: true }).waitFor();
     assert.equal(await menu.getByRole('button', { name: 'Rubricas FLL' }).count(), 0);
     assert.equal(await menu.getByRole('button', { name: 'Reta final' }).count(), 0);
+    await area('Hoje').click();
+    await page.getByText('O próximo ciclo está preparado. A data do primeiro treino está em aberto.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Definir data de início', exact: true }).click();
+    const startDate = page.getByLabel('Início do ciclo', { exact: true });
+    assert.equal(await startDate.inputValue(), '');
+    await startDate.fill('2027-02-01');
+    await page.getByRole('button', { name: 'Salvar planejamento', exact: true }).click();
+    await page.waitForFunction(() => window.__workflowFixture.get('settings/workspace_season').managementProfile.startDate === '2027-02-01');
     await area('Hoje').click();
     const tools = page.getByRole('navigation', { name: 'Ferramentas da equipe' });
     await tools.getByRole('button', { name: /Alunos/ }).click();
@@ -109,6 +117,65 @@ async function checkSeasonNavigation(browser, base) {
     await page.getByText('Você ainda não recebeu uma devolutiva no Kanban.').waitFor();
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
+}
+
+async function checkAssessmentFlow(page, role) {
+  await role('student');
+  const panel = page.getByRole('region', { name: 'Avaliação do treino' });
+  const clock = panel.getByLabel('Horário da avaliação na simulação');
+  const imageUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 40;
+    canvas.height = 30;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#162f43';
+    context.fillRect(0, 0, 40, 30);
+    return canvas.toDataURL('image/png');
+  });
+  const image = { name: 'bancada.png', mimeType: 'image/png', buffer: Buffer.from(imageUrl.split(',')[1], 'base64') };
+  await clock.selectOption({ label: '08h15 · primeiro registro' });
+  await panel.getByLabel('O que você está fazendo e o que já encontrou?').fill('Comparei o manual com uma leitura parcial do sensor.');
+  await panel.getByLabel('Fonte consultada').fill('Manual do sensor da bancada');
+  await panel.getByLabel('Foto do trabalho em andamento').setInputFiles(image);
+  await panel.getByRole('button', { name: 'Registrar evidência' }).click();
+  await panel.getByText('Comparei o manual com uma leitura parcial do sensor.').waitFor();
+  await clock.selectOption({ label: '10h15 · segundo registro' });
+  await panel.getByLabel('Atividade', { exact: true }).selectOption('practical');
+  await panel.getByLabel('O que você está fazendo e o que já encontrou?').fill('Repeti o teste em outra distância e anotei as leituras.');
+  await panel.getByLabel('Foto do trabalho em andamento').setInputFiles(image);
+  await panel.getByRole('button', { name: 'Registrar evidência' }).click();
+  await panel.getByText('Repeti o teste em outra distância e anotei as leituras.').waitFor();
+  assert.equal(await panel.getByRole('button', { name: 'Entregar avaliação' }).count(), 0);
+  await clock.selectOption({ label: '11h10 · apresentação' });
+  await panel.getByLabel('O que você fez na prática?').fill('Simulei duas distâncias na bancada.');
+  await panel.getByLabel('O que você descobriu e como conferiu?').fill('O valor muda nos dois testes.');
+  await panel.getByLabel('O que vai testar ou fazer a seguir?').fill('Repetir o teste com outra iluminação.');
+  await panel.getByRole('button', { name: 'Entregar avaliação' }).click();
+  await panel.getByText('Avaliação entregue às 11:10.').waitFor();
+  await role('technical');
+  await clock.selectOption({ label: '11h10 · apresentação' });
+  const today = panel.getByRole('region', { name: 'Apresentações de hoje' });
+  await today.getByText('Ana Costa · Pronto para apresentar').click();
+  await today.getByRole('button', { name: 'Ver foto', exact: true }).first().click();
+  await today.getByRole('img', { name: 'Evidência do trabalho às 08:15' }).waitFor();
+  await today.getByRole('button', { name: 'Confirmar apresentação' }).click();
+  await today.getByText('Ana Costa · Apresentou', { exact: true }).waitFor();
+  await clock.selectOption({ label: 'Segunda seguinte · revisão' });
+  const week = panel.getByRole('region', { name: 'Revisão semanal' });
+  await week.getByText(/Ana Costa.*Aguardando revisão/).click();
+  await week.getByLabel('Pergunta feita ao aluno').fill('Por que a distância alterou a leitura?');
+  await week.getByLabel('O que ele explicou ou demonstrou?').fill('Repetiu o teste e comparou os valores na bancada.');
+  await week.getByLabel('Resultado da revisão').selectOption('validated');
+  await week.getByRole('button', { name: 'Salvar revisão' }).click();
+  await week.getByText(/Ana Costa.*Validada/).waitFor();
+  await role('student');
+  await clock.selectOption({ label: 'Segunda seguinte · revisão' });
+  await panel.getByText('17/02/2027 · Validada', { exact: true }).waitFor();
+  await page.getByLabel('Aluno', { exact: true }).selectOption('leo');
+  await clock.selectOption({ label: 'Segunda seguinte · revisão' });
+  assert.equal(await panel.getByText('17/02/2027 · Validada', { exact: true }).count(), 0);
+  await page.getByLabel('Aluno', { exact: true }).selectOption('ana');
+  await role('technical');
 }
 
 async function run() {
@@ -152,6 +219,7 @@ async function run() {
     await see('09:00–09:30');
     await see('Peça ao técnico antes de sair.', { exact: false });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await checkAssessmentFlow(page, role);
     const queue = page.getByRole('region', { name: 'Fila de trabalho' });
     const helpFilter = queue.getByRole('button', { name: /Ajuda e impedimentos/ });
     await queue.getByRole('button', { name: /Alunos sem tarefa/ }).click();
@@ -516,7 +584,7 @@ async function run() {
     assert.deepEqual(external, []);
     await checkSeasonNavigation(browser, base);
     await checkPreviewLayout(browser, base);
-    console.log('Prévia verificada em 320, 390, 768 e 1280 px nos perfis técnico e aluno. Cadastro, formulários, Kanban, diário, agenda, treino, competição, e-mail simulado, convivência e virada passaram.');
+  console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, a avaliação, a revisão semanal, o e-mail simulado e a virada com data em aberto passaram.');
   } finally { await browser.close(); }
 }
 

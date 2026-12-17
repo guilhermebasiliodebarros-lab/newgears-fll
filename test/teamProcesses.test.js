@@ -124,4 +124,15 @@ export async function runTeamProcessesTests() {
   assert.equal(memory.records.get(`tasks/${next.id}__t`).block.helpFromId, '');
   assert.equal(memory.records.get('tasks/t').seasonId, 'season');
   await assert.rejects(applyRotation({ ...context, week }), /temporada mudou/);
+
+  const deferred = memoryStore(initial);
+  const prepared = await transitionSeason({ ...context, store: deferred.store, options: { ...options, startDate: '', startDatePending: true, studentIds: ['a', 'b'] }, weeklyStats: {}, planningConfig: config, reportCount: 0 });
+  const preparation = deferred.records.get('settings/workspace_season');
+  assert.deepEqual(preparation.managementProfile, { version: 1, seasonId: prepared.id, startDate: '', startDatePending: true });
+  assert.equal(preparation.planningConfig.startDate, '');
+  assert.deepEqual(buildRotationSchedule(students, preparation.planningConfig), []);
+  assert.equal(deferred.records.get('teamSeasons/season').status, 'archived');
+  assert.equal(deferred.records.get('teamSeasons/season/students/a').submission.text, 'Keep this work');
+  assert.equal(deferred.records.get('students/b').status, 'active');
+  await assert.rejects(saveAttendance({ ...context, store: deferred.store, seasonId: prepared.id, date, entries: {} }), /data de início/);
 }

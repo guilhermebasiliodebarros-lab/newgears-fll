@@ -5,12 +5,15 @@ export const OCCURRENCE_DAYS = 14;
 export const OCCURRENCE_LIMIT = 3;
 export const TEAM_TIME_ZONE = 'America/Sao_Paulo';
 
+export const TRAINING_PRESENTATION = { start: '11:00', end: '11:20', title: 'Avaliação final do treino', detail: 'Apresente ao técnico o que fez, o que pesquisou e as evidências registradas durante a manhã.' };
+
 export const TRAINING_BLOCKS = [
   { start: '07:00', end: '07:15', title: 'Chamada e alinhamento', detail: 'Defina a responsabilidade e a entrega de cada integrante.' },
   { start: '07:15', end: '09:00', title: 'Primeiro bloco de trabalho', detail: 'Execute o plano e sinalize impedimentos assim que aparecerem.' },
   { start: '09:00', end: '09:30', title: 'Pausa da equipe', detail: 'Lanche das 09h às 09h20 e retorno às atividades às 09h30.', pause: true },
   { start: '09:30', end: '10:40', title: 'Segundo bloco de trabalho', detail: 'Desenvolva, teste e confira se o resultado atende ao combinado.' },
-  { start: '10:40', end: '11:00', title: 'Fechamento e organização', detail: 'Registre o que fez, o que descobriu e o próximo passo. Guarde os materiais.' },
+  { start: '10:40', end: '11:00', title: 'Organização para a avaliação', detail: 'Separe as evidências e prepare uma explicação do que fez. Guarde os materiais.' },
+  TRAINING_PRESENTATION,
 ];
 
 export const CONDUCT_RULES = {
@@ -40,13 +43,15 @@ export function addCalendarDays(date, amount) {
 
 export function activeManagementProfile(settings) {
   const profile = settings?.managementProfile;
+  const hasStart = profile?.startDatePending === true ? profile.startDate === '' : validDate(profile?.startDate);
   return profile?.version === MANAGEMENT_VERSION && isManagementId(profile.seasonId)
-    && profile.seasonId === settings.activeSeasonId && validDate(profile.startDate) ? profile : null;
+    && profile.seasonId === settings.activeSeasonId && hasStart ? profile : null;
 }
 
 export function nextManagementProfile(options, seasonId) {
-  return options.managementVersion === MANAGEMENT_VERSION && isManagementId(seasonId) && validDate(options.startDate)
-    ? { version: MANAGEMENT_VERSION, seasonId, startDate: options.startDate } : null;
+  if (options.managementVersion !== MANAGEMENT_VERSION || !isManagementId(seasonId)) return null;
+  if (options.startDatePending === true && !options.startDate) return { version: MANAGEMENT_VERSION, seasonId, startDate: '', startDatePending: true };
+  return validDate(options.startDate) ? { version: MANAGEMENT_VERSION, seasonId, startDate: options.startDate } : null;
 }
 
 export function occurrenceWindow(occurrences, date) {

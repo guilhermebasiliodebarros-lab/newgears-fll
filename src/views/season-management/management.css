@@ -92,6 +92,17 @@
 .smg-schedule-clock time { color: var(--smg-text); font-weight: 740; font-variant-numeric: tabular-nums; }
 .smg-schedule li[aria-current="time"] { background: #173536; border: 1px solid #6db69c; border-radius: .7rem; padding: .65rem .6rem; }
 .smg-schedule-now { display: inline-block; margin-inline-start: .45rem; padding: .05rem .35rem; border-radius: .3rem; background: #a8efc6; color: #0f2821; font-size: .73rem; font-weight: 730; }
+.smg-schedule .smg-assessment-slot { background: #273026; border: 1px solid #625a3b; border-radius: .7rem; padding: .65rem .6rem; }
+.smg-schedule .smg-assessment-slot strong, .smg-schedule .smg-assessment-slot .smg-time { color: var(--smg-warn); }
+.smg-assessment { scroll-margin-top: 5rem; }
+.smg-assessment :is(.smg-assessment-card, .smg-assessment-history, .smg-assessment-evidence) { display: grid; gap: .55rem; min-width: 0; align-content: start; }
+.smg-assessment-card { padding: .8rem; border: 1px solid var(--smg-edge); border-radius: .75rem; background: #102032; }
+.smg-assessment h4 { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; font-weight: 730; }
+.smg-assessment h4 span { color: var(--smg-muted); font-size: .85rem; font-weight: 620; }
+.smg-assessment-evidence time { color: var(--smg-accent); font-weight: 720; font-variant-numeric: tabular-nums; }
+.smg-assessment-evidence img { max-width: 100%; width: auto; max-height: 26rem; object-fit: contain; border-radius: .55rem; }
+.smg-assessment :is(dd, dt) { margin: 0; }
+.smg-assessment-summary dt { color: var(--smg-text); margin-top: .45rem; font-weight: 690; }
 @container (min-width: 43rem) {
   .smg-coach-layout {
     grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);

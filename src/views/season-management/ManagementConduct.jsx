@@ -69,7 +69,7 @@ function StudentConduct({ api, student, students, date, startDate, technical, lo
   const latestReview = member.cases.at(-1);
   const canChange = technical && !locked;
   const isActive = student.status !== 'inactive';
-  const canRecord = canChange && isActive && date >= startDate;
+  const canRecord = canChange && isActive && Boolean(startDate && date >= startDate);
 
   function changed(response) {
     setSaved(response);

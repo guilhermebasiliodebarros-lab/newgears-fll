@@ -17,7 +17,8 @@ export async function applyRotation({ db, seasonId, week, actor, store = firesto
   const { doc, runTransaction } = store;
   const ref = doc(db, 'rotationApplications', `${seasonId}__${week.startDate}`);
   return runTransaction(db, async (transaction) => {
-    await assertActiveSeason(transaction, db, seasonId, store);
+    const profile = activeManagementProfile(await assertActiveSeason(transaction, db, seasonId, store));
+    if (profile && (!profile.startDate || week.startDate < profile.startDate)) throw new Error('Defina o início do ciclo antes de aplicar o rodízio.');
     const previous = await transaction.get(ref);
     if (previous.exists() && previous.data().status === 'applied') throw new Error('Esta semana já foi aplicada. Desfaça a aplicação antes de alterar a distribuição.');
     const assignments = Object.entries(week.assignments).flatMap(([station, members]) => members.map((student) => ({ studentId: student.id, station })));
@@ -54,7 +55,8 @@ export async function saveAttendance({ db, seasonId, date, entries, existingId, 
   if (Object.values(entries).some((entry) => !Object.hasOwn(ATTENDANCE_LABELS, entry.status) || typeof entry.note !== 'string' || entry.note.length > 300 || (entry.status === 'excused' && !entry.note.trim()))) throw new Error('Confira as presenças e os motivos das faltas justificadas.');
   const ref = doc(db, 'attendanceSessions', existingId || `${seasonId}__${date}`);
   return runTransaction(db, async (transaction) => {
-    await assertActiveSeason(transaction, db, seasonId, store);
+    const profile = activeManagementProfile(await assertActiveSeason(transaction, db, seasonId, store));
+    if (profile && (!profile.startDate || date < profile.startDate)) throw new Error('A chamada precisa ocorrer a partir da data de início da temporada.');
     const snapshot = await transaction.get(ref);
     const previous = snapshot.data();
     if (previous?.seasonId && previous.seasonId !== seasonId) throw new Error('Esta chamada pertence a outra temporada.');
@@ -89,6 +91,7 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
     const settings = await transaction.get(settingsRef); const current = settings.data() || {};
     if ((current.activeSeasonId || 'legacy') !== seasonId) throw new Error('A temporada já mudou. Atualize a página.');
     if (current.transitionLock) return current.transitionLock;
+    if (!validDate(options.startDate) && !nextManagementProfile(options, proposedId)?.startDatePending) throw new Error('Informe a data de início ou deixe para definir no próximo ciclo.');
     const value = { nextSeasonId: proposedId, seasonId, options, actor, startedAt: new Date().toISOString() };
     transaction.set(settingsRef, { transitionLock: value }, { merge: true });
     return value;
@@ -134,7 +137,7 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
   const managementProfile = nextManagementProfile(lock.options, lock.nextSeasonId);
   const captainIds = (planningConfig.captainIds || []).filter((id) => selected.has(id));
   const traineeIds = (planningConfig.traineeIds || []).filter((id) => selected.has(id));
-  const nextPlanning = { ...defaultPlanning(chosen), startDate: lock.options.startDate, captainIds, traineeIds, participantIds: chosen.map((student) => student.id).filter((id) => !captainIds.includes(id) && !traineeIds.includes(id)), trainingDays: planningConfig.trainingDays, reportDueDay: planningConfig.reportDueDay };
+  const nextPlanning = { ...defaultPlanning(chosen), startDate: managementProfile?.startDatePending ? '' : lock.options.startDate, ...(managementProfile?.startDatePending && { startDatePending: true }), captainIds, traineeIds, participantIds: chosen.map((student) => student.id).filter((id) => !captainIds.includes(id) && !traineeIds.includes(id)), trainingDays: planningConfig.trainingDays, reportDueDay: planningConfig.reportDueDay };
   await runTransaction(db, async (transaction) => {
     const settings = await transaction.get(settingsRef);
     if (settings.data()?.transitionLock?.nextSeasonId !== lock.nextSeasonId || (settings.data()?.activeSeasonId || 'legacy') !== seasonId) throw new Error('A temporada mudou durante o encerramento. Atualize a página.');

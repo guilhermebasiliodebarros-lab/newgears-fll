@@ -1,0 +1,190 @@
+import { useState } from 'react';
+import { Camera, ClipboardCheck, Clock3 } from 'lucide-react';
+import { readInlineMedia } from '../../utils/inlineMedia';
+import { addCalendarDays, showDay, TRAINING_PRESENTATION } from '../../utils/seasonManagement';
+import { isActiveStudent } from '../../utils/teamProcesses';
+import { mondayOf, TRAINING_ACTIVITY, TRAINING_DECISIONS, TRAINING_EVIDENCE_WINDOWS, TRAINING_PHOTO_MAX, trainingTime, withinTrainingWindow } from '../../utils/trainingAssessment';
+import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
+import { useManagementResource } from './useManagementResource';
+import { DEMO_DAY } from './demoStore';
+
+const range = ({ start, end }) => start + '–' + end;
+const demoTimes = [
+  [DEMO_DAY + 'T11:15:00Z', '08h15 · primeiro registro'],
+  [DEMO_DAY + 'T12:10:00Z', '09h10 · pausa'],
+  [DEMO_DAY + 'T13:15:00Z', '10h15 · segundo registro'],
+  [DEMO_DAY + 'T14:10:00Z', '11h10 · apresentação'],
+  [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · revisão'],
+];
+
+export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate }) {
+  const [week, selectWeek] = useState('');
+  const [demoNow, setDemoNow] = useState(demoTimes[1][0]);
+  const simulation = preview ? demoNow : undefined;
+  const resource = useManagementResource(api, { section: 'training-assessment', week, simulation, day: date }, Boolean(api && startDate));
+  const assessment = resource.data;
+  const instant = simulation || now || assessment?.now;
+  const time = instant ? trainingTime(instant) : '';
+
+  return <section id="avaliacao-do-treino" tabIndex={-1} className="smg-panel smg-assessment" aria-label="Avaliação do treino">
+    <div className="smg-split">
+      <div><h3><ClipboardCheck size={19} /> Avaliação do treino</h3><p className="smg-muted">{technical ? 'Confira as apresentações das 11h às 11h20 e retome as pesquisas na semana seguinte.' : 'Apresente seu trabalho ao técnico das 11h às 11h20. Na semana seguinte, explique o que pesquisou e mostre como usou o resultado.'}</p></div>
+      {preview && <label className="smg-select">Horário da avaliação na simulação
+        <select value={demoNow} onChange={(event) => { setDemoNow(event.target.value); selectWeek(''); }}>{demoTimes.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
+      </label>}
+    </div>
+    {!startDate && <p className="smg-callout">A data do primeiro treino ainda está em aberto.</p>}
+    {startDate && !api && <p className="smg-callout">As evidências e avaliações ficam disponíveis pelo acesso autenticado da equipe.</p>}
+    <ResourceState resource={resource} />
+    {assessment && (technical
+      ? <CoachAssessment {...{ api, assessment, students, startDate, simulation, selectWeek }} refresh={resource.refresh} />
+      : <StudentAssessment {...{ api, assessment, time, simulation }} refresh={resource.refresh} />)}
+  </section>;
+}
+
+function StudentAssessment({ api, assessment, time, simulation, refresh }) {
+  const record = assessment.current[0];
+  const complete = TRAINING_EVIDENCE_WINDOWS.every(({ id }) => record?.evidence[id]);
+  const open = withinTrainingWindow(time, TRAINING_PRESENTATION);
+  const waiting = assessment.previous.some((item) => !item.review);
+  return <>
+    {waiting && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Você tem trabalho da semana passada para apresentar. Revise suas fontes e esteja pronto para explicar o que aplicou.</p>}
+    {assessment.scheduled ? <>
+      <div className="smg-grid">
+        {TRAINING_EVIDENCE_WINDOWS.map((block) => {
+          const entry = record?.evidence[block.id];
+          return <div key={block.id} className="smg-assessment-card">
+            <h4>{block.title} <span>{range(block)}</span></h4>
+            {entry ? <Evidence entry={entry} {...{ api, record, block, simulation }} /> : (
+              withinTrainingWindow(time, block)
+                ? <EvidenceForm key={assessment.today + '/' + block.id} {...{ api, simulation, block, refresh }} date={assessment.today} />
+                : <p className="smg-muted">{time < block.start ? 'Disponível no horário do bloco.' : 'O horário do bloco terminou.'}</p>
+            )}
+          </div>;
+        })}
+      </div>
+      <div className="smg-assessment-card">
+        <h4>Minha apresentação <span>{range(TRAINING_PRESENTATION)}</span></h4>
+        {record?.presentation ? <><p className="smg-text-good">Avaliação entregue às {trainingTime(record.presentation.at)}.</p>
+          <p>{record.presentedAt ? 'Apresentação confirmada pelo técnico.' : 'Mostre o trabalho e as duas evidências ao técnico.'}</p></> : <>
+          {!complete && <p className="smg-text-warn">Os dois registros com foto são exigidos para enviar a apresentação.</p>}
+          {open && complete && <PresentationForm key={assessment.today} {...{ api, simulation, refresh }} date={assessment.today} />}
+          {!open && <p className="smg-muted">{time < TRAINING_PRESENTATION.start ? 'O formulário abre às 11h.' : 'O envio de hoje encerrou às 11h20.'}</p>}
+        </>}
+      </div>
+    </> : <p className="smg-muted">Hoje está fora da escala de treino.</p>}
+    {assessment.previous.length > 0 && <section className="smg-assessment-history" aria-label="Minhas avaliações da semana anterior">
+      <h4>Minhas avaliações de {showDay(assessment.week)} a {showDay(assessment.end)}</h4>
+      {assessment.previous.map((item) => <details className="smg-detail" key={item.date}>
+        <summary>{showDay(item.date)} · {TRAINING_DECISIONS[item.review?.decision] || 'Aguardando revisão'}</summary>
+        <PresentationDetails {...{ api, simulation }} record={item} />
+      </details>)}
+    </section>}
+  </>;
+}
+
+function EvidenceForm({ api, simulation, block, date, refresh }) {
+  const [id] = useState(() => crypto.randomUUID());
+  const [activity, setActivity] = useState('research');
+  return <ActionForm onAction={async (form) => {
+    const photo = await readInlineMedia(form.get('photo'), { maximumLength: TRAINING_PHOTO_MAX, encodeJpeg: true });
+    return api.write({ action: 'training-evidence', id, date, block: block.id, activity, simulation, text: form.get('text'), source: form.get('source'), photo });
+  }} onSuccess={refresh}>
+    <label>Atividade<select name="activity" aria-label="Atividade" value={activity} onChange={(event) => setActivity(event.target.value)}>
+      {Object.entries(TRAINING_ACTIVITY).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+    </select></label>
+    <label>O que você está fazendo e o que já encontrou?<textarea name="text" required minLength={12} maxLength={500} rows={2} /></label>
+    <label>Fonte consultada <input name="source" maxLength={500} required={activity === 'research'} placeholder="Link, livro ou material consultado" /></label>
+    <label>Foto do trabalho em andamento<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" required /></label>
+    <small>Mostre o protótipo, o caderno ou a tela do trabalho. O sistema grava o horário em que recebe o registro.</small>
+    <ActionButton primary type="submit"><Camera size={16} /> Registrar evidência</ActionButton>
+  </ActionForm>;
+}
+
+function PresentationForm({ api, date, simulation, refresh }) {
+  const [id] = useState(() => crypto.randomUUID());
+  return <ActionForm onAction={(form) => api.write({ action: 'training-submit', date, id, simulation, ...Object.fromEntries(form) })} onSuccess={refresh}>
+    <label>O que você fez na prática?<textarea name="delivered" rows={2} required minLength={3} maxLength={300} /></label>
+    <label>O que você descobriu e como conferiu?<textarea name="learned" rows={2} required minLength={3} maxLength={300} /></label>
+    <label>O que vai testar ou fazer a seguir?<textarea name="next" rows={2} required minLength={3} maxLength={300} /></label>
+    <ActionButton primary type="submit">Entregar avaliação</ActionButton>
+  </ActionForm>;
+}
+
+function CoachAssessment({ api, assessment, students, startDate, simulation, selectWeek, refresh }) {
+  const active = students.filter(isActiveStudent);
+  const current = new Map(assessment.current.map((item) => [item.studentId, item]));
+  const earliest = mondayOf(startDate);
+  const latest = addCalendarDays(mondayOf(assessment.today), -7);
+  const previous = [...assessment.previous].sort((a, b) => Number(Boolean(a.review)) - Number(Boolean(b.review)) || a.date.localeCompare(b.date) || a.studentName.localeCompare(b.studentName, 'pt-BR'));
+
+  return <>
+    <div className="smg-grid">
+      <section className="smg-assessment-card" aria-label="Apresentações de hoje">
+        <h4><Clock3 size={17} aria-hidden="true" /> Apresentações de hoje</h4>
+        {assessment.scheduled ? <ul className="smg-stack">{active.map((person) => {
+          const record = current.get(person.id);
+          return <li key={person.id}>
+            {record ? <details className="smg-detail">
+              <summary>{person.name} · {record.presentedAt ? 'Apresentou' : record.presentation ? 'Pronto para apresentar' : Object.keys(record.evidence).length + ' de 2 evidências'}</summary>
+              <PresentationDetails {...{ api, simulation, record }} />
+              {record.presentation && !record.presentedAt && <ActionForm onAction={() => api.write({ action: 'training-presented', studentId: person.id, date: record.date, simulation })} onSuccess={refresh}>
+                <ActionButton primary type="submit">Confirmar apresentação</ActionButton>
+              </ActionForm>}
+            </details> : <p className="smg-notebox"><strong>{person.name}</strong> · Sem registro</p>}
+          </li>;
+        })}</ul> : <p className="smg-muted">Hoje está fora da escala de treino.</p>}
+      </section>
+      <section className="smg-assessment-card" aria-label="Revisão semanal">
+        <h4>Revisão semanal <span>{showDay(assessment.week)} a {showDay(assessment.end)}</span></h4>
+        <p className="smg-muted">Peça ao aluno para localizar uma fonte, explicar por que escolheu aquele caminho e refazer um teste ou mostrar como aplicou o que pesquisou.</p>
+        <div className="smg-actions">
+          <ActionButton disabled={assessment.week <= earliest} onClick={() => selectWeek(addCalendarDays(assessment.week, -7))}>Semana anterior</ActionButton>
+          <ActionButton disabled={assessment.week >= latest} onClick={() => selectWeek(addCalendarDays(assessment.week, 7))}>Semana seguinte</ActionButton>
+        </div>
+        {previous.length ? <ul className="smg-stack">{previous.map((record) => <li key={record.date + '/' + record.studentId}>
+          <details className="smg-detail">
+            <summary>{record.studentName} · {showDay(record.date)} · {TRAINING_DECISIONS[record.review?.decision] || 'Aguardando revisão'}</summary>
+            <PresentationDetails {...{ api, simulation, record }} />
+            <ActionForm onAction={(form) => api.write({ action: 'training-review', date: record.date, studentId: record.studentId, simulation, ...Object.fromEntries(form) })} onSuccess={refresh}>
+              <label>Pergunta feita ao aluno<textarea name="question" required minLength={8} maxLength={400} rows={2} defaultValue={record.review?.question} /></label>
+              <label>O que ele explicou ou demonstrou?<textarea name="explanation" required minLength={8} maxLength={500} rows={2} defaultValue={record.review?.explanation} /></label>
+              <label>Resultado<select name="decision" aria-label="Resultado da revisão" defaultValue={record.review?.decision || ''} required>
+                <option value="">Selecionar resultado</option>
+                {Object.entries(TRAINING_DECISIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <ActionButton primary type="submit">Salvar revisão</ActionButton>
+            </ActionForm>
+          </details>
+        </li>)}</ul> : <p className="smg-muted">Nenhuma avaliação entregue nessa semana.</p>}
+      </section>
+    </div>
+  </>;
+}
+
+function PresentationDetails({ record, api, simulation }) {
+  return <>
+    {TRAINING_EVIDENCE_WINDOWS.map((block) => record.evidence[block.id] && <div className="smg-assessment-evidence" key={block.id}>
+      <strong>{block.title}</strong>
+      <Evidence {...{ api, simulation, block, record }} entry={record.evidence[block.id]} />
+    </div>)}
+    {record.presentation && <dl className="smg-assessment-summary">
+      <dt>Trabalho realizado</dt><dd>{record.presentation.delivered}</dd>
+      <dt>Descoberta e verificação</dt><dd>{record.presentation.learned}</dd>
+      <dt>Próximo passo</dt><dd>{record.presentation.next}</dd>
+    </dl>}
+    {record.review && <div className="smg-notebox"><strong>{TRAINING_DECISIONS[record.review.decision]}</strong><p>{record.review.question}</p><p>{record.review.explanation}</p></div>}
+  </>;
+}
+
+function Evidence({ api, record, block, entry, simulation }) {
+  const [visible, setVisible] = useState(false);
+  const photo = useManagementResource(api, { section: 'training-photo', date: record.date, studentId: record.studentId, block: block.id, simulation }, visible);
+  return <div className="smg-assessment-evidence">
+    <p><time dateTime={entry.at}>{trainingTime(entry.at)}</time> · {TRAINING_ACTIVITY[entry.activity]}</p>
+    <p>{entry.text}</p>
+    {entry.source && <p>Fonte consultada · {entry.source}</p>}
+    <ActionButton aria-expanded={visible} onClick={() => setVisible(!visible)}><Camera size={15} /> {visible ? 'Ocultar foto' : 'Ver foto'}</ActionButton>
+    {visible && <><ResourceState resource={photo} />{photo.data?.photo && <img src={photo.data.photo} alt={'Evidência do trabalho às ' + trainingTime(entry.at)} />}</>}
+  </div>;
+}

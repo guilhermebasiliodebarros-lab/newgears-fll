@@ -4,6 +4,17 @@ export function managementFirestore(env) {
   return {
     get: (path) => getRecord(env, path),
     list: (path) => listRecords(env, path, 500),
+    async assessments(root, from, through) {
+      const fieldFilter = (op, value) => ({ fieldFilter: { field: { fieldPath: 'date' }, op, value: firestoreValue(value) } });
+      const records = await firestoreRequest(env, root + ':runQuery', {
+        method: 'POST',
+        body: JSON.stringify({ structuredQuery: {
+          from: [{ collectionId: 'trainingAssessments' }],
+          where: { compositeFilter: { op: 'AND', filters: [fieldFilter('GREATER_THAN_OR_EQUAL', from), fieldFilter('LESS_THAN_OR_EQUAL', through)] } },
+        } }),
+      });
+      return (records || []).filter((item) => item.document).map((item) => decodeDocument(item.document));
+    },
     async xpHistory(studentId, seasonId) {
       const filters = Object.entries({ studentId, seasonId }).map(([fieldPath, value]) => ({
         fieldFilter: { field: { fieldPath }, op: 'EQUAL', value: firestoreValue(value) },

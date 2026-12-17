@@ -25,6 +25,8 @@ function inMemoryStore(initial) {
     list: (path) => Object.keys(items).filter((key) => key.startsWith(path + '/') && !key.slice(path.length + 1).includes('/')).map(get),
     xpHistory: () => Object.keys(items).filter((path) => path.startsWith('xpRecords/')).map(get),
     byDay: (path, day) => Object.keys(items).filter((key) => key.startsWith(path + '/days/' + day + '__')).map(get),
+    assessments: (path, from, through) => Object.keys(items).filter((key) => /^\d{4}-\d{2}-\d{2}__[\w-]+$/.test(key.slice((path + '/trainingAssessments/').length)) && key.startsWith(path + '/trainingAssessments/'))
+      .map(get).filter((row) => row.date >= from && row.date <= through),
     async transaction(work) {
       const run = pending.then(async () => {
         const writes = [];
@@ -70,6 +72,7 @@ export async function runSeasonManagementTests() {
   assert.equal(nextManagementProfile({ startDate: date }, season), null);
   assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], date).nextExpiry, '2027-02-18');
   assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], '2027-02-18').count, 0);
+  await checkTrainingAssessments();
 
   const store = inMemoryStore(initialState());
   const requests = [];
@@ -179,4 +182,46 @@ export async function runSeasonManagementTests() {
   const history = await backdate(null, { get: { section: 'conduct', studentId: 'ana' } });
   assert.equal(history.data.member.cases[0].through, '2027-02-08');
   assert.equal(backdated.items[root + '/members/ana'].cases[0].status, 'open');
+}
+
+async function checkTrainingAssessments() {
+  const store = inMemoryStore(initialState());
+  const call = harness(store);
+  const clock = (time) => new Date(date + 'T' + time + ':00Z');
+  const photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  const checkpoint = { action: 'training-evidence', date, block: 'first', id: 'receipt-1', activity: 'research', text: 'Comparei a página do fabricante com três leituras da bancada.', source: 'Manual do fabricante', photo };
+  const presentation = { action: 'training-submit', date, id: 'submission-1', delivered: 'Testei três leituras do sensor.', learned: 'A bancada escura mudou a leitura.', next: 'Repetir com outra distância.' };
+  const review = { action: 'training-review', date, studentId: 'ana', decision: 'validated', question: 'Por que a bancada escura mudou a leitura?', explanation: 'Mostrou como posicionou o sensor e comparou os valores.' };
+  const nextMonday = new Date('2027-02-22T11:00:00Z');
+  const section = { section: 'training-assessment' };
+  assert.equal((await call({ ...checkpoint, at: '2027-02-17T11:15:00.000Z' }, { as: student, clock: clock('12:10') })).status, 409);
+  assert.equal((await call({ ...checkpoint, source: '' }, { as: student, clock: clock('11:15') })).status, 400);
+  assert.equal((await call({ ...checkpoint, photo: 'https://example.test/' }, { as: student, clock: clock('11:15') })).status, 400);
+  const first = await call(checkpoint, { as: student, clock: clock('11:15') });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.assessment.evidence.first.at, '2027-02-17T11:15:00.000Z');
+  assert.equal(JSON.stringify(first.data).includes('data:image'), false);
+  const retry = await call(checkpoint, { as: student, clock: clock('14:00') });
+  assert.deepEqual(retry.data.assessment, first.data.assessment);
+  assert.equal((await call(presentation, { as: student, clock: clock('14:10') })).status, 409);
+  assert.equal((await call({ ...checkpoint, block: 'second', id: 'receipt-2', activity: 'practical', source: '' }, { as: student, clock: clock('13:15') })).status, 200);
+  assert.equal((await call(presentation, { as: student, clock: clock('14:20') })).status, 409);
+  assert.equal((await call(presentation, { as: student, clock: clock('14:10') })).status, 200);
+  assert.equal((await call({ action: 'training-presented', date, studentId: 'ana' }, { clock: clock('14:11') })).status, 200);
+  assert.equal((await call(review, { clock: clock('14:15') })).status, 409);
+  assert.equal((await call(review, { as: student, clock: nextMonday })).status, 403);
+  const teamQueue = await call(null, { get: section, clock: nextMonday });
+  assert.equal(teamQueue.data.previous.length, 1);
+  assert.equal((await call(review, { clock: nextMonday })).status, 200);
+  const reviewed = await call(null, { as: student, get: section, clock: nextMonday });
+  assert.equal(reviewed.data.previous[0].review.decision, 'validated');
+  assert.equal((await call(null, { as: other, get: section, clock: nextMonday })).data.previous.length, 0);
+  const evidence = { section: 'training-photo', date, block: 'first', studentId: 'ana' };
+  assert.equal((await call(null, { as: other, get: evidence })).status, 403);
+  assert.equal((await call(null, { as: student, get: evidence })).data.photo, photo);
+
+  const pending = nextManagementProfile({ managementVersion: 1, startDatePending: true, startDate: '' }, season);
+  store.items[workspacePath].managementProfile = pending;
+  assert.deepEqual(activeManagementProfile(store.items[workspacePath]), pending);
+  assert.equal((await call(checkpoint, { as: student, clock: clock('11:15') })).status, 409);
 }

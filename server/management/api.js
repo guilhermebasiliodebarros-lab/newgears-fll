@@ -1,6 +1,8 @@
 import { ApiError, authenticate } from '../reports/firebase.js';
 import { validDate } from '../../src/utils/teamProcesses.js';
 import { xpRanking, xpStatement } from '../../src/utils/seasonXp.js';
+import { TRAINING_COACH_ACTIONS, TRAINING_PHOTO_MAX, TRAINING_STUDENT_ACTIONS } from '../../src/utils/trainingAssessment.js';
+import { readTrainingAssessment, saveTrainingAssessment } from './training.js';
 import {
   activeManagementProfile, addCalendarDays, dailyContent, emptyMemberManagement, isManagementId, managementContacts, managementEmail,
   managementText, ManagementError, memberConductView, occurrenceWindow, teamDay, updateConduct,
@@ -10,8 +12,9 @@ import { deliverOccurrenceMail, mailReady, newOccurrenceMail, occurrenceMailView
 
 const workspacePath = 'settings/workspace_season';
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
-const adminActions = new Set(['record', 'confirm', 'void', 'resolve', 'save-contacts', 'student-email', 'reserve', 'mail', 'answer-help']);
-const studentActions = new Set(['help', 'closing', 'respond']);
+const adminActions = new Set(['record', 'confirm', 'void', 'resolve', 'save-contacts', 'student-email', 'reserve', 'mail', 'answer-help', ...TRAINING_COACH_ACTIONS]);
+const studentActions = new Set(['help', 'closing', 'respond', ...TRAINING_STUDENT_ACTIONS]);
+const trainingActions = new Set([...TRAINING_COACH_ACTIONS, ...TRAINING_STUDENT_ACTIONS]);
 const cleanDay = (record) => {
   if (!record) return null;
   const { id, studentId, studentName, date, help, closing } = record;
@@ -40,14 +43,29 @@ async function assertSeason(store, season, archived = false) {
 
 async function readInput(request) {
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw new ManagementError('Formato de solicitação inválido.', 415);
-  if (Number(request.headers.get('Content-Length')) > 8192) throw new ManagementError('Solicitação muito longa.', 413);
-  const text = await request.text();
-  if (text.length > 8192) throw new ManagementError('Solicitação muito longa.', 413);
+  const max = TRAINING_PHOTO_MAX + 8192;
+  if (Number(request.headers.get('Content-Length')) > max) throw new ManagementError('Solicitação muito longa.', 413);
+  const reader = request.body?.getReader();
+  if (!reader) throw new ManagementError('Solicitação inválida.');
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  for (let item = await reader.read(); !item.done; item = await reader.read()) {
+    bytes += item.value.byteLength;
+    if (bytes > max) {
+      await reader.cancel().catch(() => {});
+      throw new ManagementError('Solicitação muito longa.', 413);
+    }
+    text += decoder.decode(item.value, { stream: true });
+  }
+  text += decoder.decode();
+  let input;
   try {
-    const input = JSON.parse(text);
-    if (input && typeof input === 'object' && !Array.isArray(input)) return input;
+    input = JSON.parse(text);
   } catch { /* Handled below. */ }
-  throw new ManagementError('Solicitação inválida.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ManagementError('Solicitação inválida.');
+  if (bytes > 8192 && input.action !== 'training-evidence') throw new ManagementError('Solicitação muito longa.', 413);
+  return input;
 }
 
 function staffDirectory(root, settings, env) {
@@ -56,6 +74,9 @@ function staffDirectory(root, settings, env) {
 
 async function readManagement({ target, store, root, technical, user, today, env, profile, workspace, now }) {
   const section = target.get('section');
+  if (['training-assessment', 'training-photo'].includes(section)) {
+    return readTrainingAssessment({ target, store, root, technical, user, today, profile, workspace, now });
+  }
   if (section === 'xp') {
     if (technical && (!env.TEAM_XP_COACH_UID || user.uid !== env.TEAM_XP_COACH_UID)) {
       throw new ManagementError('A classificação é privada. Confira a conta do técnico responsável no Cloudflare.', 403);
@@ -255,6 +276,9 @@ export async function handleManagementRequest(request, env, dependencies = {}) {
     const saved = await store.transaction(async (tx) => {
       const scoped = { ...context, ...await requireOpenSeason(tx) };
       if (['save-contacts', 'reserve'].includes(input.action)) return saveDirectory(tx, scoped, input);
+      if (input.action === 'student-email') return saveConduct(tx, scoped, input);
+      if (scoped.profile.startDatePending) throw new ManagementError('Defina a data de início do ciclo antes de registrar treinos ou ocorrências.', 409);
+      if (trainingActions.has(input.action)) return saveTrainingAssessment(tx, scoped, input);
       if (['help', 'closing', 'answer-help'].includes(input.action)) return saveDay(tx, scoped, input);
       return saveConduct(tx, scoped, input);
     });

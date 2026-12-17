@@ -151,9 +151,9 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
       const students = model.students.map((person) => ({ ...person, status: studentIds.includes(person.id) ? 'active' : 'inactive' }));
       const nextName = values.get('name').trim();
       if (!nextName) throw new Error('Informe o nome do próximo ciclo.');
-      const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
+    const archive = { students: model.students, tasks: model.tasks, events: model.events, entries: model.entries, trainingAssessments: model.trainingAssessments, trainingPhotos: model.trainingPhotos, occurrences: Object.values(model.members).reduce((sum, person) => sum + person.occurrences.length, 0) };
       const directory = { ...model.directory, reserves: model.directory.reserves.filter((item) => !studentIds.includes(item.studentId)) };
-      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks: values.has('carry') ? model.tasks.filter((task) => task.status !== 'done') : [], nextName, archive, directory, activated: true, members: {}, inbox: [], days: {} });
+    onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks: values.has('carry') ? model.tasks.filter((task) => task.status !== 'done') : [], nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {} });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
       <fieldset className="smg-inset"><legend>Integrantes que seguem</legend>{model.students.map((person) => <label className="smg-checkbox" key={person.id}><input type="checkbox" name="keep" value={person.id} defaultChecked={person.status !== 'inactive'} />{person.name}</label>)}</fieldset>

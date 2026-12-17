@@ -26,7 +26,7 @@ export function resolvePlanningConfig(config, students, legacy = false) {
   const trainingDays = Array.isArray(config.trainingDays) ? config.trainingDays.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6) : [];
   return {
     ...fallback, ...config,
-    startDate: recordDay(config.startDate) || fallback.startDate,
+    startDate: config.startDatePending === true ? '' : recordDay(config.startDate) || fallback.startDate,
     totalWeeks: Number.isInteger(Number(config.totalWeeks)) && Number(config.totalWeeks) >= 1 && Number(config.totalWeeks) <= 52 ? Number(config.totalWeeks) : fallback.totalWeeks,
     trainingDays: trainingDays.length ? trainingDays : fallback.trainingDays,
     pauseWeeks: Array.isArray(config.pauseWeeks) ? config.pauseWeeks.map(recordDay).filter(Boolean) : [],
@@ -46,7 +46,7 @@ export function validatePlanning(config, students) {
   const ids = [...config.participantIds, ...config.captainIds, ...config.traineeIds];
   if (!ids.length) throw new Error('Selecione pelo menos um integrante para a escala.');
   if (new Set(ids).size !== ids.length || ids.some((id) => !students.some((s) => s.id === id && isActiveStudent(s)))) throw new Error('Confira os integrantes: cada aluno ativo deve ter apenas um papel.');
-  return { ...config, totalWeeks: Number(config.totalWeeks), reportDueDay: Number(config.reportDueDay), pauseWeeks: [...new Set(config.pauseWeeks || [])] };
+  return { ...config, ...(config.startDatePending && { startDatePending: false }), totalWeeks: Number(config.totalWeeks), reportDueDay: Number(config.reportDueDay), pauseWeeks: [...new Set(config.pauseWeeks || [])] };
 }
 
 export function buildRotationSchedule(students, config) {

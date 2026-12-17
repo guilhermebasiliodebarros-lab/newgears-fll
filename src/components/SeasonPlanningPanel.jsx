@@ -8,7 +8,7 @@ export default function SeasonPlanningPanel({ config, students, onSave, busy }) 
   const [pauses, setPauses] = useState((config.pauseWeeks || []).join(', '));
   const roleOf = (id) => draft.captainIds.includes(id) ? 'captainIds' : draft.traineeIds.includes(id) ? 'traineeIds' : draft.participantIds.includes(id) ? 'participantIds' : '';
   const setRole = (id, role) => setDraft((current) => ({ ...current, ...Object.fromEntries(['captainIds', 'traineeIds', 'participantIds'].map((key) => [key, [...current[key].filter((value) => value !== id), ...(role === key ? [id] : [])]])) }));
-  return <details className="rounded-[24px] border border-white/10 bg-white/[0.03] p-5">
+  return <details open={config.startDatePending || undefined} className="rounded-[24px] border border-white/10 bg-white/[0.03] p-5">
     <summary className="cursor-pointer font-bold text-white">Configurar planejamento da temporada</summary>
     <form onSubmit={async (event) => { event.preventDefault(); await onSave({ ...draft, pauseWeeks: pauses.split(',').map((date) => date.trim()).filter(Boolean) }); }} className="mt-5 space-y-4 text-sm text-slate-300">
       <div className="grid gap-4 sm:grid-cols-3">

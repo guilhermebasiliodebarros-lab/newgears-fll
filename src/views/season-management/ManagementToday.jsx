@@ -4,6 +4,7 @@ import { xpProgress } from '../../utils/seasonXp';
 import { briefingTasks } from '../../utils/workspaceBriefing';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import CoachWorkQueue from './CoachWorkQueue';
+import TrainingAssessment from './TrainingAssessment';
 import { useManagementResource } from './useManagementResource';
 import { TeamTools } from './TeamTools';
 
@@ -15,11 +16,12 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const progress = !technical && student ? xpProgress(student.xp) : null;
   const pending = briefingTasks(tasks, { student, technical, students, today: date });
   const prioritiesList = technical ? pending.filter((task) => task.status !== 'review' && (!task.block || task.block.resolvedAt)) : pending;
-  const canRecordToday = date >= season.startDate;
+  const canRecordToday = Boolean(season.startDate && date >= season.startDate);
   const daily = useManagementResource(api, { section: 'daily', date }, Boolean(api && canRecordToday));
   const records = (daily.data || noSession).records;
   const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? trainingClock.format(now) : '';
   const schedule = <TrainingSchedule {...{ time, preview }} />;
+  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview }} startDate={season.startDate} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
     <h3><Wrench size={19} /> {technical ? 'Trabalho da equipe' : 'Minhas prioridades'}</h3>
@@ -42,13 +44,18 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
         {!technical && <p>Confira sua responsabilidade e registre o resultado antes do fechamento.</p>}
         <div className="smg-actions">
           {technical && <ActionButton primary onClick={onNewTask}><Flag size={17} /> Nova tarefa</ActionButton>}
-          <ActionButton primary={!technical} onClick={() => onNavigate(technical ? 'attendance' : 'kanban')}><ClipboardCheck size={17} /> {technical ? 'Abrir chamada' : 'Minhas tarefas'}</ActionButton>
+          <ActionButton primary={!technical} disabled={technical && !canRecordToday} onClick={() => onNavigate(technical ? 'attendance' : 'kanban')}><ClipboardCheck size={17} /> {technical ? 'Abrir chamada' : 'Minhas tarefas'}</ActionButton>
           {technical ? <ActionButton onClick={() => onNavigate('discipline')}><Users size={17} /> Convivência</ActionButton> : <ActionButton onClick={() => onNavigate('feedback')}><BookOpen size={17} /> Meu feedback</ActionButton>}
+          <ActionButton onClick={() => {
+            const panel = document.getElementById('avaliacao-do-treino');
+            panel?.scrollIntoView({ block: 'start' });
+            panel?.focus({ preventScroll: true });
+          }}>Avaliação do treino</ActionButton>
         </div>
       </div>
       {technical ? <p className="smg-coach-attendance"><Users size={16} aria-hidden="true" /> {attendance ? 'Presentes na chamada: ' + (attendance.presentIds?.length ?? 0) : 'Chamada pendente'}</p> : <div className="smg-hours" aria-label="Horários da manhã">
         <Clock3 size={23} /><span>Treino</span><strong>07h às 11h</strong>
-        <span>Depois das 11h, tempo livre até as aulas às 12h40.</span>
+        <span>Avaliação das 11h às 11h20. Depois, tempo livre até as aulas às 12h40.</span>
       </div>}
     </header>
 
@@ -59,7 +66,8 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
     </button>}
     {!technical && tools}
 
-    {!canRecordToday && <p className="smg-callout">Primeiro dia do ciclo em {showDay(season.startDate)}.</p>}
+    {!season.startDate && <div className="smg-callout smg-split"><p>O próximo ciclo está preparado. A data do primeiro treino está em aberto.</p>{technical && <ActionButton onClick={() => onNavigate('rotation')}>Definir data de início</ActionButton>}</div>}
+    {season.startDate && !canRecordToday && <p className="smg-callout">Primeiro dia do ciclo em {showDay(season.startDate)}.</p>}
     {canRecordToday && !isTrainingDay && <p className="smg-callout">Hoje não há treino previsto na escala. Abaixo estão os horários dos dias de treino.</p>}
 
     {technical ? <>
@@ -69,7 +77,9 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
         <div className="smg-coach-support">{priorities}{tools}</div>
       </div>
       {records.some((record) => record.closing || record.help?.answeredAt) && <CoachHistory records={records} />}
-    </> : <div className="smg-grid">{schedule}{priorities}</div>}
+    </> : <>{assessment}<div className="smg-grid">{schedule}{priorities}</div></>}
+
+    {technical && assessment}
 
     {!technical && canRecordToday && (api ? <><ResourceState resource={daily} />
       {daily.data && <StudentDaily key={date} record={records[0]} api={api} onRefresh={daily.refresh} />}
@@ -84,7 +94,7 @@ function TrainingSchedule({ time, preview }) {
     <ol className="smg-schedule">
       {TRAINING_BLOCKS.map((block) => {
         const current = time >= block.start && time < block.end;
-        return <li key={block.start} className={block.pause ? 'smg-break' : undefined} aria-current={current ? 'time' : undefined}>
+        return <li key={block.start} className={block.pause ? 'smg-break' : block.start === '11:00' ? 'smg-assessment-slot' : undefined} aria-current={current ? 'time' : undefined}>
           <div className="smg-time">{block.pause && <CirclePause size={15} aria-hidden="true" />}{block.start}–{block.end}</div>
           <div><strong>{block.title}</strong>{current && <span className="smg-schedule-now">Agora</span>}<p>{block.detail}</p></div>
         </li>;

@@ -3912,8 +3912,11 @@ const handleDeleteRound = async (id) => {
     try {
       const config = validatePlanning(draft, students);
       await runTransaction(db, async (transaction) => {
-        await assertActiveSeason(transaction, db, activeTeamSeasonId || 'legacy');
-        transaction.set(doc(db, 'settings', 'workspace_season'), { planningConfig: config }, { merge: true });
+        const workspace = await assertActiveSeason(transaction, db, activeTeamSeasonId || 'legacy');
+        const profile = activeManagementProfile(workspace);
+        const updated = profile?.startDatePending ? { ...profile, startDate: config.startDate, startDatePending: false } : null;
+        transaction.set(doc(db, 'settings', 'workspace_season'), { planningConfig: config, ...(updated && { managementProfile: updated }) }, { merge: true });
+        if (updated) transaction.set(doc(db, 'teamSeasons', profile.seasonId), { managementProfile: updated }, { merge: true });
       });
       setPlanningConfig(config);
       showNotification('Planejamento da temporada salvo.');
@@ -4568,8 +4571,9 @@ const handleDeleteRound = async (id) => {
     event.preventDefault();
     if (currentUser?.type !== 'admin' || !isAdmin || !workspaceSeasonLoaded || isTransitioningSeason) return;
     const form = new FormData(event.currentTarget);
-    const options = seasonTransitionLock?.options || { currentName: String(form.get('currentSeasonName') || '').trim(), nextName: String(form.get('nextSeasonName') || '').trim(), studentIds: form.getAll('nextStudentIds').map(String), startDate: String(form.get('nextStartDate') || ''), carryTasks: form.has('carryTasks'), carryEvents: form.has('carryEvents'), carryProject: form.has('carryProject'), managementVersion: form.has('nextManagement') ? MANAGEMENT_VERSION : 0 };
-    if (!options.currentName || !options.nextName || !validDate(options.startDate) || !options.studentIds.length || !form.has('reviewedTransition')) { showNotification('Confira os nomes, a data e os integrantes da próxima equipe.', 'error'); return; }
+    const startDatePending = form.has('nextManagement') && form.has('startDatePending');
+    const options = seasonTransitionLock?.options || { currentName: String(form.get('currentSeasonName') || '').trim(), nextName: String(form.get('nextSeasonName') || '').trim(), studentIds: form.getAll('nextStudentIds').map(String), startDate: startDatePending ? '' : String(form.get('nextStartDate') || ''), startDatePending, carryTasks: form.has('carryTasks'), carryEvents: form.has('carryEvents'), carryProject: form.has('carryProject'), managementVersion: form.has('nextManagement') ? MANAGEMENT_VERSION : 0 };
+    if (!options.currentName || !options.nextName || (!options.startDatePending && !validDate(options.startDate)) || !options.studentIds.length || !form.has('reviewedTransition')) { showNotification('Confira os nomes, a data e os integrantes da próxima equipe.', 'error'); return; }
     if (reportsWorkspace.enabled && (reportsWorkspace.loading || reportsWorkspace.error)) { showNotification('Aguarde os relatórios carregarem antes de encerrar.', 'error'); return; }
     setIsTransitioningSeason(true);
     try {
@@ -7501,7 +7505,7 @@ const handleFileSelect = (e) => {
       )
   }
 
-  if (currentUser && !currentWeekData) {
+  if (currentUser && !currentWeekData && !managementProfile?.startDatePending) {
       return (
           <div className="newgears-loading-shell min-h-screen flex flex-col items-center justify-center text-white gap-4 px-6 text-center">
               <div className="rounded-[28px] border border-white/12 bg-white/10 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.24)]">
