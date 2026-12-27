@@ -65,7 +65,7 @@ export default function AgendaView({
           { id: 'urgent', label: 'Hoje e amanha', count: upcomingMatches.filter((event) => getAgendaDayOffset(event.date) <= 1).length },
           { id: 'week', label: '7 dias', count: upcomingMatches.filter((event) => getAgendaDayOffset(event.date) <= 7).length },
           { id: 'upcoming', label: 'Proximos marcos', count: upcomingMatches.length },
-          { id: 'past', label: 'Historico', count: pastMatches.length }
+          { id: 'past', label: 'Histórico', count: pastMatches.length }
       ];
 
       const nextAgendaEvent = filteredUpcomingEvents[0] || upcomingMatches[0] || null;
@@ -334,21 +334,21 @@ export default function AgendaView({
                       </div>
                       <h3 className="mt-5 text-2xl font-black text-white">Nenhum compromisso encontrado.</h3>
                       <p className="mt-3 text-sm leading-relaxed text-gray-400">
-                          {hasActiveFilters ? 'Os filtros atuais nao encontraram eventos. Limpe a busca ou troque o recorte.' : 'Cadastre o primeiro evento para transformar a agenda num painel vivo da equipe.'}
+                          {hasActiveFilters ? 'Os filtros atuais não encontraram eventos. Limpe a busca ou troque o recorte.' : 'Cadastre o primeiro evento para transformar a agenda num painel vivo da equipe.'}
                       </p>
                   </div>
               ) : (
                   <div className="space-y-8">
-                      {renderAgendaSection('Agora ou proximo', 'Eventos que pedem reacao rapida', immediateEvents, { highlightFirst: true })}
+                      {renderAgendaSection('Agora ou próximo', 'Eventos que pedem reação rápida', immediateEvents, { highlightFirst: true })}
                       {renderAgendaSection('Esta semana', 'Janela curta para preparar sem correria', weekEvents)}
-                      {renderAgendaSection('Mais pra frente', 'Marcos que podem ser organizados com calma', laterEvents)}
+                      {renderAgendaSection('Mais adiante', 'Marcos que podem ser organizados com calma', laterEvents)}
 
                       {(agendaScopeFilter === 'all' || agendaScopeFilter === 'past') && filteredPastEvents.length > 0 && (
                           <section className="space-y-4 border-t border-white/10 pt-8">
                               <div className="flex items-end justify-between gap-4">
                                   <div>
-                                      <p className="text-[10px] uppercase tracking-[0.22em] text-gray-500 font-bold">Memoria da equipe</p>
-                                      <h3 className="mt-2 text-xl font-black text-white">Eventos que ja passaram e viraram historico</h3>
+                                      <p className="text-[10px] uppercase tracking-[0.22em] text-gray-500 font-bold">Memória da equipe</p>
+                                      <h3 className="mt-2 text-xl font-black text-white">Eventos que já passaram e viraram histórico</h3>
                                   </div>
                                   <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-gray-300">
                                       {filteredPastEvents.length} registro(s)

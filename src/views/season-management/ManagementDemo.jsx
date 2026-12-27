@@ -62,14 +62,14 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const competitionRecord = model.competitionRecord || previousCompetition(model.competition);
   const scope = 'preview/' + model.scope + '/' + (technical ? 'coach' : currentId);
 
-  return <div className={'smg smg-demo' + (technical ? ' smg-demo--technical' : '') + (embedded ? ' smg-demo--embedded' : '')} role={embedded ? undefined : 'main'}>
+  return <div className="smg-demo-frame"><div className={'smg smg-demo' + (technical ? ' smg-demo--technical' : '') + (embedded ? ' smg-demo--embedded' : '')} role={embedded ? undefined : 'main'}>
     <header className="smg-demo-header">
       <div className="smg-demo-brand"><span className="smg-demo-mark"><FlaskConical size={25} /></span><div><strong>New Gears</strong><small>Prévia da próxima temporada</small></div></div>
-      <div className="smg-actions">
-        <span className="smg-preview-label">Dados fictícios</span>
-        <label className="smg-select">Perfil<select aria-label="Perfil" value={role} onChange={(event) => { setRole(event.target.value); navigate('overview'); }}><option value="technical">Técnico</option><option value="student" disabled={!active.length}>Aluno</option></select></label>
-        {!technical && <label className="smg-select">Aluno<select aria-label="Aluno" value={student?.id || ''} onChange={(event) => setStudentId(event.target.value)}>{active.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>}
-        <ActionButton onClick={() => setResetOpen(!resetOpen)}><RotateCcw size={16} /> Reiniciar teste</ActionButton>
+      <div className="smg-actions smg-demo-controls" role="group" aria-label="Controles da simulação">
+        <span className="smg-preview-label"><FlaskConical size={15} aria-hidden="true" /> Dados fictícios</span>
+        <label className="smg-select"><span>Perfil</span><select aria-label="Perfil" value={role} onChange={(event) => { setRole(event.target.value); navigate('overview'); }}><option value="technical">Técnico</option><option value="student" disabled={!active.length}>Aluno</option></select></label>
+        {!technical && <label className="smg-select"><span>Aluno</span><select aria-label="Aluno" value={student?.id || ''} onChange={(event) => setStudentId(event.target.value)}>{active.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>}
+        <ActionButton onClick={() => setResetOpen(true)}><RotateCcw size={16} aria-hidden="true" /> Reiniciar teste</ActionButton>
       </div>
     </header>
     {resetOpen && <DialogSurface className="smg smg-preview-dialog" closeButton onClose={() => setResetOpen(false)}>
@@ -106,7 +106,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
           }} /> Presente</label>}</li>)}</ul>{page === 'rotation' && <ActionButton onClick={() => navigate('students')}>Alterar estações em Alunos</ActionButton>}
       </section>}
     </section>
-  </div>;
+  </div></div>;
 }
 
 function DemoManagementArea({ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, navigate, openWork, newTask }) {

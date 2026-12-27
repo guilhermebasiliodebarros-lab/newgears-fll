@@ -39,24 +39,24 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
 
   return <section className={'smg smg-today' + (technical ? ' smg-today--technical' : '')} aria-label="Painel de hoje">
     <header className="smg-hero">
-      <div><p className="smg-kicker"><CalendarDays size={16} /> {showDay(date)} · {season.name}</p>
+      <div className="smg-hero-copy"><p className="smg-kicker"><CalendarDays size={16} /> {showDay(date)} · {season.name}</p>
         <h2>{technical ? 'Manhã da equipe' : 'Seu treino de hoje'}</h2>
         {!technical && <p>Confira sua responsabilidade e registre o resultado antes do fechamento.</p>}
-        <div className="smg-actions">
-          {technical && <ActionButton primary onClick={onNewTask}><Flag size={17} /> Nova tarefa</ActionButton>}
-          <ActionButton primary={!technical} disabled={technical && !canRecordToday} onClick={() => onNavigate(technical ? 'attendance' : 'kanban')}><ClipboardCheck size={17} /> {technical ? 'Abrir chamada' : 'Minhas tarefas'}</ActionButton>
-          {technical ? <ActionButton onClick={() => onNavigate('discipline')}><Users size={17} /> Convivência</ActionButton> : <ActionButton onClick={() => onNavigate('feedback')}><BookOpen size={17} /> Meu feedback</ActionButton>}
-          <ActionButton onClick={() => {
-            const panel = document.getElementById('avaliacao-do-treino');
-            panel?.scrollIntoView({ block: 'start' });
-            panel?.focus({ preventScroll: true });
-          }}>Avaliação do treino</ActionButton>
-        </div>
       </div>
       {technical ? <p className="smg-coach-attendance"><Users size={16} aria-hidden="true" /> {attendance ? 'Presentes na chamada: ' + (attendance.presentIds?.length ?? 0) : 'Chamada pendente'}</p> : <div className="smg-hours" aria-label="Horários da manhã">
         <Clock3 size={23} /><span>Treino</span><strong>07h às 11h</strong>
         <span>Avaliação das 11h às 11h20. Depois, tempo livre até as aulas às 12h40.</span>
       </div>}
+      <div className="smg-actions smg-hero-actions">
+        {technical && <ActionButton primary onClick={onNewTask}><Flag size={17} /> Nova tarefa</ActionButton>}
+        <ActionButton primary={!technical} disabled={technical && !canRecordToday} onClick={() => onNavigate(technical ? 'attendance' : 'kanban')}><ClipboardCheck size={17} /> {technical ? 'Abrir chamada' : 'Minhas tarefas'}</ActionButton>
+        {technical ? <ActionButton onClick={() => onNavigate('discipline')}><Users size={17} /> Convivência</ActionButton> : <ActionButton onClick={() => onNavigate('feedback')}><BookOpen size={17} /> Meu feedback</ActionButton>}
+        <ActionButton onClick={() => {
+          const panel = document.getElementById('avaliacao-do-treino');
+          panel?.scrollIntoView({ block: 'start' });
+          panel?.focus({ preventScroll: true });
+        }}>Avaliação do treino</ActionButton>
+      </div>
     </header>
 
     {progress && <button className="smg-xp-shortcut" type="button" onClick={() => onNavigate('xp')}>

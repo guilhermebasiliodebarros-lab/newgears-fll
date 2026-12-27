@@ -526,15 +526,15 @@ export default function KanbanView({
       const boardMessage = overdueFilteredCount > 0
           ? 'Hoje o foco deve ser limpar atrasos antes de puxar novas frentes.'
           : reviewTasks.length > 0
-              ? 'Ha entregas aguardando validacao tecnica em Em Revisao.'
+              ? 'Há entregas aguardando validação técnica em Em Revisão.'
               : activeTasksCount === 0
-                  ? 'Quadro limpo. Hora de criar a proxima meta da equipe.'
-                  : 'Fluxo saudavel: mantenham as tarefas pequenas, claras e com dono definido.';
+                  ? 'Quadro limpo. Hora de criar a próxima meta da equipe.'
+                  : 'Fluxo saudável: mantenham as tarefas pequenas, claras e com responsável definido.';
 
       const boardStats = [
-          { label: 'Abertas', value: activeTasksCount, helper: 'tarefas ativas na visao atual', icon: <ListTodo size={16} />, tone: 'text-white border-white/10 bg-white/5' },
-          { label: 'Atrasadas', value: overdueFilteredCount, helper: 'pedem acao imediata', icon: <AlertTriangle size={16} />, tone: 'text-red-400 border-red-500/20 bg-red-500/10' },
-          { label: 'Em Revisao', value: reviewTasks.length, helper: 'esperando aprovacao', icon: <Target size={16} />, tone: 'text-purple-400 border-purple-500/20 bg-purple-500/10' },
+          { label: 'Abertas', value: activeTasksCount, helper: 'tarefas ativas na visão atual', icon: <ListTodo size={16} />, tone: 'text-white border-white/10 bg-white/5' },
+          { label: 'Atrasadas', value: overdueFilteredCount, helper: 'pedem ação imediata', icon: <AlertTriangle size={16} />, tone: 'text-red-400 border-red-500/20 bg-red-500/10' },
+          { label: 'Em Revisão', value: reviewTasks.length, helper: 'aguardando aprovação', icon: <Target size={16} />, tone: 'text-purple-400 border-purple-500/20 bg-purple-500/10' },
           { label: 'Entregues 7d', value: doneLast7Days, helper: 'ritmo recente da equipe', icon: <CheckCircle size={16} />, tone: 'text-green-400 border-green-500/20 bg-green-500/10' }
       ];
 
@@ -556,7 +556,7 @@ export default function KanbanView({
           },
           reviewTasks.length > 0 && {
               title: `${reviewTasks.length} tarefas em revisao`,
-              detail: 'Ha entregas esperando aprovacao tecnica para virar resultado.',
+              detail: 'Ha entregas aguardando aprovação tecnica para virar resultado.',
               tone: 'border-purple-500/20 bg-purple-500/10 text-purple-300',
               icon: <Search size={16} />
           },
@@ -655,7 +655,7 @@ export default function KanbanView({
           },
           {
               id: 'review',
-              title: 'Em Revisao',
+              title: 'Em Revisão',
               subtitle: 'validacao antes de concluir',
               icon: <Search size={16} />,
               total: reviewTasks.length,

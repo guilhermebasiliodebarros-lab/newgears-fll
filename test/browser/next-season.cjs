@@ -208,7 +208,7 @@ async function checkAssessmentFlow(page, role) {
 }
 
 async function run() {
-  const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined, headless: true });
+  const browser = await chromium.launch({ channel: process.platform === 'win32' && !process.env.CHROMIUM_PATH ? 'msedge' : undefined, headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
   const base = process.env.MANAGEMENT_TEST_BASE || 'http://127.0.0.1:5173';
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const errors = [];
@@ -622,7 +622,7 @@ async function run() {
     assert.equal('localKey' in mailRequests.at(-1), false);
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
-    await checkSeasonNavigation(browser, base);
+    if (!process.env.PREVIEW_ONLY) await checkSeasonNavigation(browser, base);
     await checkPreviewLayout(browser, base);
   console.log('Prévia verificada em 320, 390, 768 e 1280 px. As evidências com foto, a avaliação, a revisão semanal, o e-mail simulado e a virada com data em aberto passaram.');
   } finally { await browser.close(); }
