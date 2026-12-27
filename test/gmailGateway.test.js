@@ -61,6 +61,12 @@ export async function runGmailGatewayTests(){
  assert.equal(call({action:'test',requestId:'test-1'}).status,'submitted');assert.equal(sent.length,4);
  failAfter=4;assert.equal(call({action:'test',requestId:'test-2'}).status,'uncertain');failAfter=Infinity;
  assert.equal(call({action:'test',requestId:'test-2'}).status,'uncertain');assert.equal(sent.length,4);
+ assert.equal(call({action:'test',requestId:'test-3',testRecipient:'not an email'}).status,400);
+ assert.equal(call({action:'test',requestId:'test-3',testRecipient:'friend@example.invalid'}).sentCount,2);
+ assert.deepEqual(sent.slice(-2).map(x=>x.to),[owner,'friend@example.invalid']);
+ assert.equal(sent.at(-1).body,sent.at(-2).body);
+ assert.equal(call({action:'test',requestId:'test-3',testRecipient:'different@example.invalid'}).sentCount,2);
+ assert.equal(sent.length,6);
 
  const base='https://preview.example.invalid/api/team-management/gmail';
  const gateway='https://script.google.com/macros/s/fake_deployment/exec';
@@ -74,6 +80,7 @@ export async function runGmailGatewayTests(){
  assert.equal((await handleGmailGateway(request({action:'status'},'https://evil.invalid'),{GMAIL_GATEWAY_URL:gateway},{fetcher})).status,403);
  assert.equal((await handleGmailGateway(request({action:'dispatch',season,studentId:student,occurrenceId:'one',recipient:'evil@example.invalid'}),{GMAIL_GATEWAY_URL:gateway},{fetcher})).status,400);
  assert.equal((await (await handleGmailGateway(request({action:'status'}),{GMAIL_GATEWAY_URL:'https://evil.invalid'},{fetcher})).json()).configured,false);
+ assert.equal((await handleGmailGateway(request({action:'test',requestId:'test-1',testRecipient:'bad,recipient@example.invalid'}),{GMAIL_GATEWAY_URL:gateway},{fetcher})).status,400);
  assert.equal(upstreamCalls,0);
  assert.equal((await (await handleGmailGateway(request({action:'status'}),{GMAIL_GATEWAY_URL:gateway},{fetcher})).json()).configured,true);
  assert.equal(upstreamCalls,2);

@@ -82,6 +82,12 @@ function sendOnce(key,recipients,subject,body) {
     const dailyKey='daily_'+todayBr();
     const daily=Number(STORE().getProperty(dailyKey)||0);
     if(!Number.isFinite(daily)||daily+recipients.length>MAX_DAILY_RECIPIENTS||MailApp.getRemainingDailyQuota()<recipients.length) return {status:'quota',sentCount:0};
+    const testDailyKey='test_daily_'+todayBr();
+    if(key.startsWith('test_')){
+      const testDaily=Number(STORE().getProperty(testDailyKey)||0);
+      if(!Number.isFinite(testDaily)||testDaily+recipients.length>6)return {status:'quota',sentCount:0};
+      STORE().setProperty(testDailyKey,String(testDaily+recipients.length));
+    }
     const at=new Date().toISOString();
     // Persist before attempting a send. Ambiguous failures are never retried automatically.
     STORE().setProperty(key,JSON.stringify({status:'sending',sentCount:0,at}));
@@ -134,14 +140,17 @@ function doPost(e) {
     const raw=e&&e.postData&&e.postData.contents;
     if(!raw||raw.length>16000)fail(400,'Pedido de aviso inválido.');
     const input=JSON.parse(raw);
-    const actions={status:[],test:['requestId'],dispatch:['season','studentId','occurrenceId'],receipt:['season','studentId','occurrenceId']};
+    const actions={status:[],test:['requestId','testRecipient'],dispatch:['season','studentId','occurrenceId'],receipt:['season','studentId','occurrenceId']};
     if(!input||typeof input!=='object'||Array.isArray(input)||!Object.prototype.hasOwnProperty.call(actions,input.action))fail(400,'Ação inválida.');
     if(Object.keys(input).some(k=>!['action','token',...actions[input.action]].includes(k)))fail(400,'Pedido inválido.');
     const user=authorize(input.token);
     if(input.action==='status')return reply({ok:true,configured:true,provider:'gmail',recipient:user.email,quota:Math.min(MAX_DAILY_RECIPIENTS,MailApp.getRemainingDailyQuota())});
     if(input.action==='test'){
       const key='test_'+hash(user.uid+'|'+id(input.requestId));
-      return reply({ok:true,...sendOnce(key,[user.email],'[TESTE] New Gears · Avisos 2027','Esta é uma mensagem fictícia de teste do envio de avisos da New Gears. Nenhum dado de aluno foi utilizado.\n\n'+APP_URL)});
+      const extra=input.testRecipient===undefined?'':email(input.testRecipient);
+      if(input.testRecipient!==undefined&&!extra)fail(400,'Endereço de teste inválido.');
+      const recipients=[...new Set([user.email,extra].filter(Boolean))];
+      return reply({ok:true,...sendOnce(key,recipients,'[TESTE] New Gears · Avisos 2027','Esta é uma mensagem fictícia de teste do envio de avisos da New Gears. Nenhum dado de aluno foi utilizado.')});
     }
     const context=incidentContext(input,user);
     const existing=getReceipt(context.key);

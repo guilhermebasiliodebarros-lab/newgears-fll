@@ -1,6 +1,7 @@
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
-const allowed={ status:[], test:['requestId'], dispatch:['season','studentId','occurrenceId'], receipt:['season','studentId','occurrenceId'] };
+const allowed={ status:[], test:['requestId','testRecipient'], dispatch:['season','studentId','occurrenceId'], receipt:['season','studentId','occurrenceId'] };
 const identifier=value=>typeof value==='string'&&/^[\w-]{1,128}$/.test(value)&&!['__proto__','constructor','prototype'].includes(value);
+const validEmail=value=>typeof value==='string'&&value.length<=254&&/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(value);
 function endpoint(value) {
   try{
     const u=new URL(value);
@@ -49,7 +50,7 @@ export async function handleGmailGateway(request, env, {fetcher=fetch}={}){
   }catch{return json({error:'Pedido inválido.'},400);}
   if(!input||typeof input!=='object'||Array.isArray(input)||!Object.hasOwn(allowed,input.action))return json({error:'Ação inválida.'},400);
   const fields=allowed[input.action];
-  if(Object.keys(input).some(k=>k!=='action'&&!fields.includes(k))||fields.some(k=>!identifier(input[k])))return json({error:'Pedido de aviso inválido.'},400);
+  if(Object.keys(input).some(k=>k!=='action'&&!fields.includes(k))||fields.some(k=>k==='testRecipient'?(input[k]!==undefined&&!validEmail(input[k])):!identifier(input[k])))return json({error:'Pedido de aviso inválido.'},400);
   const target=endpoint(env.GMAIL_GATEWAY_URL);
   if(!target){
     if(input.action==='status')return json({configured:false,provider:'gmail'});

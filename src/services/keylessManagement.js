@@ -91,7 +91,7 @@ export function createKeylessCoachManagement({ db, getAccount, seasonId, store =
     }
     if(input?.action==='gmail-test'){
       if(!gmail||(await mailStatus()).configured!==true)throw new Error('O Gmail ainda não está configurado.');
-      return gmail({action:'test',requestId:input.requestId});
+      return gmail({action:'test',requestId:input.requestId,...(input.testRecipient?{testRecipient:input.testRecipient}:{})});
     }
     if(input?.action==='mail'||target.section==='mail') {
       if(!gmail||(await mailStatus()).configured!==true) {
