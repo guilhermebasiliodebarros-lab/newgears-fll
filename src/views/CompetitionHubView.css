@@ -132,3 +132,44 @@
 .ng-competition__preparation a { display: inline-flex; gap: .4rem; align-items: center; text-decoration: underline; }
 .ng-competition__preparation > button { flex: none; }
 @media(max-width: 760px) { .ng-competition__preparation { flex-direction: column; align-items: flex-start; } }
+
+/* The quick-read board is shared by both profiles, with editing controls reserved for the coach. */
+.ng-competition__preparation-center { margin-bottom: 18px; }
+.ng-competition__preparation-center .ng-eyebrow { display: flex; align-items: center; gap: 7px; }
+.ng-competition__prep-intro { color: var(--ng-muted); font-size: 13px; line-height: 1.7; margin-top: 12px; max-width: 90ch; }
+.ng-prep-gap-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-top: 20px; }
+.ng-prep-gap { min-width: 0; display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--ng-border); border-radius: 12px; background: var(--ng-field); }
+.ng-prep-gap > div { display: flex; gap: 7px; align-items: center; color: var(--ng-muted); font-size: 11px; }
+.ng-prep-gap > div svg { flex-shrink: 0; color: var(--ng-warning); }
+.ng-prep-gap[data-done='true'] > div svg { color: var(--ng-success); }
+.ng-prep-gap > div > svg:last-child:not(:first-child) { margin-left: auto; }
+.ng-prep-gap > strong { font-size: 17px; line-height: 1.3; font-weight: 650; margin-top: 12px; overflow-wrap: anywhere; }
+.ng-prep-gap > p { color: var(--ng-muted); font-size: 11px; line-height: 1.7; flex: 1; margin-top: 7px; }
+.ng-prep-gap > .ng-text-link { font-size: 11px; margin-top: 8px; min-height: 32px; align-self: flex-start; }
+.ng-competition__prep-model { margin-top: 20px; padding: 17px; background: var(--ng-primary-soft); border: 1px solid var(--ng-border); border-radius: 12px; display: flex; gap: 20px; align-items: flex-start; }
+.ng-competition__prep-model > div:first-child { min-width: 0; flex: 1; }
+.ng-competition__prep-model h4 { font-size: 14px; font-weight: 700; }
+.ng-competition__prep-model p { font-size: 12px; line-height: 1.7; margin-top: 7px; color: var(--ng-muted); overflow-wrap: anywhere; }
+.ng-competition__prep-model details { margin-top: 10px; }
+.ng-competition__prep-model summary { cursor: pointer; color: var(--ng-primary); line-height: 1.55; font-size: 11px; }
+.ng-competition__prep-model details > a { margin-top: 7px; font-size: 11px; }
+.ng-competition__prep-actions { display: flex; flex: 0 0 auto; gap: 8px; flex-direction: column; }
+.ng-competition__prep-actions .ng-button { min-height: 42px; white-space: normal; font-size: 12px; }
+.ng-prep-library { max-width: 720px; }
+.ng-prep-library h2 { margin-top: 8px; padding-right: 22px; font-size: clamp(22px,3vw,29px); line-height: 1.2; }
+.ng-prep-library > p:not(.ng-eyebrow) { margin-top: 11px; color: var(--ng-muted); font-size: 12px; line-height: 1.7; }
+.ng-prep-library > .ng-prep-library__counter { border: 1px solid var(--ng-border); border-radius: 9px; padding: 10px 13px; background: var(--ng-field); }
+.ng-prep-library__counter strong { color: var(--ng-text); }
+.ng-prep-library__track { min-width: 0; padding: 12px; margin-top: 20px; border: 1px solid var(--ng-border); border-radius: 10px; }
+.ng-prep-library__track > legend { color: var(--ng-text); padding-inline: 5px; font-weight: 650; font-size: 14px; }
+.ng-prep-library__track > p:not(.ng-eyebrow) { color: var(--ng-muted); margin-top: 4px; font-size: 11px; line-height: 1.7; }
+.ng-prep-library__option { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; min-height: 48px; cursor: pointer; }
+.ng-prep-library__option + .ng-prep-library__option { border-top: 1px solid var(--ng-border); }
+.ng-prep-library__option > input { width: 18px; height: 18px; flex: none; accent-color: var(--ng-primary); margin-top: 1px; }
+.ng-prep-library__option > span { flex: 1; min-width: 0; }
+.ng-prep-library__option strong { display: block; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ng-prep-library__option small { display: block; font-size: 11px; color: var(--ng-muted); line-height: 1.55; margin-top: 3px; }
+.ng-prep-library__option[data-added='true'] > svg { flex: none; color: var(--ng-success); }
+.ng-prep-library__footer { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--ng-border); }
+@media(max-width:1050px) { .ng-prep-gap-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:640px) { .ng-competition__preparation-center .ng-section-header { flex-wrap: wrap; } .ng-competition__prep-model { flex-direction: column; padding: 14px; gap: 13px; } .ng-competition__prep-actions { width: 100%; } .ng-prep-gap-grid { gap: 9px; } .ng-prep-gap { padding: 12px 10px; } .ng-prep-gap > strong { font-size: 15px; } .ng-prep-gap > div { flex-wrap: wrap; } .ng-prep-gap > .ng-text-link { min-height: 40px; } .ng-prep-library__footer .ng-button { flex: 1; } }

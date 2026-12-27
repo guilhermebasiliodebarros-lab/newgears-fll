@@ -1,5 +1,6 @@
 import { makePublicDisplay, toPublicViewProps } from './utils/publicDisplay';
 import { loadSecuritySession } from './services/securitySession';
+import { usernameAccess, normalizeUsername, validUsername } from './services/usernameAccess';
 import { requestStudentEnrollment } from './services/studentEnrollment';
 import { subscribeStudentTasks } from './services/secureStudentTasks';
 import { subscribeStudentAgenda,syncStudentAgenda } from './services/secureStudentAgenda';
@@ -7,7 +8,7 @@ import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, setDoc, collectionGroup, orderBy, limit, writeBatch, runTransaction } from "firebase/firestore";
 import { auth, db, FIREBASE_AUTH_ENABLED } from './firebase'; // Reutiliza o mesmo projeto Firebase
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth';
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail, createUserWithEmailAndPassword, sendEmailVerification, updateProfile, reload, linkWithCredential, EmailAuthProvider } from 'firebase/auth';
 import useTeamRecords from './hooks/useTeamRecords';
 import useWorkspaceClock from './hooks/useWorkspaceClock';
 import useReducedMotion from './hooks/useReducedMotion';
@@ -961,6 +962,9 @@ function App() {
   const [currentUser, setCurrentUser] = useState(() => FIREBASE_AUTH_ENABLED ? null : readStoredUser());
   const [loginUser, setLoginUser] = useState("");
   const [pendingEnrollment,setPendingEnrollment]=useState(null);
+  const [pendingVerification,setPendingVerification]=useState(null);
+  const [aliasPrompt,setAliasPrompt]=useState(null);
+  const [desiredUsername,setDesiredUsername]=useState('');
   const [loginPass, setLoginPass] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(FIREBASE_AUTH_ENABLED);
@@ -988,13 +992,23 @@ function App() {
         window.location.reload();
         return;
       }
-      if (!account) { setPendingEnrollment(null); setLoginBusy(false); return; }
+      if (!account) { setPendingEnrollment(null); setPendingVerification(null); setAliasPrompt(null); setLoginBusy(false); return; }
+      if (!account.emailVerified) {
+        setPendingEnrollment(null); setAliasPrompt(null); setPendingVerification({email:account.email}); setLoginBusy(false); return;
+      }
+      setPendingVerification(null);
       setLoginBusy(true);
       try {
         const { user } = await loadSecuritySession(db, account);
         if (!mounted || attempt !== generation || auth.currentUser?.uid !== user.uid) return;
         validatedUid = user.uid;
         setPendingEnrollment(null);
+        try {
+          const result=await usernameAccess('my',{},account);
+          if (!mounted || attempt !== generation || auth.currentUser?.uid!==account.uid) return;
+          if(!result.username)setAliasPrompt({email:account.email,name:user.name,passwordNeeded:!account.providerData.some(p=>p.providerId==='password')});
+          else setAliasPrompt(null);
+        } catch { /* Existing authenticated members retain access if the alias service is unavailable. */ }
         const student = user.role === 'student' ? { id: user.studentId, name: user.name, email: user.email } : null;
         const session = { type: user.role, uid: user.uid, name: user.name, email: user.email, studentId: user.studentId, ...(student ? { data: student } : {}) };
         setCurrentUser(session); setIsAdmin(user.role === 'admin'); setViewAsStudent(student);
@@ -1003,14 +1017,11 @@ function App() {
       } catch (error) {
         if (!mounted || attempt !== generation) return;
         setLoginError(error.message || 'Não foi possível validar sua conta.');
-        if (loginInitiatedRef.current && account.emailVerified === false) {
-          // The user just attempted login on their own account. Offer feedback
-          // without sending a message on an unauthenticated / passive page load.
-          setLoginInfo('Se você é o técnico, entre com Google ou use a verificação de e-mail.');
-        }
         loginInitiatedRef.current = false;
         if(account.emailVerified===true){
-          setPendingEnrollment({email:account.email,name:account.displayName||''});
+          let existingUsername=null;try{existingUsername=(await usernameAccess('my',{},account)).username;}catch{}
+          if (!mounted || attempt !== generation) return;
+          setPendingEnrollment({email:account.email,name:account.displayName||'',username:existingUsername,passwordNeeded:!account.providerData.some(p=>p.providerId==='password')});
           setLoginError('Conta autenticada, mas ainda não autorizada para a equipe.');
         }else{await signOut(auth).catch(()=>{});}
       } finally {
@@ -1919,7 +1930,7 @@ function App() {
       ? Math.round(teamMoods.reduce((acc, curr) => acc + curr.level, 0) / teamMoods.length) 
       : 0;
 
-  const handleLogin = async (e) => {
+  const handleLogin = async (e, activationEmail = '') => {
     e.preventDefault();
     setLoginError(""); setLoginInfo("");
     if (loginBusy) return;
@@ -1927,7 +1938,9 @@ function App() {
         setLoginBusy(true);
         loginInitiatedRef.current = true;
         try {
-            await signInWithEmailAndPassword(auth, loginUser.trim().toLowerCase(), loginPass);
+            const email=activationEmail ? activationEmail.trim().toLowerCase() : (await usernameAccess('login',{username:normalizeUsername(loginUser),password:loginPass})).email;
+            await signInWithEmailAndPassword(auth, email, loginPass);
+            setLoginPass('');
             // A sessão e o papel são obtidos no servidor pelo observador de Firebase Auth.
         } catch (error) {
             setLoginError(error.code === 'auth/too-many-requests'
@@ -1936,7 +1949,8 @@ function App() {
                     ? 'Não foi possível conectar. Confira a internet.'
                     : ['auth/operation-not-allowed', 'auth/unauthorized-domain', 'auth/configuration-not-found'].includes(error.code)
                         ? 'O técnico precisa concluir a configuração do Firebase Authentication.'
-                        : 'E-mail ou senha incorretos.');
+                        : error.code ? 'Usuário ou senha incorretos.' : (error.message || 'Usuário ou senha incorretos.'));
+            setLoginPass('');
             setLoginBusy(false);
         }
         return;
@@ -1954,17 +1968,66 @@ function App() {
     catch (error) {
       loginInitiatedRef.current = false; setLoginBusy(false);
       setLoginError(error.code === 'auth/account-exists-with-different-credential'
-        ? 'Entre com o e-mail cadastrado e use a recuperação de senha se necessário.'
-        : 'Não foi possível entrar com Google. Tente seu e-mail cadastrado.');
+        ? 'Na ativação, utilize o e-mail cadastrado ou recupere a senha.'
+        : 'Não foi possível ativar a conta com Google. Tente a recuperação de acesso.');
     }
   };
-  const handlePasswordRecovery = async () => {
-    const email = loginUser.trim().toLowerCase();
+  const handlePasswordRecovery = async (address) => {
+    const email = String(address||'').trim().toLowerCase();
     if (!email.includes('@')) { setLoginError('Informe seu e-mail de acesso.'); return; }
     setLoginInfo(''); setLoginError('');
     try { await sendPasswordResetEmail(auth, email); }
     catch { /* Do not reveal whether an address is registered. */ }
     setLoginInfo('Se o e-mail estiver cadastrado, você receberá instruções para redefinir a senha.');
+  };
+  const handleCreateAccount=async ({email,password,name,username})=>{
+    if(!validUsername(username)||password.length<8||password.length>128||name.trim().length<3)throw Error('Confira seu nome, usuário e senha (mínimo de 8 caracteres).');
+    const {signupOpen}=await usernameAccess('status');
+    if(!signupOpen)throw Error('O cadastro ainda está fechado. Aguarde a liberação após a seleção.');
+    setLoginInfo(''); setLoginError(''); setDesiredUsername(normalizeUsername(username));
+    let created;
+    try{
+      auth.languageCode='pt-BR';
+      created=await createUserWithEmailAndPassword(auth,email.trim().toLowerCase(),password);
+    }catch(error){
+      throw Error(error.code==='auth/too-many-requests'?'Muitas tentativas. Tente novamente mais tarde.':'Não foi possível criar a conta. Se já tem cadastro, use a ativação ou recuperação.');
+    }
+    try{
+      await updateProfile(created.user,{displayName:name.trim()});
+      sessionStorage.setItem('newgears_desired_username_'+created.user.uid,normalizeUsername(username));
+      await sendEmailVerification(created.user);
+      setLoginInfo('Enviamos um link de confirmação ao seu e-mail. Confirme e volte a esta tela.');
+    }catch{
+      setLoginInfo('Conta criada. Use Reenviar confirmação para verificar o e-mail.');
+    }
+  };
+  const handleCheckVerification=async()=>{
+    const account=auth.currentUser;
+    if(!account)throw Error('Entre novamente pela ativação da conta.');
+    await reload(account);
+    if(!account.emailVerified)throw Error('Ainda não encontramos a confirmação. Abra o link no e-mail primeiro.');
+    await account.getIdToken(true);
+    window.location.reload();
+  };
+  const handleResendVerification=async()=>{
+    if(!auth.currentUser)throw Error('Entre novamente pela ativação da conta.');
+    auth.languageCode='pt-BR';
+    await sendEmailVerification(auth.currentUser);
+    setLoginInfo('Enviamos uma nova confirmação. Confira também o spam.');
+  };
+  const handleClaimUsername=async(alias,password)=>{
+    if(!validUsername(alias))throw Error('Escolha um usuário de 3 a 24 caracteres.');
+    const account=auth.currentUser;
+    if(!account?.emailVerified)throw Error('Confirme o e-mail primeiro.');
+    if(!account.providerData.some(p=>p.providerId==='password')){
+      if(typeof password!=='string'||password.length<8||password.length>128)throw Error('Crie uma senha com 8 a 128 caracteres.');
+      try{await linkWithCredential(account,EmailAuthProvider.credential(account.email,password));}
+      catch{throw Error('Não foi possível vincular a senha. Saia e ative novamente sua conta antes de tentar.');}
+    }
+    const result=await usernameAccess('claim',{username:normalizeUsername(alias)},account);
+    sessionStorage.removeItem('newgears_desired_username_'+account.uid);
+    setDesiredUsername('');setAliasPrompt(null);setLoginInfo('Usuário definido: '+result.username+'.');
+    return result.username;
   };
   const handleLogout = useCallback(async () => {
       if (FIREBASE_AUTH_ENABLED) {
@@ -7539,10 +7602,13 @@ const handleFileSelect = (e) => {
       );
   }
 
-  if (!currentUser) {
+  if (!currentUser || aliasPrompt) {
       return (
-          <LoginScreen key={pendingEnrollment?.email||'login'} emailAccess={FIREBASE_AUTH_ENABLED} username={loginUser} password={loginPass} onUsernameChange={setLoginUser} onPasswordChange={setLoginPass} onSubmit={handleLogin} busy={loginBusy} error={loginError} info={loginInfo} onGoogleSignIn={handleGoogleLogin} onPasswordRecovery={handlePasswordRecovery} onPublicView={openPublicMode} theme={visualTheme} onToggleTheme={toggleVisualTheme} pendingEnrollment={pendingEnrollment}
-            onRequestEnrollment={async name=>{const state=await requestStudentEnrollment({db,account:auth.currentUser,name});setLoginInfo(state==='approved'?'A solicitação já foi aprovada. Saia e entre novamente.':'Solicitação registrada. Aguarde a validação após a seletiva.');}}
+          <LoginScreen key={pendingEnrollment?.email||pendingVerification?.email||aliasPrompt?.email||'login'} username={loginUser} password={loginPass} onUsernameChange={setLoginUser} onPasswordChange={setLoginPass} onSubmit={handleLogin} busy={loginBusy} error={loginError} info={loginInfo} onGoogleSignIn={handleGoogleLogin} onPasswordRecovery={handlePasswordRecovery} onPublicView={openPublicMode} theme={visualTheme} onToggleTheme={toggleVisualTheme} pendingEnrollment={pendingEnrollment}
+            pendingVerification={pendingVerification} aliasPrompt={aliasPrompt} desiredUsername={desiredUsername||(auth.currentUser&&sessionStorage.getItem('newgears_desired_username_'+auth.currentUser.uid))||''}
+            onCreateAccount={handleCreateAccount} onCheckVerification={handleCheckVerification} onResendVerification={handleResendVerification}
+            onClaimUsername={handleClaimUsername} onSkipAlias={()=>setAliasPrompt(null)}
+            onRequestEnrollment={async (name,alias,password)=>{if(!validUsername(alias))throw Error('Escolha um usuário válido.');const state=await requestStudentEnrollment({db,account:auth.currentUser,name});const chosen=await handleClaimUsername(alias,password);setPendingEnrollment(prev=>prev?{...prev,username:chosen}:prev);setLoginInfo(state==='approved'?'A solicitação já foi aprovada. Saia e entre novamente.':'Solicitação registrada. Aguarde a validação após a seletiva. Seu usuário está pronto.');}}
             onCancelEnrollment={()=>signOut(auth)} />
       )
   }

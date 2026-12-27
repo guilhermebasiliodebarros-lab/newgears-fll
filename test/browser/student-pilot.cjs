@@ -11,12 +11,19 @@ const localOrigins=new Set([base,'http://127.0.0.1:9099','http://127.0.0.1:8182'
    await context.route('**/*',route=>{
      const url=new URL(route.request().url());
      if(!localOrigins.has(url.origin))return route.abort();
+     if(url.origin===base&&url.pathname==='/api/team-management/username'){
+       const data=route.request().postDataJSON();
+       if(data.action==='status')return route.fulfill({status:200,json:{configured:true,signupOpen:false}});
+       if(data.action==='my')return route.fulfill({status:200,json:{username:'fake.b'}});
+       if(data.action==='login'&&data.username==='fake.b'&&data.password==='Only-local-test-39!')return route.fulfill({status:200,json:{email:'b@example.invalid'}});
+       return route.fulfill({status:401,json:{error:'Usuário ou senha incorretos.'}});
+     }
      if(url.origin===base&&url.pathname.startsWith('/api/'))return route.fulfill({status:503,json:{error:'API externa desabilitada neste teste local.'}});
      return route.continue();
    });
    const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
    await page.goto(base);
-   await page.getByLabel('Seu e-mail').fill('b@example.invalid');
+   await page.getByLabel('Seu usuário').fill('fake.b');
    await page.getByLabel('Sua senha').fill('Only-local-test-39!');
    await page.getByRole('button',{name:'Entrar na base'}).click();
    await page.locator('#team-username').waitFor({state:'hidden',timeout:30000});
@@ -59,7 +66,7 @@ const localOrigins=new Set([base,'http://127.0.0.1:9099','http://127.0.0.1:8182'
      console.log('PASS actual agenda and competition views');
    }
    await page.getByRole('button',{name:'Sair',exact:true}).first().click();
-   await page.getByLabel('Seu e-mail').waitFor({timeout:30000});
+   await page.getByLabel('Seu usuário').waitFor({timeout:30000});
    assert.equal(await page.getByText('99 XP',{exact:true}).count(),0);
    console.log('PASS logout clears student interface');
    assert.deepEqual(errors,[]);

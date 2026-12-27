@@ -1,12 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Bot, Check, ChevronDown, Code2, Eye, EyeOff, Globe2, HeartHandshake, Lightbulb, Loader2, LockKeyhole, Palette, UserRound } from 'lucide-react';
 import LogoNewGears from './LogoNewGears';
 import RoboticsFieldIllustration from './RoboticsFieldIllustration';
+import { usernameAccess } from '../services/usernameAccess';
+import UsernameAccessForm from './UsernameAccessForm';
 import './LoginScreen.css';
 
-export default function LoginScreen({ emailAccess, username, password, onUsernameChange, onPasswordChange, onSubmit, busy, error, info, onGoogleSignIn, onPasswordRecovery, onPublicView, theme, onToggleTheme,pendingEnrollment,onRequestEnrollment,onCancelEnrollment }) {
+export default function LoginScreen({ username, password, onUsernameChange, onPasswordChange, onSubmit, busy, error, info, onGoogleSignIn, onPasswordRecovery, onPublicView, theme, onToggleTheme,pendingEnrollment,onRequestEnrollment,onCancelEnrollment,pendingVerification,aliasPrompt,desiredUsername,onCreateAccount,onCheckVerification,onResendVerification,onClaimUsername,onSkipAlias }) {
   const [showPassword, setShowPassword] = useState(false);
-  const [enrollmentName,setEnrollmentName]=useState(null);
+  const [mode,setMode]=useState('login');
+  const [registrationOpen,setRegistrationOpen]=useState(false);
+  useEffect(()=>{let active=true;usernameAccess('status').then(r=>{if(active)setRegistrationOpen(r.signupOpen===true);}).catch(()=>{});return()=>{active=false;};},[]);
+  const [activationEmail,setActivationEmail]=useState('');
+  const [recoveryEmail,setRecoveryEmail]=useState('');
   const [enrollmentError,setEnrollmentError]=useState('');
   const [enrollmentBusy,setEnrollmentBusy]=useState(false);
   return <main className="newgears-login-shell ng-entry">
@@ -27,27 +33,46 @@ export default function LoginScreen({ emailAccess, username, password, onUsernam
         <p className="ng-entry__eyebrow">ÁREA DA EQUIPE</p>
         <h2 id="access-title">Bom ter você na base.</h2>
         <p className="ng-access__intro">Seu próximo desafio começa aqui. Vamos nessa?</p>
-        {pendingEnrollment ? <form onSubmit={async event=>{event.preventDefault();setEnrollmentBusy(true);setEnrollmentError('');try{await onRequestEnrollment(enrollmentName??pendingEnrollment.name);}catch(issue){setEnrollmentError(issue.message);}finally{setEnrollmentBusy(false);}}}>
-          <p className="ng-access__help">Conta verificada: {pendingEnrollment.email}</p>
-          <label htmlFor="enrollment-name">Nome completo</label>
-          <input id="enrollment-name" className="newgears-login-input" value={enrollmentName??pendingEnrollment.name} onChange={event=>setEnrollmentName(event.target.value)} required minLength={3} maxLength={120} />
+        {pendingVerification ? <div className="ng-access__account-form">
+          <p className="ng-access__help">Confirme o endereço {pendingVerification.email}. O e-mail serve só para proteger e recuperar sua conta.</p>
           {enrollmentError&&<p role="alert" className="ng-access__error">{enrollmentError}</p>}
-          <button className="newgears-login-button" disabled={enrollmentBusy} type="submit">Solicitar acesso à equipe</button>
-          <button className="text-sm text-cyan-200 underline" type="button" onClick={onCancelEnrollment}>Trocar de conta</button>
-        </form> : <form onSubmit={onSubmit} aria-busy={busy}>
-          <label htmlFor="team-username">{emailAccess ? 'Seu e-mail' : 'Seu usuário'}</label>
-          <div className="ng-access__field"><UserRound size={18} aria-hidden="true" /><input id="team-username" name="username" className="newgears-login-input" type={emailAccess ? 'email' : 'text'} value={username} onChange={(event) => onUsernameChange(event.target.value)} placeholder={emailAccess ? 'seu@email.com' : 'Ex.: ana.fll'} disabled={busy} required autoComplete="username" autoCapitalize="none" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-error' : undefined} /></div>
+          <button className="newgears-login-button" disabled={enrollmentBusy} type="button" onClick={async()=>{setEnrollmentBusy(true);setEnrollmentError('');try{await onCheckVerification();}catch(e){setEnrollmentError(e.message);}finally{setEnrollmentBusy(false);}}}>Já confirmei meu e-mail</button>
+          <button type="button" disabled={enrollmentBusy} className="text-sm text-cyan-200 underline" onClick={async()=>{setEnrollmentBusy(true);setEnrollmentError('');try{await onResendVerification();}catch{setEnrollmentError('Não foi possível reenviar agora. Aguarde e tente novamente.');}finally{setEnrollmentBusy(false);}}}>Reenviar confirmação</button>
+          <button type="button" className="text-sm text-cyan-200 underline" onClick={onCancelEnrollment}>Trocar de conta</button>
+        </div> : aliasPrompt ? <>
+          <p className="ng-access__help">Olá, {aliasPrompt.name}! Defina o usuário que você usará para entrar, sem alterar seu vínculo com a equipe.</p>
+          <UsernameAccessForm mode="alias" desiredUsername={desiredUsername} passwordNeeded={aliasPrompt.passwordNeeded} onSubmit={v=>onClaimUsername(v.username,v.password)}/>
+          <button className="text-sm text-cyan-200 underline" type="button" onClick={onSkipAlias}>Continuar por agora</button>
+        </> : pendingEnrollment ? <>
+          <p className="ng-access__help">E-mail confirmado. O técnico precisa autorizar seu acesso após a seleção.</p>
+          {pendingEnrollment.username ? <p className="ng-access__help">Seu usuário é <strong>{pendingEnrollment.username}</strong>. Aguarde a aprovação e entre novamente.</p> :
+            <UsernameAccessForm mode="enroll" accountName={pendingEnrollment.name} desiredUsername={desiredUsername} passwordNeeded={pendingEnrollment.passwordNeeded} onSubmit={v=>onRequestEnrollment(v.name,v.username,v.password)} />}
+          <button className="text-sm text-cyan-200 underline" type="button" onClick={onCancelEnrollment}>Sair / trocar de conta</button>
+        </> : mode==='signup' ? <>
+          <p className="ng-access__help">Crie sua conta após a seletiva. Seu acesso depende da validação do técnico; ninguém ganha acesso automático.</p>
+          <UsernameAccessForm mode="signup" onSubmit={onCreateAccount} onCancel={()=>setMode('login')}/>
+        </> : mode==='recovery' ? <form className="ng-access__account-form" onSubmit={async event=>{event.preventDefault();setEnrollmentBusy(true);try{await onPasswordRecovery(recoveryEmail);}finally{setEnrollmentBusy(false);}}}>
+          <label htmlFor="recovery-email">E-mail cadastrado</label><input id="recovery-email" type="email" required className="newgears-login-input" autoComplete="email" value={recoveryEmail} onChange={e=>setRecoveryEmail(e.target.value)} />
+          <button type="submit" className="newgears-login-button" disabled={enrollmentBusy}>Enviar instruções de recuperação</button>
+          <button className="text-sm text-cyan-200 underline" type="button" onClick={()=>setMode('login')}>Voltar ao login</button>
+        </form> : <form onSubmit={e=>onSubmit(e,mode==='activate'?activationEmail:'')} aria-busy={busy}>
+          {mode==='activate'?<><p className="ng-access__help">Use esta opção apenas para ativar o usuário de uma conta antiga ou concluir a confirmação do cadastro.</p>
+          <label htmlFor="team-username">E-mail da conta antiga</label><input id="team-username" type="email" value={activationEmail} onChange={e=>setActivationEmail(e.target.value)} disabled={busy} required autoComplete="email" className="newgears-login-input" /></>
+          : <><label htmlFor="team-username">Seu usuário</label>
+          <div className="ng-access__field"><UserRound size={18} aria-hidden="true" /><input id="team-username" name="username" className="newgears-login-input" type="text" value={username} onChange={(event) => onUsernameChange(event.target.value)} placeholder="Ex.: ana.gears" disabled={busy} required autoComplete="username" autoCapitalize="none" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-error' : undefined} /></div></>}
           <label htmlFor="team-password">Sua senha</label>
           <div className="ng-access__field"><LockKeyhole size={18} aria-hidden="true" /><input id="team-password" name="password" className="newgears-login-input" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => onPasswordChange(event.target.value)} placeholder="Digite sua senha" disabled={busy} required autoComplete="current-password" aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-error' : undefined} /><button type="button" className="ng-access__reveal" disabled={busy} onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
           {error && <p id="team-login-error" className="ng-access__error" role="alert">{error}</p>}
-          <button type="submit" className="newgears-login-button ng-access__submit" disabled={busy}>{busy ? <><Loader2 size={18} className="animate-spin" />Validando acesso…</> : <>Entrar na base<ArrowRight size={18} /></>}</button>
+          <button type="submit" className="newgears-login-button ng-access__submit" disabled={busy}>{busy ? <><Loader2 size={18} className="animate-spin" />Validando acesso…</> : <>{mode==='activate'?'Ativar minha conta':'Entrar na base'}<ArrowRight size={18} /></>}</button>
         </form>}
         {info && <p className="ng-access__help" role="status">{info}</p>}
-        {emailAccess && !pendingEnrollment && <div className="mt-3 grid gap-2">
-          <button type="button" disabled={busy} onClick={onGoogleSignIn} className="rounded-xl border border-white/20 p-3 text-sm font-semibold">Entrar com Google</button>
-          <button type="button" disabled={busy} onClick={onPasswordRecovery} className="text-sm text-cyan-200 underline">Esqueci minha senha</button>
+        {!pendingEnrollment&&!pendingVerification&&!aliasPrompt && mode==='login'&&<div className="ng-access__account-links">
+          <button type="button" className="newgears-login-button ng-access__secondary" disabled={busy||!registrationOpen} onClick={()=>setMode('signup')}>Criar minha conta</button>
+          {!registrationOpen&&<p className="ng-access__help">O cadastro de novos integrantes será liberado pelo técnico após a seleção.</p>}
+          <button type="button" disabled={busy} onClick={()=>setMode('recovery')} className="text-sm text-cyan-200 underline">Esqueci minha senha</button>
+          <details className="ng-access__help"><summary>Ativar conta antiga ou recuperar usuário<ChevronDown size={15} /></summary><p>O usuário será definido uma única vez, sem perder o acesso já concedido.</p><button type="button" disabled={busy} className="text-sm text-cyan-200 underline" onClick={()=>setMode('activate')}>Ativar com e-mail e senha</button><button type="button" disabled={busy} onClick={onGoogleSignIn} className="rounded-xl border border-white/20 p-3 text-sm font-semibold">Vincular conta Google existente</button></details>
         </div>}
-        <details className="ng-access__help"><summary>É seu primeiro acesso?<ChevronDown size={15} /></summary><p>Peça seu {emailAccess ? 'e-mail de acesso' : 'usuário'} e sua senha ao técnico da equipe. Use os mesmos dados em todos os seus dispositivos.</p></details>
+        {!pendingEnrollment&&!pendingVerification&&!aliasPrompt&&mode==='activate'&&<button type="button" disabled={busy} className="text-sm text-cyan-200 underline" onClick={()=>setMode('login')}>Voltar ao login por usuário</button>}
         <div className="ng-access__divider"><span />A curiosidade é para todos<span /></div>
         <button type="button" className="ng-access__guest" onClick={onPublicView}><Globe2 size={17} />Conhecer a equipe<ArrowRight size={15} /></button>
         <p className="ng-access__guest-note">Explore nossos projetos. Sem precisar entrar.</p>

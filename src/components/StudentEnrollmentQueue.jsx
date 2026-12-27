@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {auth,db} from '../firebase';
+import {usernameAccess} from '../services/usernameAccess.js';
 import {approveStudentEnrollment,pendingStudentEnrollments,activateStudentStage} from '../services/studentEnrollment.js';
 
 export default function StudentEnrollmentQueue({students=[]}){
@@ -8,7 +9,8 @@ export default function StudentEnrollmentQueue({students=[]}){
   const [error,setError]=useState('');
   const [busy,setBusy]=useState('');
   const [message,setMessage]=useState('');
-  async function refresh(){try{setState({...await pendingStudentEnrollments({db,account:auth.currentUser}),ready:true});setError('');}catch(issue){setError(issue.message);}}
+  const [registration,setRegistration]=useState(null);
+  async function refresh(){try{setState({...await pendingStudentEnrollments({db,account:auth.currentUser}),ready:true});setError('');}catch(issue){setError(issue.message);}try{setRegistration((await usernameAccess('status')).signupOpen===true);}catch{setRegistration(null);}}
   useEffect(()=>{void refresh();},[]);
   const active=students.filter(student=>student.status==='active');
   if(!state.ready)return null;
@@ -27,6 +29,11 @@ export default function StudentEnrollmentQueue({students=[]}){
     <div className="flex justify-between gap-3"><h3 className="font-bold text-white">Solicitações de acesso</h3><button type="button" className="ng-button" onClick={refresh}>Atualizar</button></div>
     <p className="text-sm text-slate-300">Após a seletiva, vincule o e-mail verificado de cada solicitação ao cadastro real do aluno. Nenhum acesso é concedido automaticamente.</p>
     {error&&<p role="alert" className="text-sm text-red-200">{error}</p>}
+    <div className="rounded-xl border border-white/10 p-3 space-y-2">
+      <strong>Cadastro de usuário e senha</strong>
+      <p className="text-sm text-slate-300">{registration===null?'Serviço de cadastro ainda não configurado.':registration?'Cadastro aberto por até 30 dias. Feche assim que todos solicitarem acesso.':'Cadastro fechado. Abra somente após a seleção.'}</p>
+      <button type="button" className="ng-button" disabled={registration===null||Boolean(busy)} onClick={async()=>{setBusy('registration');setError('');try{const r=await usernameAccess(registration?'closeRegistration':'openRegistration',{},auth.currentUser);setRegistration(r.signupOpen);setMessage(r.signupOpen?'Cadastro liberado por 30 dias.':'Cadastro fechado.');}catch(e){setError(e.message);}finally{setBusy('');}}}>{registration?'Fechar cadastro de novos usuários':'Abrir cadastro por 30 dias'}</button>
+    </div>
     {message&&<p role="status" className="text-sm text-emerald-200">{message}</p>}
     {!state.requests.length&&<p className="text-xs text-gray-400">Nenhuma solicitação pendente.</p>}
     {state.requests.map(request=><div key={request.id} className="rounded-xl border border-white/10 p-3 space-y-2">

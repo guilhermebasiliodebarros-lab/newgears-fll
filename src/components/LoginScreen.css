@@ -63,3 +63,12 @@
 @media(max-width:760px) { .ng-entry__layout { grid-template-columns: minmax(0,1fr); max-width: 500px; gap: 32px; padding-block: 38px; } .ng-entry__story h1 { font-size: clamp(37px,8vw,52px); } .ng-entry__story h1 br:nth-of-type(2) { display: none; } .ng-entry__description { max-width: none; font-size: 13px; } .ng-entry__field { display: none; } .ng-entry__header { padding-block: 21px; } .ng-entry__brand strong { font-size: 18px; } .ng-entry__brand > span:first-child { width: 37px; height: 35px; } .ng-entry__brand small { font-size: 8px; } .ng-entry__header nav { gap: 12px; } .ng-entry__public { font-size: 11px; } .ng-entry__public > svg { display: none; } .ng-entry__footer { flex-direction: column; gap: 19px; } .ng-entry__footer > div { gap: 15px; } .ng-entry__footer > div > span { font-size: 9px; } }
 @media(max-width:380px) { .ng-entry { padding-inline: 16px; } .newgears-login-card.ng-access { padding: 23px; } .ng-entry__eyebrow { font-size: 9px; } .ng-entry__public span { max-width: 65px; text-align: right; } .ng-access h2 { font-size: 24px; } }
 @media(max-width:380px) { .ng-entry__header { gap: 12px; } .ng-entry__header nav { gap: 8px; } .ng-entry__public { justify-content: center; width: 36px; min-height: 40px; border: 1px solid var(--ng-border); border-radius: 10px; background: var(--ng-surface); } .ng-entry__public > span { display: none; } .ng-entry__public > svg:first-child { display: block; } .ng-entry__brand small { max-width: 125px; letter-spacing: .05em; } }
+
+/* First access steps share the production login card spacing. */
+.ng-access__account-form, .ng-access__account-links { display:grid; gap:.75rem; }
+.ng-access__account-links { margin-top:.9rem; }
+.ng-access__account-form .newgears-login-input { width:100%; min-width:0; }
+.ng-access__account-form label { margin-top:.125rem; }
+.ng-access__secondary { background:transparent!important; border:1px solid rgba(148,163,184,.45)!important; color:inherit!important; box-shadow:none!important; }
+.ng-access__account-links details button { display:block; width:100%; margin-top:.75rem; }
+.ng-access__account-form small { margin:-.25rem 0 0; }

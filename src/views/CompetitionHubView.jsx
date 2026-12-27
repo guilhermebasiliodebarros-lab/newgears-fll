@@ -3,6 +3,7 @@ import { ArrowRight, CalendarClock, Check, CheckCircle2, ClipboardCheck, Downloa
 import { EmptyState, InterfaceButton, PanelSkeleton } from '../components/InterfacePrimitives';
 import CompetitionEditor from '../components/CompetitionEditor';
 import CompetitionAnalytics from '../components/CompetitionAnalytics';
+import CompetitionPreparation from '../components/CompetitionPreparation';
 import useWorkspaceClock from '../hooks/useWorkspaceClock';
 import { browserStorage } from '../utils/browserStorage';
 import { downloadBlob } from '../utils/download';
@@ -77,25 +78,13 @@ export default function CompetitionHubView({ record, loading = false, error = nu
     {failure}
     <header className="ng-competition__hero"><div className="ng-competition__hero-copy"><p className="ng-eyebrow"><Flag size={14} />New Gears · Próximo desafio</p><div className="ng-competition__edition"><span>{plan.event.program || 'Modalidade a definir'}</span><span>{dirty ? 'Rascunho local' : record ? `Versão ${record.revision} da equipe` : 'Modelo inicial · personalize'}</span></div><h2 id="competition-title">{plan.event.name}</h2><p>O torneio muda. Nosso jeito de construir em equipe continua.</p><div className="ng-competition__event-meta"><span><CalendarClock size={15} />{plan.event.date ? new Date(`${plan.event.date}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Data a definir'}</span><span><MapPin size={15} />{plan.event.location || 'Local a definir'}</span>{plan.event.category && <span><Users size={15} />{plan.event.category}</span>}</div></div><Trophy className="ng-competition__hero-art" size={150} strokeWidth={.8} aria-hidden="true" /><div className="ng-competition__hero-actions">{editable && <InterfaceButton onClick={() => openEditor('event')}><Settings2 size={16} />Configurar competição</InterfaceButton>}<InterfaceButton onClick={exportPlan}><Download size={16} />Exportar plano</InterfaceButton><InterfaceButton aria-pressed={dayMode} onClick={() => setDayMode((value) => !value)}><MonitorPlay size={16} />{dayMode ? 'Sair do modo torneio' : 'Modo torneio'}</InterfaceButton></div></header>
 
-    {generalSeason && !dayMode && section === 'overview' && !plan.event.program && !plan.event.rulebookUrl && <aside className="ng-competition__preparation">
-      <div>
-        <h3>Treinos para 2027</h3>
-        <p>Experimente um percurso autônomo, valide um protótipo e ensaie a apresentação com evidências. Escolha um modelo na coluna “A fazer” do Kanban.</p>
-        <details>
-          <summary>O que a FIRST já anunciou para 2027/28</summary>
-          <p>Para a faixa de 8 a 14 anos, a FIRST prevê projeto de inovação e jogo autônomo em uma mesa de 4 × 8 pés. SPIKE Prime e a nova plataforma baseada em Arduino UNO Q jogarão o mesmo desafio. A modalidade da equipe aguarda a definição do SESI.</p>
-          <a href="https://www.firstinspires.org/programs/k-8" rel="noopener noreferrer" target="_blank">Comunicado da FIRST de 18/11/2026 <ExternalLink size={14} /></a>
-        </details>
-      </div>
-      <InterfaceButton onClick={() => onNavigate('kanban')}>Abrir Kanban <ArrowRight size={16} /></InterfaceButton>
-    </aside>}
-
     <div className="ng-competition__metrics"><div><span><Target size={16} />Preparação interna</span><strong>{readiness.percentage === null ? '—' : `${readiness.percentage}%`}</strong><small>{readiness.complete}/{readiness.total} critérios com evidência</small></div><div><span><ClipboardCheck size={16} />Checklist do pit</span><strong>{readiness.pitChecked}<small>/{readiness.pitTotal}</small></strong><small>itens conferidos pela equipe</small></div><div><span><CalendarClock size={16} />Próximo compromisso</span><strong className="ng-competition__next-time">{timetable.next ? timetable.next.at.slice(11) : 'A definir'}</strong><small>{timetable.next?.title || 'Acompanhe a programação'}</small></div><div><span><ShieldCheck size={16} />Regulamento</span><strong className="ng-competition__next-time">{plan.event.rulebookUrl ? 'Vinculado' : 'A definir'}</strong><small>{plan.event.rulebookVersion || 'Guarde a versão consultada'}</small></div></div>
     {plan.event.rulebookUrl && <div className="ng-competition__rule-link"><ShieldCheck size={16} /><span>Consulte o documento da modalidade antes de ajustar o plano.</span><a className="ng-text-link" href={plan.event.rulebookUrl} target="_blank" rel="noopener noreferrer">Abrir regulamento<ExternalLink size={14} /></a></div>}
     {!canManage && <p className="ng-competition__reader-note"><Users size={15} />{record ? 'Você está consultando a versão da equipe. O técnico organiza os horários, as conferências e os critérios.' : 'O técnico ainda não publicou um plano nesta temporada. Os itens abaixo são sugestões iniciais.'}</p>}
     {dayMode && timetable.next && <div className="ng-competition__day-call"><span>PRÓXIMO COMPROMISSO · {slotDate(timetable.next.at)}</span><strong>{timetable.next.title}</strong><p>{timetable.next.location || 'Confirme o local com a organização'} · {timetable.next.owner || 'Equipe'}</p></div>}
     {!dayMode && <nav className="ng-competition__tabs" aria-label="Seções da central de competição">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}><Icon size={16} />{label}</button>)}</nav>}
 
+    {!dayMode && section === 'overview' && <CompetitionPreparation plan={plan} generalSeason={generalSeason} canManage={canManage} editable={editable} onNavigate={onNavigate} onConfigure={() => openEditor('event')} onSection={setSection} onApply={(next, added) => { change(next); setSection('criteria'); setMessage(`${added} critério(s) adicionado(s) ao rascunho. Confira os responsáveis e salve para a equipe quando estiver pronto.`); }} />}
     {(section === 'overview' || dayMode) && <>{!dayMode && <><div className="ng-competition__overview-grid">{renderSchedule(true)}{renderPit(true)}</div>{!generalSeason && <CompetitionAnalytics records={scoreHistory} matchSeconds={plan.event.matchSeconds} onNavigate={onNavigate} />}</>}{dayMode && <div className="ng-competition__day-checklist">{renderPit()}{renderSchedule()}</div>}</>}
     {!dayMode && section === 'pit' && renderPit()}
     {!dayMode && section === 'schedule' && renderSchedule()}
