@@ -41,6 +41,7 @@ export default function LoginScreen({ username, password, onUsernameChange, onPa
           <button type="button" className="text-sm text-cyan-200 underline" onClick={onCancelEnrollment}>Trocar de conta</button>
         </div> : aliasPrompt ? <>
           <p className="ng-access__help">Olá, {aliasPrompt.name}! Defina o usuário que você usará para entrar, sem alterar seu vínculo com a equipe.</p>
+          {aliasPrompt.unavailable&&<p className="ng-access__help">Não foi possível consultar seu usuário agora. Tente novamente ou continue com o acesso já autorizado.</p>}
           <UsernameAccessForm mode="alias" desiredUsername={desiredUsername} passwordNeeded={aliasPrompt.passwordNeeded} onSubmit={v=>onClaimUsername(v.username,v.password)}/>
           <button className="text-sm text-cyan-200 underline" type="button" onClick={onSkipAlias}>Continuar por agora</button>
         </> : pendingEnrollment ? <>

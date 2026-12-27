@@ -1008,7 +1008,11 @@ function App() {
           if (!mounted || attempt !== generation || auth.currentUser?.uid!==account.uid) return;
           if(!result.username)setAliasPrompt({email:account.email,name:user.name,passwordNeeded:!account.providerData.some(p=>p.providerId==='password')});
           else setAliasPrompt(null);
-        } catch { /* Existing authenticated members retain access if the alias service is unavailable. */ }
+        } catch {
+          // Retain existing authenticated access and provide a clear manual
+          // retry rather than silently leaving the new username unconfigured.
+          if(mounted&&attempt===generation)setAliasPrompt({email:account.email,name:user.name,passwordNeeded:!account.providerData.some(p=>p.providerId==='password'),unavailable:true});
+        }
         const student = user.role === 'student' ? { id: user.studentId, name: user.name, email: user.email } : null;
         const session = { type: user.role, uid: user.uid, name: user.name, email: user.email, studentId: user.studentId, ...(student ? { data: student } : {}) };
         setCurrentUser(session); setIsAdmin(user.role === 'admin'); setViewAsStudent(student);

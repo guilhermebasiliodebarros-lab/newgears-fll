@@ -1,4 +1,4 @@
-import { verifyFirebaseToken, firestoreDocumentURL, decodeDocument } from '../reports/firebase.js';
+import { firestoreDocumentURL, decodeDocument } from '../reports/firebase.js';
 import { resolveSecuritySession } from '../../src/utils/securitySession.js';
 
 const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -33,14 +33,25 @@ async function unseal(key,encrypted,uid){
 async function callFirebase(fetcher,apiKey,operation,body){
   return fetcher(authService+'/accounts:'+operation+'?key='+encodeURIComponent(apiKey),{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-    signal:AbortSignal.timeout(12000),redirect:'error'
+    signal:AbortSignal.timeout(12000),redirect:'manual'
   });
 }
 async function getOwnDoc(fetcher,token,path){
-  const res=await fetcher(firestoreDocumentURL(project,path),{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000),redirect:'error'});
+  const res=await fetcher(firestoreDocumentURL(project,path),{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000),redirect:'manual'});
   if(res.status===404||res.status===403)return null;
   if(!res.ok)throw Error('firestore');
   return decodeDocument(await res.json());
+}
+function readTokenClaims(token){
+  // Untrusted until accounts:lookup below validates it with Firebase. Check
+  // audience/issuer here as additional defense; never authorize from decoding.
+  const parts=token.split('.');
+  if(parts.length!==3)throw Error('jwt');
+  const payload=parts[1].replace(/-/g,'+').replace(/_/g,'/');
+  const claims=JSON.parse(new TextDecoder().decode(bytes(payload.padEnd(Math.ceil(payload.length/4)*4,'='))));
+  const now=Math.floor(Date.now()/1000);
+  if(claims.aud!==project||claims.iss!=='https://securetoken.google.com/'+project||typeof claims.sub!=='string'||!claims.sub||claims.sub.length>128||claims.sub.includes('/')||!Number.isFinite(claims.exp)||claims.exp<=now||!Number.isFinite(claims.auth_time)||claims.auth_time>now)throw Error('claims');
+  return claims;
 }
 async function authorize(fetcher,apiKey,token,verify){
   const claims=await verify(token,project);
@@ -82,7 +93,7 @@ async function rateLimit(db,key,ip,alias,now){
   if(crypto.getRandomValues(new Uint8Array(1))[0]===0)await db.prepare('DELETE FROM login_rate WHERE bucket IN (SELECT bucket FROM login_rate WHERE window_id<?1 LIMIT 100)').bind(window-288).run();
   return true;
 }
-export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=verifyFirebaseToken,now=Date.now}={}){
+export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=readTokenClaims,now=Date.now}={}){
   if(request.method!=='POST')return response({error:'Método indisponível.'},405);
   if(request.headers.get('Origin')!==new URL(request.url).origin||!request.headers.get('Content-Type')?.startsWith('application/json'))return response({error:'Abra o painel para continuar.'},403);
   const db=env.USERNAME_DB,apiKey=env.VITE_API_KEY||env.FIREBASE_WEB_API_KEY;
@@ -97,6 +108,7 @@ export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=ver
   const action=data.action;
   const allow={status:[],login:['username','password'],my:[],claim:['username'],openRegistration:[],closeRegistration:[]};
   if(!Object.hasOwn(allow,action)||Object.keys(data).some(k=>k!=='action'&&!allow[action].includes(k)))return response({error:'Pedido inválido.'},400);
+  let phase='config';
   try{
     const {envelope,limiter}=await keys(env.USERNAME_ALIAS_KEY);
     if(action==='status'){
@@ -106,10 +118,13 @@ export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=ver
     if(action==='login'){
       const alias=normalize(data.username),password=data.password;
       if(!username(alias)||typeof password!=='string'||password.length<1||password.length>512)return denied();
+      phase='rate';
       if(!await rateLimit(db,limiter,request.headers.get('CF-Connecting-IP')||'unknown',alias,now()))return response({error:'Muitas tentativas. Aguarde alguns minutos.'},429);
+      phase='lookup';
       const row=await db.prepare('SELECT uid,email_cipher FROM login_aliases WHERE username=?1').bind(alias).first();
       // Never disclose an email or username existence without a correct password.
       const email=row?await unseal(envelope,row.email_cipher,row.uid):'not-registered-'+crypto.randomUUID()+'@example.invalid';
+      phase='firebase';
       const result=await callFirebase(fetcher,apiKey,'signInWithPassword',{email,password,returnSecureToken:true});
       if(result.status===429)return response({error:'Muitas tentativas. Aguarde alguns minutos.'},429);
       if(!result.ok)return denied();
@@ -123,6 +138,7 @@ export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=ver
     if(!token||token.length>10000)return response({error:'Entre com sua conta verificada.'},401);
     let account;
     try{account=await authorize(fetcher,apiKey,token,verify);}catch{return response({error:'Entre com sua conta verificada.'},401);}
+    phase='authorized';
     if(action==='openRegistration'||action==='closeRegistration'){
       const uid=encodeURIComponent(account.uid);
       const [verified,original]=await Promise.all([
@@ -150,8 +166,9 @@ export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=ver
     const added=await db.prepare('INSERT INTO login_aliases (username,uid,email_cipher,created_at) VALUES (?1,?2,?3,?4) ON CONFLICT DO NOTHING RETURNING username').bind(alias,account.uid,sealed,now()).first();
     if(!added)return response({error:'Este usuário está indisponível. Escolha outro.'},409);
     return response({username:added.username});
-  }catch{
-    // Do not log request bodies, passwords, contact addresses or auth tokens.
-    return unavailable();
+  }catch(error){
+    // Safe failure category only; never log request bodies, password, address or token.
+    console.warn('New Gears username access unavailable',phase,error?.name==='TimeoutError'?'timeout':error?.name==='TypeError'?'transport':'other');
+    return response({error:'O acesso por usuário está temporariamente indisponível. Tente novamente.',code:phase==='firebase'?'NG_AUTH_CONNECTION':phase==='rate'?'NG_AUTH_LIMIT':'NG_AUTH_UNAVAILABLE'},503);
   }
 }
