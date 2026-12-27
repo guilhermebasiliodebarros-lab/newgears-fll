@@ -89,6 +89,36 @@ service cloud.firestore {
       allow read: if approved() && request.auth.uid == uid;
       allow write: if false;
     }
+    // Private individual learning record; never list or expose through a shared directory.
+    function validSkillLevel(value) {
+      return value in ['unobserved','learning','confident','sharing'];
+    }
+    function validSkillDevelopment(d, student, season) {
+      return d.keys().hasOnly(['levels','strength','nextStep','goal','rotation','studentId','seasonId','revision','updatedAt'])
+        && d.studentId==student && d.seasonId==season
+        && d.levels is map && d.levels.keys().hasOnly(['build','code','test','research','present','collaborate','initiative'])
+        && validSkillLevel(d.levels.build) && validSkillLevel(d.levels.code)
+        && validSkillLevel(d.levels.test) && validSkillLevel(d.levels.research)
+        && validSkillLevel(d.levels.present) && validSkillLevel(d.levels.collaborate)
+        && validSkillLevel(d.levels.initiative)
+        && d.strength is string && d.strength.size()<=350 && d.nextStep is string && d.nextStep.size()<=350
+        && d.goal is string && d.goal.size()<=350
+        && d.rotation in ['undecided','Engenharia','Inovação','Gestão','Multidisciplinar']
+        && d.revision is int && d.revision>=1 && d.updatedAt==request.time;
+    }
+    match /students/{student}/skillDevelopment/{season} {
+      allow get: if coach() || ownActiveStudent(student);
+      allow list: if false;
+      allow create: if coach() && grantSeason(season)
+        && get(/databases/$(database)/documents/students/$(student)).data.get('status','active')=='active'
+        && validSkillDevelopment(request.resource.data,student,season) && request.resource.data.revision==1;
+      allow update: if coach() && grantSeason(season)
+        && get(/databases/$(database)/documents/students/$(student)).data.get('status','active')=='active'
+        && validSkillDevelopment(request.resource.data,student,season)
+        && request.resource.data.revision==resource.data.revision+1;
+      allow delete: if false;
+    }
+
     // Demais coleções do cliente: técnico aprovado, somente leitura.
     // Não inclui ACL, credenciais administrativas, dados confidenciais da API, nem coleções novas por padrão.
     match /{name}/{id} {

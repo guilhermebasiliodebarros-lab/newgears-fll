@@ -1,5 +1,6 @@
 import { BookOpen, CalendarDays, CirclePause, ClipboardCheck, Clock3, Flag, LifeBuoy, Users, Wrench } from 'lucide-react';
 import { TEAM_TIME_ZONE, TRAINING_BLOCKS, showDay, teamDay } from '../../utils/seasonManagement';
+import { taskParticipants } from '../../utils/teamProcesses';
 import { xpProgress } from '../../utils/seasonXp';
 import { briefingTasks } from '../../utils/workspaceBriefing';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
@@ -24,16 +25,19 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview }} startDate={season.startDate} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
-    <h3><Wrench size={19} /> {technical ? 'Trabalho da equipe' : 'Minhas prioridades'}</h3>
+    <h3><Wrench size={19} /> {technical ? 'Missões do treino · sugestões' : 'Minhas missões do treino'}</h3>
+    <p className="smg-muted">Escolham até três entregas possíveis. As sugestões vêm do quadro de tarefas; combinem os responsáveis e ajustem a lista no Kanban. Não é uma meta de quantidade.</p>
     {prioritiesList.length > 0 ? <ul className="smg-stack">
-      {prioritiesList.slice(0, 5).map((task) => <li className="smg-task" key={task.id}>
+      {prioritiesList.slice(0, 3).map((task) => <li className="smg-task" key={task.id}>
         <div><strong>{task.text}</strong><p>{statusLabels[task.status] || 'A fazer'}{task.dueDate ? ' · ' + showDay(task.dueDate) : ''}</p>
-          {!technical && task.completionCriteria && <p>{task.completionCriteria}</p>}
+          {task.completionCriteria && <p>Como saber que deu certo: {task.completionCriteria}</p>}
+          <p>Responsáveis: {taskParticipants(task, students).map(person => person.name).join(', ') || 'A combinar'}</p>
           {task.block && !task.block.resolvedAt && <span className="smg-text-warn">Impedimento: {task.block.reason}</span>}
         </div>
         <ActionButton onClick={() => onOpenTask(task.id)}>Abrir</ActionButton>
       </li>)}
     </ul> : <p className="smg-muted">{technical ? 'Nenhuma tarefa disponível para executar.' : 'Você está sem tarefa aberta. Combine a próxima atividade com o técnico.'}</p>}
+    <div className="smg-actions"><ActionButton onClick={() => onNavigate('kanban')}>Combinar tarefas e responsáveis</ActionButton><ActionButton onClick={() => onNavigate('training')}>Planejar foco</ActionButton></div>
     {!technical && <details className="smg-detail"><summary>Terminei minha tarefa</summary><p>Combine com o técnico uma atividade de apoio: repetir um teste, documentar uma descoberta ou ajudar outra frente.</p></details>}
   </section>;
 
@@ -82,7 +86,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
     {technical && assessment}
 
     {!technical && canRecordToday && (api ? <><ResourceState resource={daily} />
-      {daily.data && <StudentDaily key={date} record={records[0]} api={api} onRefresh={daily.refresh} />}
+      {daily.data && <StudentDaily key={date} record={records[0]} api={api} onRefresh={daily.refresh} onNavigate={onNavigate} />}
     </> : <div className="smg-callout"><LifeBuoy size={20} /> Pedidos privados de ajuda e fechamento individual ficam disponíveis no acesso autenticado. Você também pode usar o Diário.</div>)}
   </section>;
 }
@@ -107,7 +111,7 @@ function TrainingSchedule({ time, preview }) {
   </section>;
 }
 
-function StudentDaily({ record, api, onRefresh }) {
+function StudentDaily({ record, api, onRefresh, onNavigate }) {
   return <div className="smg-grid">
     <section className="smg-panel">
       <h3><LifeBuoy size={19} /> Pedir ajuda</h3>
@@ -118,10 +122,11 @@ function StudentDaily({ record, api, onRefresh }) {
       </ActionForm>}
     </section>
     <section className="smg-panel">
-      <h3><BookOpen size={19} /> Fechamento do dia</h3>
+      <h3><BookOpen size={19} /> Fechamento do dia · 10 min</h3>
+      <div className="smg-notebox"><strong>Guarde a história do que aconteceu</strong><ul className="smg-evidence-checks"><li>Registre a foto ou resultado real na tarefa ou no diário, se houver.</li><li>Identifique o nome e a versão do robô, garra ou código testado.</li><li>Se faltou um registro, anote o que precisa ser registrado no próximo treino.</li></ul><p className="smg-muted">Não precisa dar certo para virar aprendizado. Não recrie uma foto antiga como se fosse de hoje.</p><div className="smg-actions"><ActionButton onClick={() => onNavigate('kanban')}>Registrar na tarefa</ActionButton><ActionButton onClick={() => onNavigate('logbook')}>Abrir diário</ActionButton></div></div>
       {record?.closing && <p className="smg-text-good">Fechamento registrado.</p>}
       <ActionForm onAction={(form) => api.write({ action: 'closing', ...Object.fromEntries(form) })} onSuccess={onRefresh}>
-        <label>O que fiz?<textarea name="delivered" rows={2} minLength={3} maxLength={300} required defaultValue={record?.closing?.delivered} /></label>
+        <label>O que fiz? (inclua a referência à evidência, se houver)<textarea name="delivered" rows={2} minLength={3} maxLength={300} required defaultValue={record?.closing?.delivered} /></label>
         <label>O que descobri?<textarea name="learned" rows={2} minLength={3} maxLength={300} required defaultValue={record?.closing?.learned} /></label>
         <label>Qual é o próximo passo?<textarea name="next" rows={2} minLength={3} maxLength={300} required defaultValue={record?.closing?.next} /></label>
         <ActionButton type="submit" primary>{record?.closing ? 'Atualizar fechamento' : 'Salvar fechamento'}</ActionButton>

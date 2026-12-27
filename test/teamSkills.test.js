@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { emptySkills, validateSkills, suggestedPractice } from '../src/utils/teamSkills.js';
+import { saveTeamSkills, subscribeTeamSkills } from '../src/services/teamSkills.js';
+import { memoryStore } from './teamProcesses.test.js';
+export async function runTeamSkillsTests(){
+  let initial=emptySkills();
+  assert.equal(initial.levels.build,'unobserved');
+  assert.notEqual(initial.levels,emptySkills().levels);
+  initial.levels.code='learning';
+  initial.goal='  Aprender a explicar o código. ';
+  assert.equal(validateSkills(initial).goal,'Aprender a explicar o código.');
+  assert.equal(suggestedPractice(initial).title,'Programação');
+  assert.throws(()=>validateSkills({...initial,levels:{...initial.levels,ranking:'top'}}));
+  assert.throws(()=>validateSkills({...initial,goal:'a'.repeat(351)}));
+  assert.throws(()=>validateSkills({...initial,rotation:'automatically assigned'}));
+  const memory=memoryStore({'settings/workspace_season':{activeSeasonId:'2027'},'students/a':{name:'Fictícia',status:'active'}});
+  const store={...memory.store,serverTimestamp:()=>123};
+  const opts={db:{},user:{type:'admin'},studentId:'a',seasonId:'2027',record:initial,expectedRevision:0,store};
+  assert.equal(await saveTeamSkills(opts),1);
+  const record=memory.records.get('students/a/skillDevelopment/2027');
+  assert.equal(record.revision,1);
+  assert.equal(record.goal,'Aprender a explicar o código.');
+  assert.equal(memory.records.get('students/a').station,undefined);
+  await assert.rejects(saveTeamSkills({...opts,user:{type:'student'}}),/Somente o técnico/);
+  await assert.rejects(saveTeamSkills(opts),/versão mais recente|registro foi atualizado/i);
+  memory.records.set('students/a',{name:'Fictícia',status:'inactive'});
+  await assert.rejects(saveTeamSkills({...opts,expectedRevision:1}),/ativo/);
+  let result;
+  const off=subscribeTeamSkills({db:{},studentId:'a',seasonId:'2027',store:{...store,onSnapshot:(ref,fn)=>{fn({exists:()=>true,data:()=>record});return ()=>{};}},onData:r=>result=r,onError:e=>{throw e;}});
+  assert.equal(result.revision,1);assert.equal(result.goal,record.goal);off();
+}
+if(process.argv[1]?.endsWith('teamSkills.test.js'))runTeamSkillsTests().then(()=>console.log('ok - teamSkills')).catch(err=>{console.error(err);process.exitCode=1;});

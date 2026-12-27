@@ -19,10 +19,11 @@ function Balance({ name, value }) {
 
 function AdjustXp({ service, refresh }) {
   const operation = useRef(null);
+  const reasonField = useRef(null);
   return <ActionForm onAction={async (form) => {
     const reason = String(form.get('reason')).trim();
     const amount = Number(form.get('amount')) * (form.get('kind') === 'correction' ? -1 : 1);
-    if (!Number.isSafeInteger(amount) || !amount || Math.abs(amount) > 10000 || reason.length < 3) throw new Error('Confira a quantidade e o motivo.');
+    if (!Number.isSafeInteger(amount) || !amount || Math.abs(amount) > 10000 || reason.length < 3 || /:\s*$/.test(reason)) throw new Error('Confira a quantidade e o motivo.');
     if (!operation.current || operation.current.amount !== amount || operation.current.reason !== reason) {
       operation.current = { amount, reason, operationId: crypto.randomUUID() };
     }
@@ -33,7 +34,9 @@ function AdjustXp({ service, refresh }) {
       <label>Tipo de lançamento<select name="kind"><option value="reward">Conceder XP</option><option value="correction">Retirar XP</option></select></label>
       <label>Quantidade de XP<input name="amount" type="number" min="1" max="10000" step="1" defaultValue={TASK_XP} required /></label>
     </div>
-    <label>Motivo visível ao aluno<input name="reason" minLength={3} maxLength={200} placeholder="Ex.: ajudou a equipe a testar o protótipo" required /></label>
+    <p className="smg-muted">Reconheça uma contribuição concreta: colaboração, iniciativa, evolução ou solução de problemas. Não use XP por quantidade de horas.</p>
+    <div className="smg-actions" aria-label="Sugestões de reconhecimento">{['Colaboração','Iniciativa','Evolução','Solução de problema','Registro de evidências'].map(label=><ActionButton key={label} onClick={()=>{const field=reasonField.current;if(field){field.value=label+': ';field.focus();field.setSelectionRange(field.value.length,field.value.length);}}}>{label}</ActionButton>)}</div>
+    <label>Motivo visível ao aluno<input ref={reasonField} name="reason" minLength={3} maxLength={200} placeholder="Ex.: ajudou a equipe a testar o protótipo" required /></label>
     <ActionButton type="submit" primary><Check size={16} /> Registrar XP</ActionButton>
   </ActionForm>;
 }

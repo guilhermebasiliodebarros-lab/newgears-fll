@@ -231,7 +231,9 @@ export default function KanbanView({
           { id: 'engenharia', label: STATION_KEYS.ENGINEERING, color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
           { id: 'inovacao', label: STATION_KEYS.INNOVATION, color: 'bg-pink-500/10 text-pink-400 border-pink-500/20' },
           { id: 'gestao', label: STATION_KEYS.MANAGEMENT, color: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
-          { id: 'geral', label: 'Geral', color: 'bg-gray-500/10 text-gray-400 border-gray-500/20' }
+          { id: 'geral', label: 'Geral', color: 'bg-gray-500/10 text-gray-400 border-gray-500/20' },
+          { id: 'programacao', label: 'Programação', color: 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20' },
+          { id: 'apresentacao', label: 'Apresentação', color: 'bg-amber-500/10 text-amber-300 border-amber-500/20' }
       ];
 
       const priorityRank = { urgente: 4, alta: 3, normal: 2, baixa: 1 };
@@ -891,6 +893,8 @@ export default function KanbanView({
                                           <option value="inovacao">Inovacao</option>
                                           <option value="gestao">Gestao</option>
                                           <option value="geral">Geral</option>
+                                          <option value="programacao">Programação</option>
+                                          <option value="apresentacao">Apresentação</option>
                                       </select>
                                       <select aria-label="Prioridade da tarefa"
                                           name="taskPriority"

@@ -9,6 +9,14 @@ export function runTrainingSessionTests() {
   assert.equal(workspace.session.status, 'ready', 'a session needs an explicit objective');
   act('goal', { value: 'Conseguir três saídas consistentes.' });
   act('check', { index: 0 });
+  act('extraGoal', {index: 0, value: 'Comparar duas garras'});
+  act('extraDone', {index: 0});
+  act('extraDone', {index: 1});
+  act('evidence', {index: 1});
+  act('evidence', {index: 99});
+  assert.equal(workspace.session.extraGoals[0].done, true);
+  assert.equal(workspace.session.extraGoals[1].done, false);
+  assert.deepEqual(workspace.session.evidence,[1]);
   act('start');
   assert.equal(remainingTrainingSeconds(workspace.session, start + 12500), 1488, 'time uses a deadline, including time spent away from the screen');
   const running = structuredClone(workspace);
@@ -35,6 +43,12 @@ export function runTrainingSessionTests() {
   assert.equal(workspace.history.length, 1, 'double completion does not duplicate the record');
   assert.match(trainingReport(workspace.history), /01:30 \/ 25:00 planejados/);
   assert.match(trainingReport(workspace.history), /Próximo passo: testar outra luz/);
+  assert.match(trainingReport(workspace.history), /\[x\] Meta complementar: Comparar duas garras/);
+  assert.deepEqual(readTrainingWorkspace(JSON.stringify(workspace), start).history[0].evidence,[1]);
+  const completed = structuredClone(workspace);
+  act('evidence', {index: 0});
+  act('extraGoal', {index: 0,value:'alteração indevida'});
+  assert.deepEqual(workspace,completed);
   act('new', {}, start + 940000);
   act('track', { id: 'presentation' }, start + 940000);
   assert.equal(workspace.session.durationSeconds, 600);

@@ -339,3 +339,6 @@ body:has(.smg-demo--embedded) .newgears-workspace .newgears-stage {
 @media (max-width: 767px) {
   body:has(.smg-demo--embedded) .newgears-workspace .newgears-stage { padding-bottom: calc(13rem + env(safe-area-inset-bottom)); }
 }
+
+.smg-evidence-checks { list-style:disc; padding-inline-start:1.2rem; display:grid; gap:.35rem; margin:.5rem 0; }
+.smg-evidence-checks li { overflow-wrap:anywhere; }

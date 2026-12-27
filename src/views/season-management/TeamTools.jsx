@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, CalendarDays, Columns3, MessageSquare, Users } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, Columns3, MessageSquare, Users, Trophy, Wrench, Compass } from 'lucide-react';
 import { belongsToStudent } from '../../utils/workflowImprovements';
 import { isActiveStudent } from '../../utils/teamProcesses';
 import { compareEventsByDate } from '../../utils/agenda';
@@ -12,6 +12,9 @@ export function TeamTools({ technical, student, students, tasks, events, date, o
   const tools = [
     ['kanban', 'Kanban', Columns3, open.length + (open.length === 1 ? ' tarefa aberta' : ' tarefas abertas')],
     ['logbook', 'Diário', BookOpen, technical ? 'Consultar registros por aluno' : 'Registrar testes e descobertas'],
+    ['competition', 'Ritmo da temporada', Trophy, 'Acompanhar entregas e preparação'],
+    ['engineering', 'Oficina de engenharia', Wrench, 'Guardar nomes, versões e evidências'],
+    ['skills', technical ? 'Desenvolvimento individual' : 'Minha trilha', Compass, 'Próximos passos de aprendizado'],
     ['agenda', 'Agenda', CalendarDays, next ? next.title + ' · ' + showDay(next.date).slice(0, 5) : 'Consultar compromissos e prazos'],
     ...(technical ? [['students', 'Alunos', Users, students.filter(isActiveStudent).length + ' integrantes ativos']] : []),
   ];

@@ -18,6 +18,8 @@ const WeeklyReportsView = lazy(() => import('./views/WeeklyReportsView'));
 const ReportRecipientsView = lazy(() => import('./views/ReportRecipientsView'));
 import WeeklyReportsSummary from './components/WeeklyReportsSummary';
 import WorkspaceBriefing from './components/WorkspaceBriefing';
+import EngineeringEvidenceArchive from './components/EngineeringEvidenceArchive';
+import TeamSkills from './components/TeamSkills';
 import LoginScreen from './components/LoginScreen';
 import { WorkspaceConnectionNotice, WorkspaceConnectionStatus, WorkspaceMobileNav } from './components/WorkspaceUtilities';
 import TeamLearningGoals from './components/TeamLearningGoals';
@@ -35,7 +37,6 @@ import TaskReviewForm from './components/TaskReviewForm';
 import SeasonTransitionChecklist from './components/SeasonTransitionChecklist';
 import TournamentSelectionNotice from './components/TournamentSelectionNotice';
 import GearExperienceProvider from './components/GearExperienceProvider';
-import AttachmentRoundPicker from './components/AttachmentRoundPicker';
 import { attachmentRoundNames } from './utils/attachmentRounds';
 import DraftForm from './components/DraftForm';
 import { createDraftRecord } from './services/draftRecords';
@@ -71,6 +72,8 @@ import { XP_LEVELS } from './utils/seasonXp';
 import { studentAttendanceStats, studentLevel } from './utils/studentMetrics';
 import { adjustStudentXp, undoStudentXp, reviewLeaderPenalty, saveSchoolGrades, claimEnglishReward, changeStudentBadge } from './services/studentXp';
 import { readInlineMedia } from './utils/inlineMedia';
+import { evidenceFormFields, evidenceFormValidation } from './utils/engineeringEvidence';
+import EngineeringVersionFields from './components/EngineeringVersionFields';
 import { legacySessionIdentity } from './utils/legacySession';
 import { setStudentAccess } from './services/studentAccess';
 import { INACTIVE_STUDENT_MESSAGE } from './utils/studentAccess';
@@ -1267,6 +1270,7 @@ function App() {
     || isTvMode
     || isJudgeMode
     || isCommandCenterMode
+    || (currentUser?.type === 'admin' && isAdmin && adminTab === 'engineering')
     || adminTab === 'rounds'
     || adminTab === 'showcase'
     || studentTab === 'rounds'
@@ -3181,22 +3185,20 @@ function App() {
       e.preventDefault();
       const fd = new FormData(e.target);
       const roundIds = [...new Set(fd.getAll('roundIds'))].filter((id) => rounds.some((round) => round.id === id));
-      if (!roundIds.length) { showNotification('Selecione pelo menos uma saída para esta garra.', 'error'); return false; }
-      
-      let img = modal.data?.image || null; 
-      if (selectedFile) img = await convertBase64(selectedFile); 
-      
-      const attachmentData = { 
-          name: fd.get('name'), 
-          roundIds,
-          roundId: roundIds[0],
-          date: fd.get('date'), 
-          changes: fd.get('changes'), 
-          image: img,
-          author: modal.data?.author || viewAsStudent?.name || "Tecnico"
-      };
-
+      if (!managementActive && !roundIds.length) { showNotification('Selecione pelo menos uma saída para esta garra.', 'error'); return false; }
       try {
+          const img = selectedFile ? await readInlineMedia(selectedFile, { encodeJpeg: true }) : modal.data?.image || null;
+          const validation = evidenceFormValidation(fd, img);
+          if (validation) { showNotification(validation, 'error'); return false; }
+          const attachmentData = {
+              ...evidenceFormFields(fd),
+              roundIds,
+              roundId: roundIds[0] || '',
+              date: fd.get('date'),
+              image: img,
+              ...(!modal.data?.id && activeTeamSeasonId ? { seasonId: activeTeamSeasonId } : {}),
+              author: modal.data?.author || viewAsStudent?.name || "Tecnico"
+          };
           if (modal.data?.id) {
               await updateDoc(doc(db, "attachments", modal.data.id), attachmentData);
           } else {
@@ -3215,7 +3217,7 @@ function App() {
           return true;
       } catch (error) {
           console.error("Erro ao salvar anexo:", error);
-          showNotification("Erro ao salvar.", "error");
+          showNotification(error.message || "Erro ao salvar.", "error");
       }
   }
 
@@ -3777,18 +3779,16 @@ const handleDeleteRound = async (id) => {
       e.preventDefault(); 
       const fd = new FormData(e.target); 
       
-      let img = modal.data?.image || null; 
-      if (selectedFile) img = await convertBase64(selectedFile); 
-      
-      const robotData = { 
-          version: fd.get('version'), 
-          name: fd.get('name'), 
-          date: fd.get('date'), 
-          changes: fd.get('changes'), 
-          image: img 
-      };
-
       try {
+          const img = selectedFile ? await readInlineMedia(selectedFile, { encodeJpeg: true }) : modal.data?.image || null;
+          const validation = evidenceFormValidation(fd, img);
+          if (validation) { showNotification(validation, 'error'); return false; }
+          const robotData = {
+              ...evidenceFormFields(fd),
+              date: fd.get('date'),
+              image: img,
+              ...(!modal.data?.id && activeTeamSeasonId ? { seasonId: activeTeamSeasonId } : {}),
+          };
           if (modal.data?.id) {
               await updateDoc(doc(db, "robotVersions", modal.data.id), robotData);
           } else {
@@ -3807,7 +3807,7 @@ const handleDeleteRound = async (id) => {
           return true;
       } catch (error) {
           console.error("Erro ao salvar robô:", error);
-          showNotification("Erro ao salvar.", "error");
+          showNotification(error.message || "Erro ao salvar.", "error");
       }
   }
 
@@ -4746,6 +4746,8 @@ const handleDeleteRound = async (id) => {
 
   const trainingWorkspaceTab = { id: 'training', label: 'Central de treino', icon: <Timer size={16} />, description: 'Planeje um objetivo, treine com foco e registre suas descobertas com checklist e cronômetro.' };
   const competitionWorkspaceTab = { id: 'competition', label: 'Central de competição', icon: <Trophy size={16} />, description: 'Modalidade configurável, programação do evento, checklist do pit e preparação com evidências.' };
+  const engineeringWorkspaceTab = { id: 'engineering', label: 'Oficina de engenharia', icon: <ListTodo size={16} />, description: 'Histórico da temporada, versões de robôs e garras, testes e fotos.' };
+  const skillsWorkspaceTab = { id: 'skills', label: isAdmin ? 'Desenvolvimento individual' : 'Minha trilha', icon: <Lightbulb size={16} />, description: 'Metas de aprendizado, habilidades e próximos passos sem comparação.' };
   const conductWorkspaceTab = { id: 'discipline', label: 'Convivência', icon: <Shield size={16} />, description: 'Combinados, ocorrências confirmadas e revisão de permanência.' };
   const xpWorkspaceTab = { id: 'xp', label: isAdmin ? 'XP da equipe' : 'Meu XP', icon: <Zap size={16} />, description: 'Progresso, níveis e extrato de pontos.' };
   const adminWorkspaceTabs = [
@@ -4756,6 +4758,7 @@ const handleDeleteRound = async (id) => {
       ...(currentUser?.type === 'admin' && managementActive ? [{ id: 'management_contacts', label: 'Avisos e suplentes', icon: <Mail size={16} />, description: 'Endereços de avisos e integrantes em formação para uma vaga.' }] : []),
       trainingWorkspaceTab,
       competitionWorkspaceTab,
+      ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab] : []),
       { id: 'shop', label: 'Loja New Gears', icon: <Sparkles size={16} />, description: 'Conheça o Giro e personalize seu perfil com Gears conquistados nas contribuições.', pill: 'Giro', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'students', label: 'Alunos', icon: <Users size={16} />, description: 'Cadastro, estações e acompanhamento individual da equipe.', pill: `${students.length} alunos`, badge: incompleteStudentRecords.length || null, pillTone: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200', activeClass: 'bg-emerald-400 text-black shadow-lg shadow-emerald-900/20', inactiveClass: 'text-gray-300 hover:text-emerald-200 hover:bg-emerald-500/10' },
       { id: 'rotation', label: 'Rodízio', icon: <LayoutDashboard size={16} />, description: 'Escala semanal e distribuição planejada para o rodízio da equipe.', pill: currentWeekData?.weekName || 'Escala semanal', pillTone: 'border-blue-400/20 bg-blue-400/10 text-blue-100', activeClass: 'bg-blue-400 text-black shadow-lg shadow-blue-900/20', inactiveClass: 'text-gray-400 hover:text-blue-200 hover:bg-blue-400/10' },
@@ -4782,6 +4785,7 @@ const handleDeleteRound = async (id) => {
       ...(managementActive ? [conductWorkspaceTab] : []),
       trainingWorkspaceTab,
       competitionWorkspaceTab,
+      ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab] : []),
       { id: 'shop', label: 'Loja New Gears', icon: <Sparkles size={16} />, description: 'Conheça o Giro e personalize seu perfil com Gears conquistados nas contribuições.', pill: 'Giro', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'weekly_reports', label: 'Relatórios Semanais', icon: <FileText size={16} />, description: 'Compartilhe seu relatório e consulte os registros da equipe.', badge: reportsWorkspace.unreadReports.length || null, pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-black shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'sprint', label: 'Reta final', icon: <Flag size={16} />, description: 'Escolha onde contribuir e mantenha seus próximos passos registrados.', pillTone: 'border-amber-500/20 bg-amber-500/10 text-amber-200', activeClass: 'bg-amber-400 text-black shadow-lg shadow-amber-900/20', inactiveClass: 'text-gray-400 hover:text-amber-300 hover:bg-amber-500/10' },
@@ -4818,7 +4822,7 @@ const handleDeleteRound = async (id) => {
   const currentWorkspaceTabs = (isAdmin ? adminWorkspaceTabs : studentWorkspaceTabs).filter((tab) => seasonTab(tab.id, managementActive) === tab.id);
   const currentWorkspaceTab = currentWorkspaceTabs.find((tab) => tab.id === (isAdmin ? adminTab : studentTab));
   const trainingScope = JSON.stringify([currentUser?.type, currentUser?.studentId || currentUser?.data?.id || currentUser?.uid || currentUser?.name, activeTeamSeasonId || 'legacy']);
-  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} generalSeason={managementActive} students={students} scoreHistory={scoreHistory} onNavigate={navigateWorkspace} /></Suspense>;
+  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} generalSeason={managementActive} students={students} scoreHistory={scoreHistory} tasks={tasks} today={today} onOpenTask={openLinkedTask} onNavigate={navigateWorkspace} /></Suspense>;
   const workspaceProfileStudent = viewAsStudent || (currentUser?.type === 'student' ? currentUser.data || { name: currentUser.name } : null);
   const navigateWorkspace = (tabId, { keepAttention = false } = {}) => {
       setQuickAction('');
@@ -6491,7 +6495,13 @@ const handleFileSelect = (e) => {
           )}
           {modal.type === 'expertForm' && (<DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="expert" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleExpertSubmit}><h3 className="text-xl font-bold mb-6 flex items-center gap-2 text-white"><Briefcase className="text-purple-500"/> {modal.data ? 'Editar' : 'Novo'} Especialista</h3><div className="mb-4"><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Nome</label><input name="name" defaultValue={modal.data?.name} required autoFocus className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-purple-500 outline-none" /></div><div className="grid grid-cols-2 gap-4 mb-4"><div><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Cargo</label><input name="role" defaultValue={modal.data?.role} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-purple-500 outline-none" /></div><div><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Data</label><input name="date" type="date" defaultValue={modal.data?.date} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-purple-500 outline-none" /></div></div><div className="mb-4"><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Anotações</label><textarea name="notes" defaultValue={modal.data?.notes} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-purple-500 outline-none h-20" /></div><div className="mb-4 bg-white/5 p-3 rounded-lg border border-white/10"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Evidência (Foto)</label><input type="file" onChange={handleFileSelect} className="text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-purple-500/10 file:text-purple-500 hover:file:bg-purple-500/20 cursor-pointer" />{selectedFile ? <span className="text-xs text-green-500 block mt-2 font-bold flex items-center gap-1"><CheckCircle size={10}/> Selecionado: {selectedFile.name}</span> : modal.data?.image && <div className="mt-2 text-xs text-blue-500 flex items-center gap-1"><CheckCircle size={10}/> Imagem já salva</div>}</div><div className="mb-6 flex items-center justify-between bg-white/5 p-3 rounded-lg border border-white/10"><div><span className="text-sm font-bold text-white">Impactou?</span></div><select name="impact" defaultValue={modal.data?.impact} className="bg-black/50 border border-white/20 text-white p-2 rounded text-sm"><option value="Baixo">Baixo</option><option value="Médio">Médio</option><option value="Alto">Alto</option></select><label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="applied" defaultChecked={modal.data?.applied} className="w-5 h-5 accent-green-500" /><span className="text-xs text-white">Aplicado</span></label></div><button className="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold py-3 rounded-lg">Salvar Registro</button></DraftForm>)}
 
-          {modal.type === 'robotForm' && (<DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="robot" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleRobotSubmit}><h3 className="text-xl font-bold mb-6 flex items-center gap-2 text-white"><GitCommit className="text-blue-500"/> {modal.data ? 'Editar' : 'Novo'} Versão</h3><div className="grid grid-cols-2 gap-4 mb-4"><div><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Versão</label><input name="version" defaultValue={modal.data?.version} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none" placeholder="Ex: V2.0" /></div><div><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Data</label><input name="date" type="date" defaultValue={modal.data?.date} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none" /></div></div><div className="mb-4"><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Apelido</label><input name="name" defaultValue={modal.data?.name} className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none" /></div><div className="mb-4"><label className="text-xs text-gray-400 uppercase font-bold mb-1 block">O que mudou?</label><textarea name="changes" defaultValue={modal.data?.changes} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none h-24" /></div><div className="mb-6 bg-white/5 p-3 rounded-lg border border-white/10"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Evidência (Foto)</label><input type="file" onChange={handleFileSelect} className="text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-blue-500/10 file:text-blue-500 hover:file:bg-blue-500/20 cursor-pointer" />{selectedFile ? <span className="text-xs text-green-500 block mt-2 font-bold flex items-center gap-1"><CheckCircle size={10}/> Selecionado: {selectedFile.name}</span> : modal.data?.image && <div className="mt-2 text-xs text-blue-500 flex items-center gap-1"><CheckCircle size={10}/> Imagem já salva</div>}</div><button className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg">Salvar Versão</button></DraftForm>)}
+          {modal.type === 'robotForm' && (
+            <DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="robot" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleRobotSubmit}>
+              <h3 className="text-xl font-bold mb-6 flex items-center gap-2 text-white"><GitCommit className="text-blue-500"/> {modal.data ? 'Editar versão do robô' : 'Nova versão do robô'}</h3>
+              <EngineeringVersionFields kind="robot" record={modal.data} today={today} selectedFile={selectedFile} onFileSelect={handleFileSelect} managementActive={managementActive} />
+              <button className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg">Salvar Versão</button>
+            </DraftForm>
+          )}
 
           {modal.type === 'expertContactForm' && (
             <DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="contact" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleExpertContactSubmit}>
@@ -6706,38 +6716,17 @@ const handleFileSelect = (e) => {
 )}
           {modal.type === 'expertView' && (<div><h3 className="text-xl font-bold text-white mb-1">{modal.data.name}</h3><p className="text-sm text-purple-400 mb-4">{modal.data.role} • {modal.data.date}</p><div className="bg-black/50 border border-white/10 p-4 rounded-xl mb-4"><p className="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">"{modal.data.notes}"</p></div><div className="flex gap-4 mb-6"><div className="flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-lg border border-white/10"><span className="text-[10px] text-gray-400 uppercase font-bold">Impacto</span><span className={`text-xs font-bold ${modal.data.impact==='Alto'?'text-green-500':modal.data.impact==='Médio'?'text-yellow-500':'text-gray-500'}`}>{modal.data.impact}</span></div>{modal.data.applied && <div className="flex items-center gap-2 bg-green-500/10 px-3 py-1.5 rounded-lg border border-green-500/20"><CheckCircle size={12} className="text-green-500"/><span className="text-xs font-bold text-green-500">Sugestão Aplicada</span></div>}</div>{modal.data.image && (<div className="mt-4"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Evidência Anexada</label><img src={modal.data.image} className="w-full rounded-lg border border-white/10" alt="Evidência" /></div>)}</div>)}
 
-          {modal.type === 'robotView' && (<div><div className="flex justify-between items-start mb-2"><h3 className="text-xl font-bold text-white">{modal.data.name}</h3><span className="bg-blue-500/20 text-blue-400 px-2 py-1 rounded text-xs font-mono font-bold">{modal.data.version}</span></div><p className="text-xs text-gray-500 mb-6">{modal.data.date}</p><div className="bg-black/50 border border-white/10 p-4 rounded-xl mb-6"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Mudanças e Testes</label><p className="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">{modal.data.changes}</p></div>{modal.data.image && (<div className="mt-4"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Foto do Protótipo</label><img src={modal.data.image} className="w-full rounded-lg border border-white/10" alt="Robô" /></div>)}</div>)}
+          {modal.type === 'robotView' && (<div><div className="flex justify-between items-start mb-2"><h3 className="text-xl font-bold text-white">{modal.data.name}</h3><span className="bg-blue-500/20 text-blue-400 px-2 py-1 rounded text-xs font-mono font-bold">{modal.data.version}</span></div><p className="text-xs text-gray-500 mb-6">{modal.data.date}</p><div className="bg-black/50 border border-white/10 p-4 rounded-xl mb-6"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Mudanças e Testes</label><p className="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">{modal.data.changes}</p></div>{modal.data.testResult && <div className="mb-4 whitespace-pre-wrap text-sm text-slate-200"><strong>Resultado do teste:</strong> {modal.data.testResult}</div>}{modal.data.image && (<div className="mt-4"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Foto do Protótipo</label><img src={modal.data.image} className="w-full rounded-lg border border-white/10" alt="Robô" /></div>)}</div>)}
 
           {modal.type === 'attachmentForm' && (
               <DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="attachment" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleAttachmentSubmit}>
                   <h3 className="text-xl font-bold mb-6 flex items-center gap-2 text-white"><Wrench className="text-blue-500"/> {modal.data ? 'Editar' : 'Nova'} Garra / Anexo</h3>
-                  <div className="space-y-4 mb-4">
-                      <div>
-                          <label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Nome do Anexo</label>
-                          <input name="name" defaultValue={modal.data?.name} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none" placeholder="Ex: Garra 1" />
-                      </div>
-                      <div>
-                          <AttachmentRoundPicker rounds={rounds} attachment={modal.data} />
-                      </div>
-                  </div>
-                  <div className="mb-4">
-                      <label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Data da Modificação</label>
-                      <input name="date" type="date" defaultValue={modal.data?.date} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none" />
-                  </div>
-                  <div className="mb-4">
-                      <label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Mudanças / Funcionalidade</label>
-                      <textarea name="changes" defaultValue={modal.data?.changes} required className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none h-24" placeholder="Para quais missões serve e o que foi alterado?" />
-                  </div>
-                  <div className="mb-6 bg-white/5 p-3 rounded-lg border border-white/10">
-                      <label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Foto da Garra</label>
-                      <input type="file" onChange={handleFileSelect} className="text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-blue-500/10 file:text-blue-500 hover:file:bg-blue-500/20 cursor-pointer" />
-                      {selectedFile ? <span className="text-xs text-green-500 block mt-2 font-bold flex items-center gap-1"><CheckCircle size={10}/> Selecionado: {selectedFile.name}</span> : modal.data?.image && <div className="mt-2 text-xs text-blue-500 flex items-center gap-1"><CheckCircle size={10}/> Imagem já salva</div>}
-                  </div>
+                  <EngineeringVersionFields kind="attachment" record={modal.data} today={today} selectedFile={selectedFile} onFileSelect={handleFileSelect} rounds={rounds} managementActive={managementActive} />
                   <button className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg">Salvar Garra</button>
               </DraftForm>
           )}
 
-          {modal.type === 'attachmentView' && (<div><div className="flex justify-between items-start mb-2"><h3 className="text-xl font-bold text-white">{modal.data.name}</h3>{(() => { const roundName = attachmentRoundNames(modal.data, rounds); return <span className="bg-blue-500/20 text-blue-400 px-2 py-1 rounded text-xs font-mono font-bold">{roundName}</span> })()}</div><p className="text-xs text-gray-500 mb-6">{modal.data.date?.split('-').reverse().join('/')} {modal.data.author && `• Por ${modal.data.author}`}</p><div className="bg-black/50 border border-white/10 p-4 rounded-xl mb-6"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Mudanças / Funcionalidade</label><p className="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">{modal.data.changes}</p></div>{modal.data.image && (<div className="mt-4"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Foto da Garra</label><img src={modal.data.image} className="w-full rounded-lg border border-white/10 cursor-pointer hover:opacity-80 transition-opacity" alt="Garra" onClick={() => openImageModal(modal.data.image)} title="Clique para ampliar" /></div>)}</div>)}
+          {modal.type === 'attachmentView' && (<div><div className="flex justify-between items-start mb-2"><h3 className="text-xl font-bold text-white">{modal.data.name}{modal.data.version ? ` · ${modal.data.version}` : ''}</h3>{(() => { const roundName = attachmentRoundNames(modal.data, rounds); return <span className="bg-blue-500/20 text-blue-400 px-2 py-1 rounded text-xs font-mono font-bold">{roundName}</span> })()}</div><p className="text-xs text-gray-500 mb-6">{modal.data.date?.split('-').reverse().join('/')} {modal.data.author && `• Por ${modal.data.author}`}</p><div className="bg-black/50 border border-white/10 p-4 rounded-xl mb-6"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Mudanças / Funcionalidade</label><p className="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">{modal.data.changes}</p></div>{modal.data.testResult && <div className="mb-4 whitespace-pre-wrap text-sm text-slate-200"><strong>Resultado do teste:</strong> {modal.data.testResult}</div>}{modal.data.image && (<div className="mt-4"><label className="text-xs text-gray-400 uppercase font-bold mb-2 block">Foto da Garra</label><img src={modal.data.image} className="w-full rounded-lg border border-white/10 cursor-pointer hover:opacity-80 transition-opacity" alt="Garra" onClick={() => openImageModal(modal.data.image)} title="Clique para ampliar" /></div>)}</div>)}
 
           {modal.type === 'codeForm' && (
               <DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="code" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleCodeSubmit}>
@@ -8059,6 +8048,8 @@ const handleFileSelect = (e) => {
           {!managementActive && adminTab !== 'training' && adminTab !== 'preview_next_season' && <TrainingQuickActions technical onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("urgent")} />}
           {adminTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {adminTab === 'competition' && renderCompetitionWorkspace()}
+          {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringEvidenceArchive robotVersions={robotVersions} attachments={attachments} seasonId={activeTeamSeasonId} isAdmin onOpenRobot={openRobotModal} onOpenAttachment={openAttachmentModal} onOpenRobotEdit={openRobotModal} onOpenAttachmentEdit={openAttachmentModal} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
+          {managementActive && adminTab === 'skills' && currentUser?.type === 'admin' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} students={students} onNavigate={navigateWorkspace}/>}
           <div className="mb-6" hidden={adminTab !== 'overview'}>
             {adminTab === 'overview' && managementActive && renderManagement('today')}
             {adminTab === 'overview' && !managementActive && <><WorkspaceBriefing technical name={adminProfile?.name} students={students} tasks={tasks} events={events} today={localTodayStr} season={activeTeamSeasonName} onNavigate={navigateWorkspace} onOpenTask={openLinkedTask} readiness={commandCenterReadinessScore} onNewTask={() => { setTaskComposerRequest((value) => value + 1); navigateWorkspace('kanban'); }} onNewEvent={() => setModal({ type: 'eventForm' })} /><WorkspaceActionQueue items={adminActionQueueItems} /><TeamLearningGoals tasks={tasks} students={students} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.enabled && !reportsWorkspace.loading && !reportsWorkspace.error} today={today} onNavigate={(page) => isAdmin ? setAdminTab(page) : setStudentTab(page)} /></>}
@@ -8283,6 +8274,8 @@ const handleFileSelect = (e) => {
           {!managementActive && studentTab !== 'training' && <TrainingQuickActions onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("mine")} onDiary={() => { navigateWorkspace("logbook"); setQuickAction("diary"); }} />}
           {studentTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {studentTab === 'competition' && renderCompetitionWorkspace()}
+          {managementActive && studentTab === 'engineering' && <EngineeringEvidenceArchive seasonId={activeTeamSeasonId} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
+          {managementActive && studentTab === 'skills' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} student={viewAsStudent} onNavigate={navigateWorkspace}/>}
           {studentTab === 'xp' && managementActive && renderManagement('xp')}
           {studentTab === 'discipline' && managementActive && renderManagement('conduct')}
           {currentUser?.type === "student" && studentTab === "overview" && <MemberOnboarding student={viewAsStudent} generalSeason={managementActive} seasonId={activeTeamSeasonId || "legacy"} reportsEnabled={reportsWorkspace.enabled} onNavigate={(tab) => { if (tab === "kanban") { openAttention("mine"); return; } navigateWorkspace(tab); if (tab === "logbook") setQuickAction("diary"); }} />}

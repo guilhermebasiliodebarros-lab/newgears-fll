@@ -63,8 +63,8 @@ export function normalizeEventRecord(value) {
 }
 
 const COLLECTION_TEXT = {
-  robotVersions: ['version', 'name', 'changes', 'description', 'author', 'image'],
-  attachments: ['name', 'description', 'changes', 'author', 'image', 'roundId'],
+  robotVersions: ['version', 'name', 'changes', 'testResult', 'description', 'author', 'image'],
+  attachments: ['name', 'version', 'description', 'changes', 'testResult', 'author', 'image', 'roundId'],
   codeSnippets: ['title', 'description', 'author', 'code', 'language'],
   rounds: ['name', 'startBase', 'strategy', 'description', 'author'],
   missions: ['code', 'name', 'description', 'image'],

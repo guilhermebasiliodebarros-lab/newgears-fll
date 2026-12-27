@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { evidenceFormFields, evidenceFormValidation, engineeringRecords, evidenceMissing } from '../src/utils/engineeringEvidence.js';
+const image = 'data:image/jpeg;base64,AA==';
+const fd = new FormData();
+for (const [key,value] of Object.entries({name:' Colibri ',version:'V2',changes:' Novo encaixe ',testResult:'4 de 5'})) fd.set(key,value);
+assert.equal(evidenceFormValidation(fd,image),'');
+assert.deepEqual(evidenceFormFields(fd),{name:'Colibri',version:'V2',changes:'Novo encaixe',testResult:'4 de 5'});
+assert.match(evidenceFormValidation(fd,''),/foto/);
+fd.set('deferEvidence','yes'); assert.equal(evidenceFormValidation(fd,''),'');
+fd.set('name','   '); assert.match(evidenceFormValidation(fd,image),/nome/);
+const current = {id:'a',seasonId:'2027',name:'Colibri',version:'V2',changes:'Novo encaixe',date:'2027-03-01',testResult:'4 de 5',image};
+const history = engineeringRecords([{...current,id:'r',seasonId:'2026'},{...current,id:'legacy',seasonId:undefined}],[current,{...current,id:'b',image:'https://outside.example/a.png',testResult:'',version:'',date:'2027-04-01'}],'2027');
+assert.deepEqual(history.map(row=>row.id),['b','a']);
+assert.deepEqual(history[0].missing,['versão','resultado do teste','foto']);
+assert.deepEqual(evidenceMissing(history[1]),[]);
+assert.equal(engineeringRecords([{...current,seasonId:undefined}],[],'legacy').length,1);
+console.log('OK engineeringEvidence');

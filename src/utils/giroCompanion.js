@@ -32,7 +32,7 @@ export function giroProgressReaction(previous, next) {
 
 const advice = (id, title, message, page, label, question, mood = 'help') => ({ id, title, message, action: { page, label }, question, mood });
 
-export function giroLocalAdvice({ page = 'overview', student, technical, tasks, events, today, readiness }, step = 0) {
+export function giroLocalAdvice({ page = 'overview', student, technical, tasks, events, today, readiness, generalSeason = false }, step = 0) {
   page = page === 'rounds' ? 'robot' : page === 'sprint' ? 'final_sprint' : page;
   const pending = giroPersonalTasks(tasks, student, technical).filter((task) => task.status !== 'done');
   const upcoming = briefingEvents(events, today || '9999-12-31');
@@ -42,7 +42,15 @@ export function giroLocalAdvice({ page = 'overview', student, technical, tasks, 
     advice('robot-test', 'Um ajuste por teste', 'No treino, mantenha o ponto de saída e mude uma variável por vez. Anote os acertos e as condições para comparar os resultados.', 'robot', 'Abrir robô', 'Como comparar a confiabilidade de duas saídas do robô?'),
     advice('judges', 'Conte a história das decisões', 'Para preparar a apresentação, expliquem o problema, a escolha feita, o teste e o que mudou depois do feedback. Usem evidências reais da equipe.', 'rubrics', 'Ver rubricas', 'Como ensaiar uma apresentação para os juízes sem decorar um texto?'),
   ];
+  const seasonTips = generalSeason ? {
+    overview: [advice('daily-mission','Uma missão de cada vez','Combinem duas ou três entregas possíveis. Reservem os últimos dez minutos para guardar as evidências e pensar juntos no próximo passo.','training','Preparar treino','Como combinar entregas sem perder a criatividade?')],
+    engineering: [advice('version-proof','Foto antes de desmontar','Dê um nome à garra, registre a versão, resultado e foto da montagem real. Se faltar algo, marque a pendência em vez de inventar um registro.','engineering','Abrir oficina','Como organizar o histórico de versões?')],
+    competition: [advice('season-rhythm','Enxergue o que falta','O painel mostra entregas já registradas, impedimentos e critérios com evidências. Combine um pequeno simulado regularmente, sem esperar pela reta final.','competition','Ver ritmo','Como organizar um simulado de robótica?')],
+    skills: [advice('personal-growth','Aprender tem muitos caminhos','Escolha uma habilidade para experimentar, treine com um colega e converse sobre o que evoluiu. Não é uma disputa de notas.','skills','Ver trilha','Como aprender uma função nova na equipe?')],
+    training: [advice('training-close','Dez minutos que valem muito','Guarde a foto real quando fizer sentido, anote a versão, teste e autoria. Depois, deixem espaço para conversar e descansar.','overview','Fechamento do treino','O que guardar como evidência ao terminar o treino?')],
+  } : {};
   const pages = {
+    ...seasonTips,
     kanban: [advice('tasks', 'Qual é o próximo passo?', pending.length ? `${pending.length} ${pending.length === 1 ? 'tarefa em aberto' : 'tarefas em aberto'} ${technical ? 'na equipe' : 'para você'}. Escolha uma, combine o resultado esperado e registre uma evidência antes de concluir.` : 'Nenhuma tarefa em aberto nos registros disponíveis. Aproveite para revisar os aprendizados com a equipe.', 'kanban', 'Abrir tarefas', 'Como dividir uma tarefa grande em passos menores?'), advice('task-proof', 'Mostre o que mudou', 'Uma foto, um resultado de teste ou uma explicação curta pode ajudar a equipe a entender sua entrega. Revise antes de marcar como concluída.', 'logbook', 'Abrir diário', 'Como registrar uma boa evidência de uma tarefa?')],
     agenda: [advice('events', 'Prepare o próximo encontro', upcoming.length ? `Próximo evento registrado: ${String(upcoming[0].title || 'Encontro da equipe').slice(0, 120)}. Confira os detalhes na agenda e combine o que cada pessoa precisa levar.` : 'Não encontrei próximos eventos nos dados disponíveis. Uma pauta curta ajuda a transformar o próximo encontro em resultados.', 'agenda', 'Ver agenda', 'Como montar uma pauta para o próximo treino?')],
     weekly_reports: [advice('reports', 'Um relatório que ajuda a equipe', 'Conte o objetivo, o que foi feito, as evidências e o próximo passo. Diferencie o que já foi testado do que ainda é uma hipótese.', 'weekly_reports', 'Ver relatórios', 'Como estruturar um relatório de testes da equipe?')],
@@ -58,5 +66,5 @@ export function giroLocalAdvice({ page = 'overview', student, technical, tasks, 
   const options = [...new Map(candidates.map((tip) => [tip.id, tip])).values()];
   if (technical && page === 'overview' && Number.isFinite(readiness)) options.push(advice('readiness', 'Preparação com evidências', `O painel indica ${Math.round(Math.max(0, Math.min(100, readiness)))}% de preparação nos critérios acompanhados pelo sistema. Isso é um indicador interno, não uma previsão de resultado no torneio.`, feedbackPage, 'Ver preparação', 'Como organizar as evidências para a apresentação?'));
   const selected = options[((Number.isFinite(step) ? Math.trunc(step) : 0) % options.length + options.length) % options.length];
-  return { ...selected, action: { ...selected.action, page: selected.action.page === 'robot' ? 'rounds' : selected.action.page } };
+  return { ...selected, action: { ...selected.action, page: generalSeason ? ({ robot: 'engineering', rounds: 'engineering', rubrics: 'competition', strategy: 'logbook', evaluations: 'skills' }[selected.action.page] || selected.action.page) : selected.action.page === 'robot' ? 'rounds' : selected.action.page } };
 }

@@ -9,10 +9,10 @@ export const TRAINING_PRESENTATION = { start: '11:00', end: '11:20', title: 'Ava
 
 export const TRAINING_BLOCKS = [
   { start: '07:00', end: '07:15', title: 'Chamada e alinhamento', detail: 'Defina a responsabilidade e a entrega de cada integrante.' },
-  { start: '07:15', end: '09:00', title: 'Primeiro bloco de trabalho', detail: 'Execute o plano e sinalize impedimentos assim que aparecerem.' },
+  { start: '07:15', end: '09:00', title: 'Primeiro bloco de trabalho', detail: 'Execute as missões combinadas e reserve espaço para experimentar. Sinalize impedimentos assim que aparecerem.' },
   { start: '09:00', end: '09:30', title: 'Pausa da equipe', detail: 'Lanche das 09h às 09h20 e retorno às atividades às 09h30.', pause: true },
-  { start: '09:30', end: '10:40', title: 'Segundo bloco de trabalho', detail: 'Desenvolva, teste e confira se o resultado atende ao combinado.' },
-  { start: '10:40', end: '11:00', title: 'Organização para a avaliação', detail: 'Separe as evidências e prepare uma explicação do que fez. Guarde os materiais.' },
+  { start: '09:30', end: '10:40', title: 'Segundo bloco de trabalho', detail: 'Desenvolva, explore ideias e confira se o resultado atende ao combinado.' },
+  { start: '10:40', end: '11:00', title: 'Organização para a avaliação', detail: 'Separe evidências reais e prepare a explicação. Reserve os últimos 10 min para registrar resultados, nome e versão, aprendizado e próximo passo. Guarde os materiais.' },
   TRAINING_PRESENTATION,
 ];
 

@@ -4,6 +4,7 @@ import { EmptyState, InterfaceButton, PanelSkeleton } from '../components/Interf
 import CompetitionEditor from '../components/CompetitionEditor';
 import CompetitionAnalytics from '../components/CompetitionAnalytics';
 import CompetitionPreparation from '../components/CompetitionPreparation';
+import SeasonRhythm from '../components/SeasonRhythm';
 import useWorkspaceClock from '../hooks/useWorkspaceClock';
 import { browserStorage } from '../utils/browserStorage';
 import { downloadBlob } from '../utils/download';
@@ -14,7 +15,7 @@ import './CompetitionHubView.css';
 const sections = [{ id: 'overview', label: 'Panorama', icon: Target }, { id: 'pit', label: 'Pit e materiais', icon: ClipboardCheck }, { id: 'schedule', label: 'Programação', icon: CalendarClock }, { id: 'criteria', label: 'Critérios e evidências', icon: ShieldCheck }];
 const slotDate = (value) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 
-export default function CompetitionHubView({ record, loading = false, error = null, onSave, onRetry, canManage = false, generalSeason = false, storage = browserStorage, scope, seasonName, students = [], scoreHistory = [], onNavigate }) {
+export default function CompetitionHubView({ record, loading = false, error = null, onSave, onRetry, canManage = false, generalSeason = false, storage = browserStorage, scope, seasonName, students = [], scoreHistory = [], tasks = [], today, onOpenTask, onNavigate }) {
   const storageKey = competitionDraftKey(scope);
   const [draftState, setDraftState] = useState(() => canManage ? readCompetitionDraft(storage.getItem(storageKey)) : null);
   const [section, setSection] = useState('overview');
@@ -84,6 +85,7 @@ export default function CompetitionHubView({ record, loading = false, error = nu
     {dayMode && timetable.next && <div className="ng-competition__day-call"><span>PRÓXIMO COMPROMISSO · {slotDate(timetable.next.at)}</span><strong>{timetable.next.title}</strong><p>{timetable.next.location || 'Confirme o local com a organização'} · {timetable.next.owner || 'Equipe'}</p></div>}
     {!dayMode && <nav className="ng-competition__tabs" aria-label="Seções da central de competição">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}><Icon size={16} />{label}</button>)}</nav>}
 
+    {!dayMode && generalSeason && section === 'overview' && <SeasonRhythm tasks={tasks} plan={plan} students={students} today={today} canManage={canManage} onNavigate={onNavigate} onOpenTask={onOpenTask} onSection={setSection} />}
     {!dayMode && section === 'overview' && <CompetitionPreparation plan={plan} generalSeason={generalSeason} canManage={canManage} editable={editable} onNavigate={onNavigate} onConfigure={() => openEditor('event')} onSection={setSection} onApply={(next, added) => { change(next); setSection('criteria'); setMessage(`${added} critério(s) adicionado(s) ao rascunho. Confira os responsáveis e salve para a equipe quando estiver pronto.`); }} />}
     {(section === 'overview' || dayMode) && <>{!dayMode && <><div className="ng-competition__overview-grid">{renderSchedule(true)}{renderPit(true)}</div>{!generalSeason && <CompetitionAnalytics records={scoreHistory} matchSeconds={plan.event.matchSeconds} onNavigate={onNavigate} />}</>}{dayMode && <div className="ng-competition__day-checklist">{renderPit()}{renderSchedule()}</div>}</>}
     {!dayMode && section === 'pit' && renderPit()}

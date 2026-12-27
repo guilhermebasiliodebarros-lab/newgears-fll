@@ -2,17 +2,17 @@
 :root {
   --ng-font: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   --ng-headline: var(--ng-font);
-  --ng-canvas: #0b101a;
-  --ng-surface: #111927;
-  --ng-surface-raised: #182233;
+  --ng-canvas: #091422;
+  --ng-surface: #101e30;
+  --ng-surface-raised: #192c42;
   --ng-field: #0c1421;
   --ng-border: #293448;
   --ng-text: #eef2fa;
   --ng-muted: #a6b3c8;
-  --ng-primary: #b9aaff;
-  --ng-primary-ink: #191330;
-  --ng-primary-soft: #b9aaff12;
-  --ng-focus: #d0c5ff;
+  --ng-primary: #8bcaff;
+  --ng-primary-ink: #09213a;
+  --ng-primary-soft: #8bcaff17;
+  --ng-focus: #b4dcff;
   --ng-success: #6ee7b7;
   --ng-warning: #fcd68b;
   --ng-danger: #fda4af;

@@ -46,7 +46,13 @@ import { runStudentAccessTests } from './studentAccess.test.js';
 import { runWorkflowImprovementsTests } from './workflowImprovements.test.js';
 import { runWorkloadAndConflictsTests } from './workloadAndConflicts.test.js';
 
+import { runTeamSkillsTests } from './teamSkills.test.js';
+
+import { runSeasonRhythmTests } from './seasonRhythm.test.js';
+
 const suites = [
+  { name: 'seasonRhythm', run: runSeasonRhythmTests },
+  { name: 'teamSkills', run: runTeamSkillsTests },
   { name: 'gmailGateway', run: runGmailGatewayTests },
   { name: 'secureCoachXp', run: runSecureCoachXpTests },
   { name: 'competition', run: runCompetitionTests },

@@ -25,9 +25,9 @@ const seed = () => ({
   entries: [{ id: 'leitura', refPath: 'students/ana/logbook/leitura', studentName: 'Ana Costa', weekId: 3, weekName: 'Semana 3', date: '2027-02-16T13:30:00Z', text: 'O sensor deu leituras diferentes perto da janela. Amanhã vou comparar dez tentativas na mesma bancada. #sensor' }],
   events: [{ id: 'bancada', date: DEMO_DAY, time: '10:20', title: 'Revisão dos testes de bancada', type: 'Reuniao', location: 'Laboratório', author: coach.name, status: 'confirmado', priority: 'normal' }],
   tasks: [
-    { id: 'teste-sensor', text: 'Validar a leitura do sensor de cor', participants: [{ id: 'ana', name: 'Ana Costa' }], dueDate: DEMO_DAY, status: 'doing', completionCriteria: 'Registrar 10 tentativas e comparar os resultados com o valor esperado.' },
-    { id: 'chassi', text: 'Comparar duas montagens do chassi', participants: [{ id: 'leo', name: 'Leo Santos' }], dueDate: DEMO_DAY, status: 'review', completionCriteria: 'Salvar uma foto de cada montagem e a diferença de estabilidade.', evidence: 'A segunda montagem ficou estável em quatro de cinco testes.' },
-    { id: 'inventario', text: 'Separar peças para os próximos testes', participants: [], dueDate: DEMO_DAY, status: 'todo', completionCriteria: 'Conferir as bandejas e anotar as peças faltantes.' },
+    { id: 'teste-sensor', tag: 'programacao', text: 'Validar a leitura do sensor de cor', participants: [{ id: 'ana', name: 'Ana Costa' }], dueDate: DEMO_DAY, status: 'doing', completionCriteria: 'Registrar 10 tentativas e comparar os resultados com o valor esperado.' },
+    { id: 'chassi', tag: 'engenharia', text: 'Comparar duas montagens do chassi', participants: [{ id: 'leo', name: 'Leo Santos' }], dueDate: DEMO_DAY, status: 'review', completionCriteria: 'Salvar uma foto de cada montagem e a diferença de estabilidade.', evidence: 'A segunda montagem ficou estável em quatro de cinco testes.' },
+    { id: 'inventario', tag: 'gestao', text: 'Separar peças para os próximos testes', participants: [], dueDate: DEMO_DAY, status: 'todo', completionCriteria: 'Conferir as bandejas e anotar as peças faltantes.' },
   ],
   attendance: { presentIds: ['ana', 'leo'] },
   directory: { mailReady: true, contacts: { coachEmail: 'tecnico@example.test', managementEmails: [], emailEnabled: true }, reserves: [{ studentId: 'nina', note: 'Acompanhou as oficinas de montagem e documentação.', ready: true }] },

@@ -13,13 +13,16 @@ import MailTestPanel from './MailTestPanel';
 import { TaskFeedback } from './TeamTools';
 import TrainingHubView from '../TrainingHubView';
 import CompetitionHubView from '../CompetitionHubView';
+import EngineeringEvidenceArchive from '../../components/EngineeringEvidenceArchive';
+import TeamSkills from '../../components/TeamSkills';
+import { emptySkills } from '../../utils/teamSkills';
 import { newCompetitionPlan } from '../../utils/competition';
 import { DialogSurface } from '../../components/InterfacePrimitives';
 import './management.css';
 
 const groups = [
   ['Rotina da equipe', [['overview', 'Hoje', House], ['kanban', 'Kanban', Columns3], ['logbook', 'Diário', BookOpen], ['agenda', 'Agenda', CalendarDays], ['students', 'Alunos', Users]]],
-  ['Acompanhamento', [['training', 'Treino', Timer], ['xp', 'XP da equipe', Zap], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy]]],
+  ['Acompanhamento', [['training', 'Treino', Timer], ['xp', 'XP da equipe', Zap], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy], ['engineering', 'Oficina', FlaskConical], ['skills', 'Desenvolvimento', Users]]],
   ['Gestão', [['settings', 'Avisos e suplentes', Settings2], ['outbox', 'Caixa de teste', Mail], ['transition', 'Testar virada', Archive]]],
 ];
 const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition']);
@@ -91,11 +94,13 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       {page === 'agenda' && <DemoAgenda key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
       {page === 'students' && technical && <DemoStudents model={model} save={save} />}
       {page === 'training' && <TrainingHubView key={scope} generalSeason storage={demoStorage} scope={scope} onNavigate={navigate} />}
-      {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
+      {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} tasks={technical ? model.tasks : model.tasks.filter(task => task.participants?.some(person=>person.id===student?.id))} today={DEMO_DAY} onOpenTask={openWork} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
         const record = { revision: (competitionRecord?.revision || 0) + 1, plan, mutationId };
         save({ ...model, competitionRecord: record });
         return record;
       }} />}
+      {page === 'engineering' && <DemoEngineering model={model} save={save} technical={technical} seasonId={season.id} onNavigate={navigate}/>}
+      {page === 'skills' && <DemoSkills key={scope} model={model} save={save} technical={technical} student={student} seasonId={season.id} onNavigate={navigate}/>}
       {page === 'feedback' && !technical && <TaskFeedback tasks={model.tasks} students={model.students} student={student} onOpenTask={openWork} />}
       {technical && ['rotation', 'attendance'].includes(page) && <section className="smg-panel"><h2>{page === 'rotation' ? 'Rodízio' : 'Chamada'}</h2>
         <ul className="smg-stack">{active.map((person) => <li key={person.id} className="smg-notebox"><strong>{person.name}</strong>
@@ -166,3 +171,26 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
   </section>;
 }
 
+
+function DemoEngineering({model,save,technical,seasonId,onNavigate}){
+  const items=model.engineeringDemo||[{id:'demo-robot',name:'Robô Aurora (fictício)',version:'V1',changes:'Chassi reforçado',testResult:'',date:DEMO_DAY,seasonId,kind:'robot'}];
+  const [draft,setDraft]=useState(null);
+  const open=(kind,item)=>setDraft(item||{id:crypto.randomUUID(),kind,seasonId,date:DEMO_DAY,name:'',version:'V1',changes:'',testResult:''});
+  return <><p className="smg-callout">Simulação: registros técnicos fictícios, sem envio ou armazenamento de fotos reais.</p><EngineeringEvidenceArchive seasonId={seasonId} isAdmin={technical} robotVersions={items.filter(i=>i.kind==='robot')} attachments={items.filter(i=>i.kind==='attachment')} onOpenRobot={()=>open('robot')} onOpenAttachment={()=>open('attachment')} onOpenRobotEdit={i=>open('robot',i)} onOpenAttachmentEdit={i=>open('attachment',i)} onOpenDiary={()=>onNavigate('logbook')} onOpenTraining={()=>onNavigate('overview')}/>
+    {draft&&technical&&<DialogSurface closeButton onClose={()=>setDraft(null)}><h2>Registro fictício de {draft.kind==='robot'?'robô':'garra'}</h2><form className="smg-stack" onSubmit={event=>{event.preventDefault();save({...model,engineeringDemo:[...items.filter(i=>i.id!==draft.id),draft]});setDraft(null);}}>
+      {[['name','Nome'],['version','Versão'],['changes','Mudança'],['testResult','Resultado do teste']].map(([key,label])=><label className="smg-select" key={key}>{label}<input required={key!=='testResult'} maxLength={key==='name'?100:1200} value={draft[key]} onChange={event=>setDraft({...draft,[key]:event.target.value})}/></label>)}
+      <p>Na oficina real, você poderá anexar a foto; a simulação mantém essa pendência.</p><button type="submit" className="ng-button">Salvar registro fictício</button></form></DialogSurface>}</>;
+}
+function DemoSkills({model,save,technical,student,seasonId,onNavigate}){
+  const state=useRef({model,save}); state.current={model,save};
+  const [store]=useState(()=>({
+    subscribe:({studentId,onData})=>{onData(state.current.model.skillDemo?.[studentId]||null);return ()=>{};},
+    save:async ({studentId,record,expectedRevision})=>{
+      const current=state.current.model.skillDemo?.[studentId];
+      if((current?.revision||0)!==expectedRevision)throw Error('Registro fictício atualizado. Reabra a página.');
+      const revision=expectedRevision+1;state.current.save({...state.current.model,skillDemo:{...state.current.model.skillDemo,[studentId]:{...emptySkills(),...record,revision}}});
+      return revision;
+    }
+  }));
+  return <><p className="smg-callout">Simulação com alunos fictícios. Nenhum dado real de desenvolvimento é acessado.</p><TeamSkills store={store} user={technical?{type:'admin'}:{type:'student',studentId:student?.id}} seasonId={seasonId} students={model.students} student={student} onNavigate={onNavigate}/></>;
+}

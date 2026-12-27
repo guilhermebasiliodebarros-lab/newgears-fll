@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {testTeamSkillsBoundaries} from './team-skills-boundaries.mjs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -103,6 +104,7 @@ try{
  const bUser={...(await loadSecuritySession(b.db,b.account)).user,type:'student'};
  assert.equal(coachUser.role,'admin');assert.equal(aUser.studentId,'a');assert.equal(bUser.studentId,'b');
  for(const rejected of [c,outside,unverified])await assert.rejects(loadSecuritySession(rejected.db,rejected.account));
+ await testTeamSkillsBoundaries({coach,a,b,c,outside,unverified,coachUser,seasonId,assertSucceeds,assertFails});
  const queries=studentTaskQueries({db:a.db,seasonId,user:aUser,store});
  const docs=(await Promise.all(queries.map(q=>assertSucceeds(getDocs(q))))).flatMap(s=>s.docs.map(d=>d.id));
  assert.deepEqual([...new Set(docs)].sort(),['a-task','coach-assigned','peer-shared']);
