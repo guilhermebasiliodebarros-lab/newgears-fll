@@ -485,9 +485,10 @@ async function run() {
     await page.getByLabel('O que está impedindo seu avanço?').fill('Preciso de acesso à peça para repetir o teste.');
     await click('Enviar pedido');
     await see('Aguardando retorno');
-    await page.getByLabel('O que fiz?').fill('Registrei cinco tentativas.');
-    await page.getByLabel('O que descobri?').fill('A posição mudou a leitura.');
-    await page.getByLabel('Qual é o próximo passo?').fill('Vou repetir com a peça correta.');
+    await page.getByLabel('1. O que fiz e qual foi o resultado?').fill('Registrei cinco tentativas. A posição mudou a leitura.');
+    await page.getByLabel('Ficou pendente').check();
+    await page.getByLabel('O que faltou registrar?').fill('Falta foto da versão testada.');
+    await page.getByLabel('3. Qual é o próximo passo?').fill('Vou repetir com a peça correta.');
     await click('Salvar fechamento');
     await see('Fechamento registrado.');
     await tab('Convivência').click();

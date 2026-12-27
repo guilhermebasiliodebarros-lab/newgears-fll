@@ -17,3 +17,10 @@
 .team-skills__idea svg { flex-shrink:0; color:var(--ng-primary); }
 .team-skills__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
 @media(max-width:640px) { .team-skills__grid,.team-skills__reflection { grid-template-columns:minmax(0,1fr); } .team-skills__actions .ng-button { flex:1; } }
+.team-skills__history { display:grid; gap:12px; padding:14px; background:var(--ng-field); border:1px solid var(--ng-border); border-radius:12px; min-width:0; }
+.team-skills__changes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding:0; list-style:none; }
+.team-skills__changes li,.team-skills__history-evidence { border:1px solid var(--ng-border); padding:10px; border-radius:8px; overflow-wrap:anywhere; }
+.team-skills__changes li strong,.team-skills__changes li span { display:block; font-size:12px; line-height:1.6; }
+.team-skills__changes li span { color:var(--ng-muted); }
+.team-skills__history-evidence p { white-space:pre-wrap; }
+@media(max-width:640px) { .team-skills__changes { grid-template-columns:minmax(0,1fr); } }

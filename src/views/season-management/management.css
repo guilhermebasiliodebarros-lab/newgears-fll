@@ -342,3 +342,13 @@ body:has(.smg-demo--embedded) .newgears-workspace .newgears-stage {
 
 .smg-evidence-checks { list-style:disc; padding-inline-start:1.2rem; display:grid; gap:.35rem; margin:.5rem 0; }
 .smg-evidence-checks li { overflow-wrap:anywhere; }
+.smg-quick-closing { scroll-margin-top: 6rem; }
+.smg .smg-quick-evidence { display:grid; min-width:0; gap:.65rem; padding:.7rem; border:1px solid var(--smg-edge); border-radius:.75rem; }
+.smg-quick-evidence legend { font-weight:700; color:var(--smg-text); font-size:.9rem; padding-inline:.25rem; }
+.smg-quick-closing .smg-form label { overflow-wrap:anywhere; }
+.smg-quick-evidence .smg-checkbox { min-height:36px; align-items:center; }
+.smg-quick-evidence p { font-size:.84rem; }
+.smg-quick-closing .smg-form fieldset { min-width:0; }
+.smg-quick-closing .smg-form textarea { width:100%; max-width:100%; min-width:0; }
+.smg .smg-form fieldset.smg-quick-evidence { padding:.7rem; border:1px solid var(--smg-edge); gap:.65rem; }
+.smg .smg-form .smg-quick-evidence input[type="radio"] { width:1.15rem; height:1.15rem; min-height:0; min-width:1.15rem; padding:0; flex:none; accent-color:var(--smg-accent); }

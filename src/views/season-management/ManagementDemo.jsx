@@ -20,9 +20,11 @@ import EngineeringEvidenceArchive from '../../components/EngineeringEvidenceArch
 import WeeklyCoachSummary from '../../components/WeeklyCoachSummary';
 import { buildRadarSource } from '../../utils/rubricRadar';
 import EngineeringDecisions from '../../components/EngineeringDecisions';
+import TeamInventory from '../../components/TeamInventory';
+import { emptyInventory, updateInventory } from '../../utils/teamInventory';
 import { reviseDecisionList } from '../../utils/engineeringDecisions';
 import TeamSkills from '../../components/TeamSkills';
-import { emptySkills } from '../../utils/teamSkills';
+import { appendSkillHistory, emptySkills } from '../../utils/teamSkills';
 import { newCompetitionPlan } from '../../utils/competition';
 import { DialogSurface } from '../../components/InterfacePrimitives';
 import './management.css';
@@ -178,7 +180,7 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
       const directory = { ...model.directory, reserves: [] };
       const tasks = values.has('carry') ? model.tasks.filter((task) => task.status !== 'done')
         .map((task) => ({ ...task, participants: [], author: null, assigneeId: '', ...(task.block && { block: { ...task.block, helpFromId: '' } }) })) : [];
-      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {}, engineeringDemo:[], engineeringDecisions:{revision:0,entries:[]}, skillDemo:{} });
+      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {}, engineeringDemo:[], engineeringDecisions:{revision:0,entries:[]}, inventoryDemo:emptyInventory(), skillDemo:{} });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
       <p className="smg-notebox">A equipe começa vazia para o próximo processo seletivo. Os cadastros de teste ficam no histórico simulado.</p>
@@ -206,9 +208,20 @@ function DemoEngineering({model,save,technical,seasonId,onNavigate}){
       return next;
     }
   }));
+  const [inventoryStore]=useState(()=>({
+    subscribe:({onData})=>{onData(decisionModel.current.model.inventoryDemo||emptyInventory());return ()=>{};},
+    save:async({item,event,editMetadata,expectedRevision})=>{
+      const before=decisionModel.current.model.inventoryDemo||emptyInventory();
+      if(before.revision!==expectedRevision)throw Error('Inventário fictício atualizado. Reabra o registro.');
+      const next=updateInventory(before,{item,event,editMetadata});
+      decisionModel.current.save({...decisionModel.current.model,inventoryDemo:next});
+      return next;
+    }
+  }));
   const open=(kind,item)=>setDraft(item||{id:crypto.randomUUID(),kind,seasonId,date:DEMO_DAY,name:'',version:'V1',changes:'',testResult:''});
   return <><p className="smg-callout">Simulação: registros técnicos fictícios, sem envio ou armazenamento de fotos reais.</p><EngineeringEvidenceArchive seasonId={seasonId} isAdmin={technical} robotVersions={items.filter(i=>i.kind==='robot')} attachments={items.filter(i=>i.kind==='attachment')} onOpenRobot={()=>open('robot')} onOpenAttachment={()=>open('attachment')} onOpenRobotEdit={i=>open('robot',i)} onOpenAttachmentEdit={i=>open('attachment',i)} onOpenDiary={()=>onNavigate('logbook')} onOpenTraining={()=>onNavigate('overview')}/>
     {technical&&<EngineeringDecisions preview store={decisionStore} user={{type:'admin',uid:'demo-coach'}} seasonId={seasonId} today={DEMO_DAY} robotVersions={items.filter(i=>i.kind==='robot')} attachments={items.filter(i=>i.kind==='attachment')}/>}
+    {technical&&<TeamInventory preview store={inventoryStore} user={{type:'admin',uid:'demo-coach'}} seasonId={seasonId} today={DEMO_DAY}/>}
     {draft&&technical&&<DialogSurface closeButton onClose={()=>setDraft(null)}><h2>Registro fictício de {draft.kind==='robot'?'robô':'garra'}</h2><form className="smg-stack" onSubmit={event=>{event.preventDefault();save({...model,engineeringDemo:[...items.filter(i=>i.id!==draft.id),draft]});setDraft(null);}}>
       {[['name','Nome'],['version','Versão'],['changes','Mudança'],['testResult','Resultado do teste']].map(([key,label])=><label className="smg-select" key={key}>{label}<input required={key!=='testResult'} maxLength={key==='name'?100:1200} value={draft[key]} onChange={event=>setDraft({...draft,[key]:event.target.value})}/></label>)}
       <p>Na oficina real, você poderá anexar a foto; a simulação mantém essa pendência.</p><button type="submit" className="ng-button">Salvar registro fictício</button></form></DialogSurface>}</>;
@@ -216,12 +229,12 @@ function DemoEngineering({model,save,technical,seasonId,onNavigate}){
 function DemoSkills({model,save,technical,student,seasonId,onNavigate}){
   const state=useRef({model,save}); state.current={model,save};
   const [store]=useState(()=>({
-    subscribe:({studentId,onData})=>{onData(state.current.model.skillDemo?.[studentId]||null);return ()=>{};},
+    subscribe:({studentId,includeHistory,onData})=>{const row=state.current.model.skillDemo?.[studentId];if(!row||includeHistory){onData(row||null);}else{const {history,evidence,levels,...rest}=row;const {autonomy,...basicLevels}=levels;onData({...rest,levels:basicLevels});}return ()=>{};},
     save:async ({studentId,record,expectedRevision})=>{
       const current=state.current.model.skillDemo?.[studentId];
       if((current?.revision||0)!==expectedRevision)throw Error('Registro fictício atualizado. Reabra a página.');
-      const revision=expectedRevision+1;state.current.save({...state.current.model,skillDemo:{...state.current.model.skillDemo,[studentId]:{...emptySkills(),...record,revision}}});
-      return revision;
+      const revision=expectedRevision+1;const saved={...emptySkills(),...record,revision,history:appendSkillHistory(current),updatedAt:new Date().toISOString()};state.current.save({...state.current.model,skillDemo:{...state.current.model.skillDemo,[studentId]:saved}});
+      return saved;
     }
   }));
   return <><p className="smg-callout">Simulação com alunos fictícios. Nenhum dado real de desenvolvimento é acessado.</p><TeamSkills store={store} user={technical?{type:'admin'}:{type:'student',studentId:student?.id}} seasonId={seasonId} students={model.students} student={student} onNavigate={onNavigate}/></>;

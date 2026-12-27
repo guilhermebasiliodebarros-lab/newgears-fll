@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { quickClosingPayload, parseClosingEvidence, closureEvidenceOptions, closureEvidenceMax, closingPrior } from '../../utils/quickClosing';
 import { BookOpen, CalendarDays, CirclePause, ClipboardCheck, Clock3, Flag, LifeBuoy, Users, Wrench } from 'lucide-react';
 import { TEAM_TIME_ZONE, TRAINING_BLOCKS, showDay, teamDay } from '../../utils/seasonManagement';
 import { taskParticipants } from '../../utils/teamProcesses';
@@ -55,6 +57,11 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
         {technical && <ActionButton primary onClick={onNewTask}><Flag size={17} /> Nova tarefa</ActionButton>}
         <ActionButton primary={!technical} disabled={technical && !canRecordToday} onClick={() => onNavigate(technical ? 'attendance' : 'kanban')}><ClipboardCheck size={17} /> {technical ? 'Abrir chamada' : 'Minhas tarefas'}</ActionButton>
         {technical ? <ActionButton onClick={() => onNavigate('discipline')}><Users size={17} /> Convivência</ActionButton> : <ActionButton onClick={() => onNavigate('feedback')}><BookOpen size={17} /> Meu feedback</ActionButton>}
+        {!technical && canRecordToday && api && daily.data && <ActionButton onClick={() => {
+          const panel = document.getElementById('fechamento-do-treino');
+          panel?.scrollIntoView({ block: 'start' });
+          panel?.focus({ preventScroll: true });
+        }}><Clock3 size={16}/> Fechamento em 3 min</ActionButton>}
         <ActionButton onClick={() => {
           const panel = document.getElementById('avaliacao-do-treino');
           panel?.scrollIntoView({ block: 'start' });
@@ -121,18 +128,34 @@ function StudentDaily({ record, api, onRefresh, onNavigate }) {
         <ActionButton type="submit" primary>Enviar pedido</ActionButton>
       </ActionForm>}
     </section>
-    <section className="smg-panel">
-      <h3><BookOpen size={19} /> Fechamento do dia · 10 min</h3>
-      <div className="smg-notebox"><strong>Guarde a história do que aconteceu</strong><ul className="smg-evidence-checks"><li>Registre a foto ou resultado real na tarefa ou no diário, se houver.</li><li>Identifique o nome e a versão do robô, garra ou código testado.</li><li>Se faltou um registro, anote o que precisa ser registrado no próximo treino.</li></ul><p className="smg-muted">Não precisa dar certo para virar aprendizado. Não recrie uma foto antiga como se fosse de hoje.</p><div className="smg-actions"><ActionButton onClick={() => onNavigate('kanban')}>Registrar na tarefa</ActionButton><ActionButton onClick={() => onNavigate('logbook')}>Abrir diário</ActionButton></div></div>
-      {record?.closing && <p className="smg-text-good">Fechamento registrado.</p>}
-      <ActionForm onAction={(form) => api.write({ action: 'closing', ...Object.fromEntries(form) })} onSuccess={onRefresh}>
-        <label>O que fiz? (inclua a referência à evidência, se houver)<textarea name="delivered" rows={2} minLength={3} maxLength={300} required defaultValue={record?.closing?.delivered} /></label>
-        <label>O que descobri?<textarea name="learned" rows={2} minLength={3} maxLength={300} required defaultValue={record?.closing?.learned} /></label>
-        <label>Qual é o próximo passo?<textarea name="next" rows={2} minLength={3} maxLength={300} required defaultValue={record?.closing?.next} /></label>
-        <ActionButton type="submit" primary>{record?.closing ? 'Atualizar fechamento' : 'Salvar fechamento'}</ActionButton>
-      </ActionForm>
-    </section>
+    <QuickClosing record={record?.closing} api={api} onRefresh={onRefresh} onNavigate={onNavigate}/>
+
   </div>;
+}
+
+function QuickClosing({record,api,onRefresh,onNavigate}){
+ const previous=parseClosingEvidence(record?.learned);
+ const [status,setStatus]=useState(previous.status);
+ const [evidence,setEvidence]=useState(previous.text);
+ return <section className="smg-panel smg-quick-closing" id="fechamento-do-treino" tabIndex={-1} aria-labelledby="quick-closing-heading">
+    <h3 id="quick-closing-heading"><BookOpen size={19}/> Fechamento do treino · 3 min</h3>
+    <p className="smg-muted">Três respostas rápidas nos últimos 10 minutos de organização. Não é prova: até um teste que falhou merece registro.</p>
+    {record&&<p className="smg-text-good" role="status">Fechamento registrado.</p>}
+    <ActionForm onAction={form=>api.write(quickClosingPayload(form,record))} onSuccess={onRefresh} successText="Fechamento salvo.">
+      <label>1. O que fiz e qual foi o resultado?<textarea name="delivered" rows={2} minLength={3} maxLength={300} required placeholder="Ex.: Testei a garra V2; funcionou 4 de 5 vezes." defaultValue={record?.delivered}/></label>
+      <fieldset className="smg-quick-evidence">
+       <legend>2. O que aconteceu com a evidência?</legend>
+       {closureEvidenceOptions.map(option=><label key={option.value} className="smg-checkbox"><input type="radio" name="evidenceStatus" required value={option.value} checked={status===option.value} onChange={()=>{setStatus(option.value);if(status==='legacy')setEvidence('');}}/>{option.label}</label>)}
+       {previous.status==='legacy'&&<label className="smg-checkbox"><input type="radio" name="evidenceStatus" required value="legacy" checked={status==='legacy'} onChange={()=>setStatus('legacy')}/> Manter aprendizado anterior, ainda sem referência</label>}
+       {closingPrior(record?.learned)&&<p className="smg-notebox">Aprendizado anterior preservado: {closingPrior(record?.learned)}</p>}
+       {['recorded','pending'].includes(status)&&<label>{status==='recorded'?'Onde está a foto, anexo ou registro real?':'O que faltou registrar?'}<textarea name="evidence" rows={2} required minLength={3} maxLength={Math.max(0,closureEvidenceMax(status,record?.learned))} value={evidence} onChange={e=>setEvidence(e.target.value)} placeholder={status==='recorded'?'Ex.: Foto no Diário de hoje, garra V2.':'Ex.: Falta a foto do equipamento antes de desmontar.'}/></label>}
+       <p className="smg-muted">Use somente uma referência real. Se não registrou, informe a pendência; não invente uma foto antiga.</p>
+      </fieldset>
+      <label>3. Qual é o próximo passo?<textarea name="next" rows={2} minLength={3} maxLength={300} required placeholder="Ex.: Ajustar a mola e repetir o teste." defaultValue={record?.next}/></label>
+      <ActionButton type="submit" primary>{record?'Atualizar fechamento':'Salvar fechamento'}</ActionButton>
+    </ActionForm>
+    <details className="smg-detail"><summary>Onde registrar a evidência?</summary><div className="smg-actions"><ActionButton onClick={()=>onNavigate('kanban')}>Registrar na tarefa</ActionButton><ActionButton onClick={()=>onNavigate('logbook')}>Abrir diário</ActionButton></div><p>Se precisar navegar, salve primeiro como pendente e atualize a referência depois.</p></details>
+ </section>;
 }
 
 function CoachHistory({ records }) {
@@ -141,7 +164,7 @@ function CoachHistory({ records }) {
     <ul className="smg-stack">{records.filter((record) => record.closing || record.help?.answeredAt).map((record) => <li key={record.studentId} className="smg-notebox">
       <strong>{record.studentName}</strong>
       {record.help?.answeredAt && <div><p>{record.help.message}</p><p className="smg-text-good">{record.help.response}</p></div>}
-      {record.closing && <details className="smg-detail"><summary>Fechamento registrado</summary><dl><dt>Resultado</dt><dd>{record.closing.delivered}</dd><dt>Aprendizado</dt><dd>{record.closing.learned}</dd><dt>Próximo passo</dt><dd>{record.closing.next}</dd></dl></details>}
+      {record.closing && <details className="smg-detail"><summary>Fechamento registrado</summary><dl><dt>Resultado</dt><dd>{record.closing.delivered}</dd><dt>{parseClosingEvidence(record.closing.learned).label}</dt><dd>{parseClosingEvidence(record.closing.learned).text}</dd>{parseClosingEvidence(record.closing.learned).prior&&<><dt>Aprendizado anterior</dt><dd>{parseClosingEvidence(record.closing.learned).prior}</dd></>}<dt>Próximo passo</dt><dd>{record.closing.next}</dd></dl></details>}
     </li>)}</ul>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { parseClosingEvidence } from '../utils/quickClosing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DraftForm from '../components/DraftForm';
 import RecordConflictResolver from '../components/RecordConflictResolver';
@@ -39,7 +40,7 @@ function ReportForm({ report, user, defaultWeek, tasks, seasonId, managementClos
   const [closingsApi] = useState(() => managementClosings ? managementClient(seasonId,{studentXpDb:db}) : null);
   const week = weekStartFor(details.reportDate);
   const closings = useManagementResource(closingsApi, { section: 'weekly-closings', date: week }, Boolean(closingsApi && showClosings && week));
-  const closingText = (closings.data?.closings || []).map(({ date, closing }) => [dateLabel(date), 'Resultado: ' + closing.delivered, 'Aprendizado: ' + closing.learned, 'Próximo passo: ' + closing.next].join('\n')).join('\n\n');
+  const closingText = (closings.data?.closings || []).map(({ date, closing }) => [dateLabel(date), 'Resultado: ' + closing.delivered, parseClosingEvidence(closing.learned).label + ': ' + parseClosingEvidence(closing.learned).text, ...(parseClosingEvidence(closing.learned).prior ? ['Aprendizado anterior: ' + parseClosingEvidence(closing.learned).prior] : []), 'Próximo passo: ' + closing.next].join('\n')).join('\n\n');
   const proposedDescription = [details.description.trim(), closingText].filter(Boolean).join('\n\n');
   const inputRef = useRef(null);
   const closeRef = useRef(null);

@@ -21,6 +21,7 @@ import WeeklyReportsSummary from './components/WeeklyReportsSummary';
 import WorkspaceBriefing from './components/WorkspaceBriefing';
 import EngineeringEvidenceArchive from './components/EngineeringEvidenceArchive';
 import EngineeringDecisions from './components/EngineeringDecisions';
+import TeamInventory from './components/TeamInventory';
 import WeeklyCoachSummary from './components/WeeklyCoachSummary';
 import TeamSkills from './components/TeamSkills';
 import LoginScreen from './components/LoginScreen';
@@ -4768,7 +4769,7 @@ const handleDeleteRound = async (id) => {
 
   const trainingWorkspaceTab = { id: 'training', label: 'Central de treino', icon: <Timer size={16} />, description: 'Planeje um objetivo, treine com foco e registre suas descobertas com checklist e cronômetro.' };
   const competitionWorkspaceTab = { id: 'competition', label: 'Central de competição', icon: <Trophy size={16} />, description: 'Modalidade configurável, programação do evento, checklist do pit e preparação com evidências.' };
-  const engineeringWorkspaceTab = { id: 'engineering', label: 'Oficina de engenharia', icon: <ListTodo size={16} />, description: 'Histórico da temporada, versões de robôs e garras, testes e fotos.' };
+  const engineeringWorkspaceTab = { id: 'engineering', label: 'Oficina de engenharia', icon: <ListTodo size={16} />, description: 'Histórico da temporada, versões, testes, fotos, inventário e manutenção.' };
   const skillsWorkspaceTab = { id: 'skills', label: isAdmin ? 'Desenvolvimento individual' : 'Minha trilha', icon: <Lightbulb size={16} />, description: 'Metas de aprendizado, habilidades e próximos passos sem comparação.' };
   const conductWorkspaceTab = { id: 'discipline', label: 'Convivência', icon: <Shield size={16} />, description: 'Combinados, ocorrências confirmadas e revisão de permanência.' };
   const xpWorkspaceTab = { id: 'xp', label: isAdmin ? 'XP da equipe' : 'Meu XP', icon: <Zap size={16} />, description: 'Progresso, níveis e extrato de pontos.' };
@@ -8062,6 +8063,7 @@ const handleFileSelect = (e) => {
           {adminTab === 'competition' && renderCompetitionWorkspace()}
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringEvidenceArchive robotVersions={robotVersions} attachments={attachments} seasonId={activeTeamSeasonId} isAdmin onOpenRobot={openRobotModal} onOpenAttachment={openAttachmentModal} onOpenRobotEdit={openRobotModal} onOpenAttachmentEdit={openAttachmentModal} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringDecisions key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} robotVersions={robotVersions} attachments={attachments} />}
+          {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <TeamInventory key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} />}
           {managementActive && isAdmin && adminTab==='weekly_summary' && currentUser?.type==='admin' && <WeeklyCoachSummary key={activeTeamSeasonId} user={currentUser} seasonId={activeTeamSeasonId} today={managementDate} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} diary={logbookEntries} diaryReady={logbookReadySeason===activeTeamSeasonId} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.reportsServerReady} onNavigate={navigateWorkspace} />}
           {managementActive && adminTab === 'skills' && currentUser?.type === 'admin' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} students={students} onNavigate={navigateWorkspace}/>}
           <div className="mb-6" hidden={adminTab !== 'overview'}>

@@ -11,14 +11,22 @@ const assert=require('node:assert/strict');
   await page.getByText('Programação',{exact:true}).locator('..').getByLabel('Experiência observada').selectOption('learning');
   await page.getByRole('button',{name:'Salvar desenvolvimento'}).click();
   await page.getByText('Registro confirmado').waitFor();
+  await page.getByText('Autonomia',{exact:true}).locator('..').getByLabel('Experiência observada').selectOption('learning');
+  await page.getByLabel('Evidência observada neste acompanhamento').fill('Repetiu o teste sem ajuda.');
+  await page.getByRole('button',{name:'Salvar desenvolvimento'}).click();
+  await page.getByRole('region',{name:'Minha evolução na temporada'}).getByText('A explorar → Estou praticando',{exact:true}).waitFor();
+
   await page.getByLabel('Perfil de teste').selectOption('student');
   await page.getByText('Explicou como testar o código.').waitFor();
+  assert.equal(await page.getByText('Repetiu o teste sem ajuda.',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('region',{name:'Minha evolução na temporada'}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Salvar desenvolvimento'}).count(),0);
   assert.equal(await page.getByText('Bia demo',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.getByLabel('Perfil de teste').selectOption('student2');
   await page.getByText('Bia demo',{exact:true}).waitFor();
   assert.equal(await page.getByText('Explicou como testar o código.').count(),0);
+  assert.equal(await page.getByText('Repetiu o teste sem ajuda.',{exact:true}).count(),0);
   assert.deepEqual(errors,[]);
   console.log('ok - TeamSkills coach save, own-only student read and mobile');
  }finally{await browser.close();}

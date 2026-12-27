@@ -1,3 +1,5 @@
+import './teamInventory.test.js';
+import {runQuickClosingTests} from './quickClosing.test.js';
 import { runRubricRadarTests } from './rubricRadar.test.js';
 import { runEngineeringDecisionsTests, runEngineeringDecisionPersistenceTests } from './engineeringDecisions.test.js';
 import { runWeeklyCoachSummaryTests } from './weeklyCoachSummary.test.js';
@@ -67,6 +69,7 @@ const suites = [
   { name: 'secureCoachXp', run: runSecureCoachXpTests },
   { name: 'competition', run: runCompetitionTests },
   { name: 'trainingSession', run: runTrainingSessionTests },
+  { name: 'quickClosing', run: runQuickClosingTests },
   { name: 'visualTheme', run: runVisualThemeTests },
   { name: 'exitPractice', run: runExitPracticeTests },
   { name: 'workloadAndConflicts', run: runWorkloadAndConflictsTests },
