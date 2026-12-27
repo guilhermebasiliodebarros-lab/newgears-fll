@@ -2,7 +2,7 @@
 // Deploy as web app; all actions require a verified Firebase coach session.
 const PROJECT = 'gestao-new-gears';
 const WEB_KEY = 'AIzaSyAeHmw9cMxzhu-nbXDIU21DxkcwZU0kKtM'; // Firebase public web API key
-const APP_URL = 'https://codex-firebase-auth-preview.newgears-fll.pages.dev/';
+const APP_URL = 'https://newgears-fll.pages.dev/';
 const MAX_DAILY_RECIPIENTS = 50;
 const STORE = () => PropertiesService.getScriptProperties();
 
