@@ -5,14 +5,15 @@ export const OCCURRENCE_DAYS = 14;
 export const OCCURRENCE_LIMIT = 3;
 export const TEAM_TIME_ZONE = 'America/Sao_Paulo';
 
-export const TRAINING_PRESENTATION = { start: '11:00', end: '11:20', title: 'Avaliação final do treino', detail: 'Apresente ao técnico o que fez, o que pesquisou e as evidências registradas durante a manhã.' };
+export const TRAINING_SUBMISSION = { start: '10:40', end: '11:00', title: 'Organização e envio para avaliação', detail: 'Separe as evidências reais, organize os materiais e envie o resumo do trabalho até às 11h. O técnico lê antes da apresentação.' };
+export const TRAINING_PRESENTATION = { start: '11:00', end: '11:20', title: 'Avaliação final do treino', detail: 'Explique ao técnico, com suas próprias palavras, o trabalho e as evidências de hoje. O técnico confere a explicação e registra a avaliação e o XP no mesmo dia.' };
 
 export const TRAINING_BLOCKS = [
   { start: '07:00', end: '07:15', title: 'Chamada e alinhamento', detail: 'Defina a responsabilidade e a entrega de cada integrante.' },
   { start: '07:15', end: '09:00', title: 'Primeiro bloco de trabalho', detail: 'Execute as missões combinadas e reserve espaço para experimentar. Sinalize impedimentos assim que aparecerem.' },
   { start: '09:00', end: '09:30', title: 'Pausa da equipe', detail: 'Lanche das 09h às 09h20 e retorno às atividades às 09h30.', pause: true },
   { start: '09:30', end: '10:40', title: 'Segundo bloco de trabalho', detail: 'Desenvolva, explore ideias e confira se o resultado atende ao combinado.' },
-  { start: '10:40', end: '11:00', title: 'Organização para a avaliação', detail: 'Separe evidências reais e prepare a explicação. Reserve os últimos 10 min: guarde materiais e evidências reais, e use 3 min para registrar resultado, referência ou pendência e próximo passo.' },
+  TRAINING_SUBMISSION,
   TRAINING_PRESENTATION,
 ];
 

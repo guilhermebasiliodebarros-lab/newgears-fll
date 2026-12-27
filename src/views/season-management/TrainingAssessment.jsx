@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Camera, ClipboardCheck, Clock3 } from 'lucide-react';
 import { readInlineMedia } from '../../utils/inlineMedia';
-import { addCalendarDays, showDay, TRAINING_PRESENTATION } from '../../utils/seasonManagement';
+import { addCalendarDays, showDay, TRAINING_PRESENTATION, TRAINING_SUBMISSION } from '../../utils/seasonManagement';
 import { isActiveStudent } from '../../utils/teamProcesses';
 import { mondayOf, TRAINING_ACTIVITY, TRAINING_DECISIONS, TRAINING_EVIDENCE_WINDOWS, TRAINING_PHOTO_MAX, trainingTime, withinTrainingWindow } from '../../utils/trainingAssessment';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
@@ -13,11 +13,12 @@ const demoTimes = [
   [DEMO_DAY + 'T11:15:00Z', '08h15 · primeiro registro'],
   [DEMO_DAY + 'T12:10:00Z', '09h10 · pausa'],
   [DEMO_DAY + 'T13:15:00Z', '10h15 · segundo registro'],
+  [DEMO_DAY + 'T13:50:00Z', '10h50 · envio do resumo'],
   [DEMO_DAY + 'T14:10:00Z', '11h10 · apresentação'],
-  [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · revisão'],
+  [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · histórico'],
 ];
 
-export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate }) {
+export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate, onNavigate }) {
   const [week, selectWeek] = useState('');
   const [demoNow, setDemoNow] = useState(demoTimes[1][0]);
   const simulation = preview ? demoNow : undefined;
@@ -28,7 +29,7 @@ export default function TrainingAssessment({ api, date, technical, students, now
 
   return <section id="avaliacao-do-treino" tabIndex={-1} className="smg-panel smg-assessment" aria-label="Avaliação do treino">
     <div className="smg-split">
-      <div><h3><ClipboardCheck size={19} /> Avaliação do treino</h3><p className="smg-muted">{technical ? 'Confira as apresentações das 11h às 11h20 e retome as pesquisas na semana seguinte.' : 'Apresente seu trabalho ao técnico das 11h às 11h20. Na semana seguinte, explique o que pesquisou e mostre como usou o resultado.'}</p></div>
+      <div><h3><ClipboardCheck size={19} /> Avaliação do treino</h3><p className="smg-muted">{technical ? 'Leia os resumos enviados entre 10h40 e 11h. Das 11h às 11h20, confira a explicação oral e registre a avaliação e o XP.' : 'Envie o resumo entre 10h40 e 11h. Das 11h às 11h20, explique ao técnico o que fez hoje, com suas próprias palavras.'}</p></div>
       {preview && <label className="smg-select">Horário da avaliação na simulação
         <select value={demoNow} onChange={(event) => { setDemoNow(event.target.value); selectWeek(''); }}>{demoTimes.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
       </label>}
@@ -37,7 +38,7 @@ export default function TrainingAssessment({ api, date, technical, students, now
     {startDate && !api && <p className="smg-callout">As evidências e avaliações ficam disponíveis pelo acesso autenticado da equipe.</p>}
     <ResourceState resource={resource} />
     {assessment && (technical
-      ? <CoachAssessment {...{ api, assessment, students, startDate, simulation, selectWeek }} refresh={resource.refresh} />
+      ? <CoachAssessment {...{ api, assessment, students, startDate, simulation, selectWeek, time, onNavigate }} refresh={resource.refresh} />
       : <StudentAssessment {...{ api, assessment, time, simulation }} refresh={resource.refresh} />)}
   </section>;
 }
@@ -45,10 +46,10 @@ export default function TrainingAssessment({ api, date, technical, students, now
 function StudentAssessment({ api, assessment, time, simulation, refresh }) {
   const record = assessment.current[0];
   const complete = TRAINING_EVIDENCE_WINDOWS.every(({ id }) => record?.evidence[id]);
-  const open = withinTrainingWindow(time, TRAINING_PRESENTATION);
+  const open = withinTrainingWindow(time, TRAINING_SUBMISSION);
   const waiting = assessment.previous.some((item) => !item.review);
   return <>
-    {waiting && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Você tem trabalho da semana passada para apresentar. Revise suas fontes e esteja pronto para explicar o que aplicou.</p>}
+    {waiting && <p className="smg-callout"><ClipboardCheck size={18} aria-hidden="true" /> Há uma avaliação anterior pendente de registro pelo técnico.</p>}
     {assessment.scheduled ? <>
       <div className="smg-grid">
         {TRAINING_EVIDENCE_WINDOWS.map((block) => {
@@ -64,15 +65,16 @@ function StudentAssessment({ api, assessment, time, simulation, refresh }) {
         })}
       </div>
       <div className="smg-assessment-card">
-        <h4>Minha apresentação <span>{range(TRAINING_PRESENTATION)}</span></h4>
-        {record?.presentation ? <><p className="smg-text-good">Avaliação entregue às {trainingTime(record.presentation.at)}.</p>
-          <p>{record.presentedAt ? 'Apresentação confirmada pelo técnico.' : 'Mostre o trabalho e as duas evidências ao técnico.'}</p></> : <>
-          {!complete && <p className="smg-text-warn">Os dois registros com foto são exigidos para enviar a apresentação.</p>}
+        <h4>Enviar resumo para avaliação <span>{range(TRAINING_SUBMISSION)}</span></h4>
+        {record?.presentation ? <><p className="smg-text-good">Resumo enviado às {trainingTime(record.presentation.at)}.</p>
+          <p>{record.review ? 'Avaliação: ' + TRAINING_DECISIONS[record.review.decision] : record.presentedAt ? 'Apresentação confirmada pelo técnico.' : 'Às 11h, explique com suas próprias palavras o que realizou e mostre as duas evidências.'}</p></> : <>
+          {!complete && <p className="smg-text-warn">Os dois registros com foto são exigidos para enviar o resumo.</p>}
           {open && complete && <PresentationForm key={assessment.today} {...{ api, simulation, refresh }} date={assessment.today} />}
-          {!open && <p className="smg-muted">{time < TRAINING_PRESENTATION.start ? 'O formulário abre às 11h.' : 'O envio de hoje encerrou às 11h20.'}</p>}
+          {!open && <p className="smg-muted">{time < TRAINING_SUBMISSION.start ? 'O formulário abre às 10h40.' : 'O envio de hoje encerrou às 11h.'}</p>}
         </>}
       </div>
     </> : <p className="smg-muted">Hoje está fora da escala de treino.</p>}
+    {record?.review && <div className="smg-notebox"><strong>Resultado de hoje: {TRAINING_DECISIONS[record.review.decision]}</strong><p>{record.review.explanation}</p></div>}
     {assessment.previous.length > 0 && <section className="smg-assessment-history" aria-label="Minhas avaliações da semana anterior">
       <h4>Minhas avaliações de {showDay(assessment.week)} a {showDay(assessment.end)}</h4>
       {assessment.previous.map((item) => <details className="smg-detail" key={item.date}>
@@ -107,11 +109,11 @@ function PresentationForm({ api, date, simulation, refresh }) {
     <label>O que você fez na prática?<textarea name="delivered" rows={2} required minLength={3} maxLength={300} /></label>
     <label>O que você descobriu e como conferiu?<textarea name="learned" rows={2} required minLength={3} maxLength={300} /></label>
     <label>O que vai testar ou fazer a seguir?<textarea name="next" rows={2} required minLength={3} maxLength={300} /></label>
-    <ActionButton primary type="submit">Entregar avaliação</ActionButton>
+    <ActionButton primary type="submit">Enviar resumo</ActionButton>
   </ActionForm>;
 }
 
-function CoachAssessment({ api, assessment, students, startDate, simulation, selectWeek, refresh }) {
+function CoachAssessment({ api, assessment, students, startDate, simulation, selectWeek, time, onNavigate, refresh }) {
   const active = students.filter(isActiveStudent);
   const current = new Map(assessment.current.map((item) => [item.studentId, item]));
   const earliest = mondayOf(startDate);
@@ -126,18 +128,18 @@ function CoachAssessment({ api, assessment, students, startDate, simulation, sel
           const record = current.get(person.id);
           return <li key={person.id}>
             {record ? <details className="smg-detail">
-              <summary>{person.name} · {record.presentedAt ? 'Apresentou' : record.presentation ? 'Pronto para apresentar' : Object.keys(record.evidence).length + ' de 2 evidências'}</summary>
+              <summary>{person.name} · {record.review ? TRAINING_DECISIONS[record.review.decision] : record.presentedAt ? 'Apresentou' : record.presentation ? 'Resumo enviado' : Object.keys(record.evidence).length + ' de 2 evidências'}</summary>
               <PresentationDetails {...{ api, simulation, record }} />
-              {record.presentation && !record.presentedAt && <ActionForm onAction={() => api.write({ action: 'training-presented', studentId: person.id, date: record.date, simulation })} onSuccess={refresh}>
-                <ActionButton primary type="submit">Confirmar apresentação</ActionButton>
-              </ActionForm>}
+              {record.presentation && (time >= TRAINING_PRESENTATION.start
+                ? <><ReviewForm {...{ api, record, simulation, refresh }} />{onNavigate && record.review && <div className="smg-actions"><ActionButton onClick={() => onNavigate('xp')}>Abrir XP da equipe</ActionButton></div>}</>
+                : <p className="smg-muted">Leia o resumo agora. A avaliação oral começa às 11h.</p>)}
             </details> : <p className="smg-notebox"><strong>{person.name}</strong> · Sem registro</p>}
           </li>;
         })}</ul> : <p className="smg-muted">Hoje está fora da escala de treino.</p>}
       </section>
-      <section className="smg-assessment-card" aria-label="Revisão semanal">
-        <h4>Revisão semanal <span>{showDay(assessment.week)} a {showDay(assessment.end)}</span></h4>
-        <p className="smg-muted">Peça ao aluno para localizar uma fonte, explicar por que escolheu aquele caminho e refazer um teste ou mostrar como aplicou o que pesquisou.</p>
+      <section className="smg-assessment-card" aria-label="Histórico de avaliações">
+        <h4>Histórico de avaliações <span>{showDay(assessment.week)} a {showDay(assessment.end)}</span></h4>
+        <p className="smg-muted">Consulte avaliações anteriores e regularize registros pendentes. Não é necessário adiar a apresentação para a semana seguinte.</p>
         <div className="smg-actions">
           <ActionButton disabled={assessment.week <= earliest} onClick={() => selectWeek(addCalendarDays(assessment.week, -7))}>Semana anterior</ActionButton>
           <ActionButton disabled={assessment.week >= latest} onClick={() => selectWeek(addCalendarDays(assessment.week, 7))}>Semana seguinte</ActionButton>
@@ -146,20 +148,24 @@ function CoachAssessment({ api, assessment, students, startDate, simulation, sel
           <details className="smg-detail">
             <summary>{record.studentName} · {showDay(record.date)} · {TRAINING_DECISIONS[record.review?.decision] || 'Aguardando revisão'}</summary>
             <PresentationDetails {...{ api, simulation, record }} />
-            <ActionForm onAction={(form) => api.write({ action: 'training-review', date: record.date, studentId: record.studentId, simulation, ...Object.fromEntries(form) })} onSuccess={refresh}>
-              <label>Pergunta feita ao aluno<textarea name="question" required minLength={8} maxLength={400} rows={2} defaultValue={record.review?.question} /></label>
-              <label>O que ele explicou ou demonstrou?<textarea name="explanation" required minLength={8} maxLength={500} rows={2} defaultValue={record.review?.explanation} /></label>
-              <label>Resultado<select name="decision" aria-label="Resultado da revisão" defaultValue={record.review?.decision || ''} required>
-                <option value="">Selecionar resultado</option>
-                {Object.entries(TRAINING_DECISIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select></label>
-              <ActionButton primary type="submit">Salvar revisão</ActionButton>
-            </ActionForm>
+            <ReviewForm {...{ api, record, simulation, refresh }} />
           </details>
         </li>)}</ul> : <p className="smg-muted">Nenhuma avaliação entregue nessa semana.</p>}
       </section>
     </div>
   </>;
+}
+
+function ReviewForm({ api, record, simulation, refresh }) {
+  return <ActionForm onAction={(form) => api.write({ action: 'training-review', date: record.date, studentId: record.studentId, simulation, ...Object.fromEntries(form) })} onSuccess={refresh}>
+              <label>Pergunta feita ao aluno<textarea name="question" required minLength={8} maxLength={400} rows={2} defaultValue={record.review?.question} /></label>
+              <label>O que ele explicou ou demonstrou?<textarea name="explanation" required minLength={8} maxLength={500} rows={2} defaultValue={record.review?.explanation} /></label>
+              <label>Resultado<select name="decision" aria-label="Resultado da avaliação" defaultValue={record.review?.decision || ''} required>
+                <option value="">Selecionar resultado</option>
+                {Object.entries(TRAINING_DECISIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <ActionButton primary type="submit">Salvar avaliação</ActionButton>
+            </ActionForm>;
 }
 
 function PresentationDetails({ record, api, simulation }) {

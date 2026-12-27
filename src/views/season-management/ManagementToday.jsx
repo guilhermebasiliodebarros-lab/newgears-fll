@@ -24,7 +24,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const records = (daily.data || noSession).records;
   const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? trainingClock.format(now) : '';
   const schedule = <TrainingSchedule {...{ time, preview }} />;
-  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview }} startDate={season.startDate} />;
+  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview, onNavigate }} startDate={season.startDate} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
     <h3><Wrench size={19} /> {technical ? 'Missões do treino · sugestões' : 'Minhas missões do treino'}</h3>
@@ -51,7 +51,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
       </div>
       {technical ? <p className="smg-coach-attendance"><Users size={16} aria-hidden="true" /> {attendance ? 'Presentes na chamada: ' + (attendance.presentIds?.length ?? 0) : 'Chamada pendente'}</p> : <div className="smg-hours" aria-label="Horários da manhã">
         <Clock3 size={23} /><span>Treino</span><strong>07h às 11h</strong>
-        <span>Avaliação das 11h às 11h20. Depois, tempo livre até as aulas às 12h40.</span>
+        <span>Envio do resumo das 10h40 às 11h; avaliação oral das 11h às 11h20. Depois, tempo livre até as aulas às 12h40.</span>
       </div>}
       <div className="smg-actions smg-hero-actions">
         {technical && <ActionButton primary onClick={onNewTask}><Flag size={17} /> Nova tarefa</ActionButton>}

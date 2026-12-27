@@ -1,4 +1,4 @@
-import { addCalendarDays, dailyContent, isManagementId, ManagementError, managementText, TEAM_TIME_ZONE, TRAINING_PRESENTATION } from './seasonManagement.js';
+import { addCalendarDays, dailyContent, isManagementId, ManagementError, managementText, TEAM_TIME_ZONE, TRAINING_PRESENTATION, TRAINING_SUBMISSION } from './seasonManagement.js';
 import { buildRotationSchedule, validDate } from './teamProcesses.js';
 
 export const TRAINING_EVIDENCE_WINDOWS = [
@@ -48,14 +48,15 @@ export function updateTrainingAssessment(record, input, { date, today, now, pers
     if (!current.presentation) throw new ManagementError('Aguarde o registro da avaliação do aluno.', 409);
     if (input.action === 'training-presented') {
       if (date !== today) throw new ManagementError('Registre a apresentação no dia do treino.');
+      if (trainingTime(now) < TRAINING_PRESENTATION.start) throw new ManagementError('A apresentação começa às 11h.', 409);
       if (current.presentedAt) return { record: current, changed: false };
       return { record: { ...current, presentedAt: now }, changed: true };
     }
-    if (date >= mondayOf(today)) throw new ManagementError('A revisão fica disponível na semana seguinte ao treino.', 409);
+    if (date === today && trainingTime(now) < TRAINING_PRESENTATION.start) throw new ManagementError('A avaliação oral começa às 11h.', 409);
     if (!Object.hasOwn(TRAINING_DECISIONS, input.decision)) throw new ManagementError('Selecione o resultado da revisão.');
     const question = managementText(input.question, 8, 400, 'Registre a pergunta que fez ao aluno.');
     const explanation = managementText(input.explanation, 8, 500, 'Registre o que o aluno conseguiu explicar ou demonstrar.');
-    return { record: { ...current, review: { question, explanation, decision: input.decision, at: now } }, changed: true };
+    return { record: { ...current, ...(date === today && !current.presentedAt ? { presentedAt: now } : {}), review: { question, explanation, decision: input.decision, at: now } }, changed: true };
   }
 
   if (!onAssessmentDay(today, startDate, planning)) throw new ManagementError('O registro está disponível nos dias de treino do ciclo.');
@@ -77,7 +78,7 @@ export function updateTrainingAssessment(record, input, { date, today, now, pers
 
   if (current.presentation?.id === input.id) return { record: current, changed: false };
   if (current.presentation) throw new ManagementError('A avaliação de hoje já foi entregue.', 409);
-  if (!withinTrainingWindow(time, TRAINING_PRESENTATION)) throw new ManagementError('Envie sua avaliação entre 11h e 11h20, no horário de Brasília.', 409);
+  if (!withinTrainingWindow(time, TRAINING_SUBMISSION)) throw new ManagementError('Envie o resumo entre 10h40 e 11h, no horário de Brasília.', 409);
   if (!TRAINING_EVIDENCE_WINDOWS.every(({ id }) => current.evidence[id])) throw new ManagementError('Registre a foto e o andamento nos dois blocos para enviar a avaliação.', 409);
   const summary = dailyContent('closing', input);
   return { record: { ...current, presentation: { ...summary, id: input.id, at: now } }, changed: true };

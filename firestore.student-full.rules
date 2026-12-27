@@ -847,7 +847,7 @@ service cloud.firestore {
     }
     function validPresentation(d,b) {
       let p=d.presentation;
-      return minutesBrt()>=660 && minutesBrt()<680 && b.get('presentation',null)==null
+      return minutesBrt()>=640 && minutesBrt()<660 && b.get('presentation',null)==null
         && b.evidence.keys().hasAll(['first','second']) && d.evidence==b.evidence
         && p.keys().hasOnly(['id','delivered','learned','next','at']) && p.id is string && p.id.matches('[A-Za-z0-9_-]{1,160}')
         && validClosing({'delivered':p.delivered,'learned':p.learned,'next':p.next,'at':p.at});
