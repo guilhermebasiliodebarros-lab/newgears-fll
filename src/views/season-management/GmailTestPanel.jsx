@@ -22,6 +22,7 @@ export default function GmailTestPanel({api}){
     <p className="smg-muted">Somente sua própria conta receberá este teste fictício.</p>
     {resource.loading&&<p role="status">Verificando o Gmail…</p>}
     {resource.error&&<p role="alert">{resource.error}</p>}
+    {resource.data?.error&&<p role="alert">{resource.data.error}</p>}
     {resource.data?.configured?<><p>Remetente e destinatário de teste: <strong>{resource.data.recipient}</strong></p>
       <div className="smg-notebox"><strong>{subject}</strong><p>{message}</p><p>https://codex-firebase-auth-preview.newgears-fll.pages.dev/</p></div>
       <ActionButton primary onClick={send} disabled={busy||result?.status==='submitted'||result?.status==='uncertain'}><Send size={16}/>{busy?'Enviando…':'Enviar teste para meu Gmail'}</ActionButton>

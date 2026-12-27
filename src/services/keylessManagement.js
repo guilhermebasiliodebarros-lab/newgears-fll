@@ -80,7 +80,7 @@ export function createKeylessCoachManagement({ db, getAccount, seasonId, store =
     if(!gmail)return {configured:false};
     if(availability&&Date.now()-checkedAt<30000)return availability;
     try{ availability=await gmail({action:'status'}); }
-    catch{ availability={configured:false}; }
+    catch(error){ availability={configured:false,error:error?.message||'Não foi possível verificar o Gmail.'}; }
     checkedAt=Date.now();return availability;
   }
   async function call(target, input){
