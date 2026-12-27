@@ -35,7 +35,7 @@ export default function LoginScreen({ username, password, onUsernameChange, onPa
         <h2 id="access-title">Bom ter você na base.</h2>
         <p className="ng-access__intro">Seu próximo desafio começa aqui. Vamos nessa?</p>
         {pendingVerification ? <div className="ng-access__account-form">
-          <p className="ng-access__help">Confirme o endereço {pendingVerification.email}. O e-mail serve só para proteger e recuperar sua conta.</p>
+          <p className="ng-access__help">Confirme o endereço {pendingVerification.email}. {pendingVerification.activation ? 'O vínculo da senha já foi realizado; esta etapa protege sua conta antes de salvar o usuário.' : 'O e-mail serve só para proteger e recuperar sua conta. Se você acabou de vincular uma senha, confirme novamente o endereço para concluir.'}</p>
           {enrollmentError&&<p role="alert" className="ng-access__error">{enrollmentError}</p>}
           <button className="newgears-login-button" disabled={enrollmentBusy} type="button" onClick={async()=>{setEnrollmentBusy(true);setEnrollmentError('');try{await onCheckVerification();}catch(e){setEnrollmentError(e.message);}finally{setEnrollmentBusy(false);}}}>Já confirmei meu e-mail</button>
           <button type="button" disabled={enrollmentBusy} className="text-sm text-cyan-200 underline" onClick={async()=>{setEnrollmentBusy(true);setEnrollmentError('');try{await onResendVerification();}catch{setEnrollmentError('Não foi possível reenviar agora. Aguarde e tente novamente.');}finally{setEnrollmentBusy(false);}}}>Reenviar confirmação</button>

@@ -1,6 +1,7 @@
 import { makePublicDisplay, toPublicViewProps } from './utils/publicDisplay';
 import { loadSecuritySession } from './services/securitySession';
 import { usernameAccess, normalizeUsername, validUsername } from './services/usernameAccess';
+import { activateUsername } from './services/usernameActivation';
 import { requestStudentEnrollment } from './services/studentEnrollment';
 import { subscribeStudentTasks } from './services/secureStudentTasks';
 import { subscribeStudentAgenda,syncStudentAgenda } from './services/secureStudentAgenda';
@@ -993,7 +994,7 @@ function App() {
         window.location.reload();
         return;
       }
-      if (!account) { setPendingEnrollment(null); setPendingVerification(null); setAliasPrompt(null); setLoginBusy(false); return; }
+      if (!account) { setDesiredUsername(''); setPendingEnrollment(null); setPendingVerification(null); setAliasPrompt(null); setLoginBusy(false); return; }
       if (!account.emailVerified) {
         setPendingEnrollment(null); setAliasPrompt(null); setPendingVerification({email:account.email}); setLoginBusy(false); return;
       }
@@ -2018,14 +2019,33 @@ function App() {
   const handleClaimUsername=async(alias,password)=>{
     if(!validUsername(alias))throw Error('Escolha um usuário de 3 a 24 caracteres.');
     const account=auth.currentUser;
-    if(!account?.emailVerified)throw Error('Confirme o e-mail primeiro.');
-    if(!account.providerData.some(p=>p.providerId==='password')){
-      if(typeof password!=='string'||password.length<8||password.length>128)throw Error('Crie uma senha com 8 a 128 caracteres.');
-      try{await linkWithCredential(account,EmailAuthProvider.credential(account.email,password));}
-      catch{throw Error('Não foi possível vincular a senha. Saia e ative novamente sua conta antes de tentar.');}
+    if(!account)throw Error('Entre novamente pela ativação da conta antiga.');
+    const username=normalizeUsername(alias);
+    // Persist only the user's chosen alias, scoped to this authenticated UID.
+    // A password is never stored; after linking, Firebase may require email verification.
+    try{sessionStorage.setItem('newgears_desired_username_'+account.uid,username);}catch{}
+    setDesiredUsername(username);
+    const result=await activateUsername({
+      account,username,password,
+      isCurrentAccount:acting=>auth.currentUser?.uid===acting.uid,
+      linkPassword:(acting,value)=>linkWithCredential(acting,EmailAuthProvider.credential(acting.email,value)),
+      refreshAccount:reload,
+      sendConfirmation:acting=>{auth.languageCode='pt-BR';return sendEmailVerification(acting);},
+      claim:(acting,value)=>usernameAccess('claim',{username:value},acting),
+      onPasswordLinked:()=>{
+        setAliasPrompt(prev=>prev?{...prev,passwordNeeded:false}:prev);
+        setPendingEnrollment(prev=>prev?{...prev,passwordNeeded:false}:prev);
+      },
+    });
+    if(result.status==='verification-required'){
+      setCurrentUser(null);setIsAdmin(false);setViewAsStudent(null);
+      setPendingEnrollment(null);setAliasPrompt(null);setPendingVerification({email:account.email,activation:true});
+      browserStorage.removeItem('roboquest_user');
+      setLoginError('');
+      setLoginInfo(result.sent?'Sua senha foi vinculada. Enviamos um link de confirmação ao seu e-mail. Confirme e volte a esta tela.':'Confirme novamente seu e-mail para concluir o vínculo. Use Reenviar confirmação se necessário.');
+      return null;
     }
-    const result=await usernameAccess('claim',{username:normalizeUsername(alias)},account);
-    sessionStorage.removeItem('newgears_desired_username_'+account.uid);
+    try{sessionStorage.removeItem('newgears_desired_username_'+account.uid);}catch{}
     setDesiredUsername('');setAliasPrompt(null);setLoginInfo('Usuário definido: '+result.username+'.');
     return result.username;
   };
@@ -2040,6 +2060,7 @@ function App() {
       setLogoutCountdown(null);
       setLoginUser("");
       setLoginPass("");
+      setDesiredUsername("");
       xpLossLastAlertAtRef.current = new Map();
       setXpLossAlertNotice(null);
       browserStorage.removeItem("roboquest_user"); // Limpa a memória
@@ -7587,13 +7608,13 @@ const handleFileSelect = (e) => {
       );
   }
 
-  if (!currentUser || aliasPrompt) {
+  if (!currentUser || aliasPrompt || pendingVerification) {
       return (
           <LoginScreen key={pendingEnrollment?.email||pendingVerification?.email||aliasPrompt?.email||'login'} username={loginUser} password={loginPass} onUsernameChange={setLoginUser} onPasswordChange={setLoginPass} onSubmit={handleLogin} busy={loginBusy} error={loginError} info={loginInfo} onGoogleSignIn={handleGoogleLogin} onPasswordRecovery={handlePasswordRecovery} onPublicView={openPublicMode} theme={visualTheme} onToggleTheme={toggleVisualTheme} pendingEnrollment={pendingEnrollment}
             pendingVerification={pendingVerification} aliasPrompt={aliasPrompt} desiredUsername={desiredUsername||(auth.currentUser&&sessionStorage.getItem('newgears_desired_username_'+auth.currentUser.uid))||''}
             onCreateAccount={handleCreateAccount} onCheckVerification={handleCheckVerification} onResendVerification={handleResendVerification}
             onClaimUsername={handleClaimUsername} onSkipAlias={()=>setAliasPrompt(null)}
-            onRequestEnrollment={async (name,alias,password)=>{if(!validUsername(alias))throw Error('Escolha um usuário válido.');const state=await requestStudentEnrollment({db,account:auth.currentUser,name});const chosen=await handleClaimUsername(alias,password);setPendingEnrollment(prev=>prev?{...prev,username:chosen}:prev);setLoginInfo(state==='approved'?'A solicitação já foi aprovada. Saia e entre novamente.':'Solicitação registrada. Aguarde a validação após a seletiva. Seu usuário está pronto.');}}
+            onRequestEnrollment={async (name,alias,password)=>{if(!validUsername(alias))throw Error('Escolha um usuário válido.');const state=await requestStudentEnrollment({db,account:auth.currentUser,name});const chosen=await handleClaimUsername(alias,password);if(!chosen)return;setPendingEnrollment(prev=>prev?{...prev,username:chosen}:prev);setLoginInfo(state==='approved'?'A solicitação já foi aprovada. Saia e entre novamente.':'Solicitação registrada. Aguarde a validação após a seletiva. Seu usuário está pronto.');}}
             onCancelEnrollment={()=>signOut(auth)} />
       )
   }

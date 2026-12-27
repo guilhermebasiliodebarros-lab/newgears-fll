@@ -4,6 +4,6 @@ export async function usernameAccess(action,fields={},account=null){
   const token=account?await account.getIdToken(true):null;
   const result=await fetch('/api/team-management/username',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action,...fields}),cache:'no-store',redirect:'error'});
   let data;try{data=await result.json();}catch{throw Error('O acesso por usuário está indisponível.');}
-  if(!result.ok)throw Error(data.error||'Não foi possível continuar. Tente novamente.');
+  if(!result.ok){const error=Error(data.error||'Não foi possível continuar. Tente novamente.');error.status=result.status;throw error;}
   return data;
 }

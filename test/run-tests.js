@@ -1,3 +1,4 @@
+import { runUsernameActivationTests } from './usernameActivation.test.js';
 import { runVisualThemeTests } from './visualTheme.test.js';
 import { runGmailGatewayTests } from './gmailGateway.test.js';
 import { runSecureCoachXpTests } from './secureCoachXp.test.js';
@@ -52,6 +53,7 @@ import { runTeamSkillsTests } from './teamSkills.test.js';
 import { runSeasonRhythmTests } from './seasonRhythm.test.js';
 
 const suites = [
+  { name: 'usernameActivation', run: runUsernameActivationTests },
   { name: 'seasonRhythm', run: runSeasonRhythmTests },
   { name: 'teamSkills', run: runTeamSkillsTests },
   { name: 'gmailGateway', run: runGmailGatewayTests },
