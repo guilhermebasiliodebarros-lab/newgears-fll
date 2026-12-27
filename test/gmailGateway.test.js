@@ -69,7 +69,7 @@ export async function runGmailGatewayTests(){
  const fetcher=async(url,options)=>{
    upstreamCalls++;
    if(url===gateway){assert.equal(JSON.parse(options.body).token,token);return new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?fake=1'}});}
-   assert.equal(options.method,'GET');assert.equal(options.body,undefined);assert.equal(options.headers,undefined);return Response.json({ok:true,configured:true,recipient:owner,quota:50});
+   assert.equal(options.method,'GET');assert.equal(options.redirect,'manual');assert.equal(options.body,undefined);assert.equal(options.headers,undefined);return Response.json({ok:true,configured:true,recipient:owner,quota:50});
  };
  assert.equal((await handleGmailGateway(request({action:'status'},'https://evil.invalid'),{GMAIL_GATEWAY_URL:gateway},{fetcher})).status,403);
  assert.equal((await handleGmailGateway(request({action:'dispatch',season,studentId:student,occurrenceId:'one',recipient:'evil@example.invalid'}),{GMAIL_GATEWAY_URL:gateway},{fetcher})).status,400);
