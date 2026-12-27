@@ -20,6 +20,8 @@ const ReportRecipientsView = lazy(() => import('./views/ReportRecipientsView'));
 import WeeklyReportsSummary from './components/WeeklyReportsSummary';
 import WorkspaceBriefing from './components/WorkspaceBriefing';
 import EngineeringEvidenceArchive from './components/EngineeringEvidenceArchive';
+import EngineeringDecisions from './components/EngineeringDecisions';
+import WeeklyCoachSummary from './components/WeeklyCoachSummary';
 import TeamSkills from './components/TeamSkills';
 import LoginScreen from './components/LoginScreen';
 import { WorkspaceConnectionNotice, WorkspaceConnectionStatus, WorkspaceMobileNav } from './components/WorkspaceUtilities';
@@ -1132,6 +1134,7 @@ function App() {
   const [isProcessingRotation, setIsProcessingRotation] = useState(false);
   const [isSavingPlanning, setIsSavingPlanning] = useState(false);
   const [tasks, setTasks] = useState([]);
+  const [tasksReadySeason, setTasksReadySeason] = useState('');
 
 
   const [finalSprintAssignmentsRetry, setFinalSprintAssignmentsRetry] = useState(0);
@@ -1152,6 +1155,7 @@ function App() {
   const tournamentDraftReady = selectionWorkspace.ready && tournamentDraftState.seasonId === (activeTeamSeasonId || 'legacy') && !tournamentDraftState.loading && !tournamentDraftState.error;
   const ownTournamentSelection = getStudentTournamentSelection({ user: currentUser, studentId: viewAsStudent?.id, selections: finalSprintSelections, seasonId: activeTeamSeasonId || 'legacy' });
   const [logbookEntries, setLogbookEntries] = useState([]);
+  const [logbookReadySeason, setLogbookReadySeason] = useState('');
   const [events, setEvents] = useState([]);
   const [activityLogs, setActivityLogs] = useState([]);
   const [adminProfile, setAdminProfile] = useState({ name: 'Tecnico', avatarImage: null, specialty: '' });
@@ -1234,7 +1238,7 @@ function App() {
   const isTvOnlyView = getStandaloneView() === 'tv';
   const isPublicTvMode = getStandaloneView() === 'public-tv';
   const today = dateKey(new Date(workspaceNow));
-  const isLogbookViewActive = isAdmin ? adminTab === 'logbook' : studentTab === 'logbook';
+  const isLogbookViewActive = isAdmin ? ['logbook','weekly_summary'].includes(adminTab) : studentTab === 'logbook';
 
   const isActivityHistoryActive = currentUser?.type === 'admin' && isAdmin && adminTab === 'history';
   const isPitStopModalOpen = modal.type === 'pitstop';
@@ -2517,15 +2521,18 @@ function App() {
 
   useEffect(() => {
     if (!db || (FIREBASE_AUTH_ENABLED && !currentUser?.type) || isPublicMode || isPublicTvMode) return undefined;
+    setTasksReadySeason('');
     const listenToSeasonCollection = (collectionName, setter, normalize = (record) => record) => {
       const source = collection(db, collectionName);
       const sourceQuery = !['attendanceSessions', 'rotationApplications'].includes(collectionName) && seasonLifecycleReady && activeTeamSeasonId
         ? query(source, where('seasonId', '==', activeTeamSeasonId))
         : source;
-      return onSnapshot(sourceQuery, (snapshot) => {
+      return onSnapshot(sourceQuery, {includeMetadataChanges:true}, (snapshot) => {
+        if(collectionName==='tasks')setTasksReadySeason(!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites&&seasonLifecycleReady&&activeTeamSeasonId?activeTeamSeasonId:'');
         setter(snapshot.docs.map((docSnap) => normalize({ ...docSnap.data(), id: docSnap.id })).filter((record) => !seasonLifecycleReady || !record.seasonId || record.seasonId === activeTeamSeasonId));
       }, (error) => {
         console.error(`Não foi possível carregar ${collectionName} da temporada:`, error);
+        if(collectionName==='tasks')setTasksReadySeason('');
         showNotification('Não foi possível carregar os dados da temporada ativa.', 'error');
       });
     };
@@ -2649,16 +2656,18 @@ function App() {
   }, [shouldLoadRobotWorkspaceData, seasonLifecycleReady, activeTeamSeasonId, currentUser?.uid, currentUser?.type, currentUser?.studentId, currentUser?.data?.id, isPublicMode, isPublicTvMode, isTvOnlyView, showNotification]);
 
   useEffect(() => {
+    setLogbookReadySeason('');
     if (!db || !isLogbookViewActive) return;
 
     let unsubLogbook;
 
     if (isAdmin) {
         const logbookQuery = query(collectionGroup(db, 'logbook'));
-        unsubLogbook = onSnapshot(logbookQuery, (snapshot) => {
+        unsubLogbook = onSnapshot(logbookQuery, {includeMetadataChanges:true}, (snapshot) => {
+            setLogbookReadySeason(!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites&&seasonLifecycleReady&&activeTeamSeasonId?activeTeamSeasonId:'');
             const entries = snapshot.docs.map(doc => normalizeWorkspaceRecord('logbook', { ...doc.data(), id: doc.id, refPath: doc.ref.path }));
             setLogbookEntries(entries.filter((entry) => !seasonLifecycleReady || !entry.seasonId || entry.seasonId === activeTeamSeasonId).sort((a, b) => (b.weekId || 0) - (a.weekId || 0)));
-        });
+        }, (error)=>{setLogbookReadySeason('');reportClientIssue(error,{area:'coach-logbook'});});
     } else if (viewAsStudent?.id) {
         const logbookQuery = query(collection(db, 'students', viewAsStudent.id, 'logbook'));
         unsubLogbook = onSnapshot(logbookQuery, (snapshot) => {
@@ -4772,6 +4781,7 @@ const handleDeleteRound = async (id) => {
       trainingWorkspaceTab,
       competitionWorkspaceTab,
       ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab] : []),
+      ...(managementActive && currentUser?.type==='admin' ? [{id:'weekly_summary',label:'Resumo semanal do técnico',icon:<FileText size={16}/>,description:'Entregas, evidências, impedimentos e prioridades da próxima semana.'}] : []),
       { id: 'shop', label: 'Loja New Gears', icon: <Sparkles size={16} />, description: 'Conheça o Giro e personalize seu perfil com Gears conquistados nas contribuições.', pill: 'Giro', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'students', label: 'Alunos', icon: <Users size={16} />, description: 'Cadastro, estações e acompanhamento individual da equipe.', pill: `${students.length} alunos`, badge: incompleteStudentRecords.length || null, pillTone: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200', activeClass: 'bg-emerald-400 text-black shadow-lg shadow-emerald-900/20', inactiveClass: 'text-gray-300 hover:text-emerald-200 hover:bg-emerald-500/10' },
       { id: 'rotation', label: 'Rodízio', icon: <LayoutDashboard size={16} />, description: 'Escala semanal e distribuição planejada para o rodízio da equipe.', pill: currentWeekData?.weekName || 'Escala semanal', pillTone: 'border-blue-400/20 bg-blue-400/10 text-blue-100', activeClass: 'bg-blue-400 text-black shadow-lg shadow-blue-900/20', inactiveClass: 'text-gray-400 hover:text-blue-200 hover:bg-blue-400/10' },
@@ -4835,7 +4845,7 @@ const handleDeleteRound = async (id) => {
   const currentWorkspaceTabs = (isAdmin ? adminWorkspaceTabs : studentWorkspaceTabs).filter((tab) => seasonTab(tab.id, managementActive) === tab.id);
   const currentWorkspaceTab = currentWorkspaceTabs.find((tab) => tab.id === (isAdmin ? adminTab : studentTab));
   const trainingScope = JSON.stringify([currentUser?.type, currentUser?.studentId || currentUser?.data?.id || currentUser?.uid || currentUser?.name, activeTeamSeasonId || 'legacy']);
-  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} generalSeason={managementActive} students={students} scoreHistory={scoreHistory} tasks={tasks} today={today} onOpenTask={openLinkedTask} onNavigate={navigateWorkspace} /></Suspense>;
+  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} generalSeason={managementActive} students={students} scoreHistory={scoreHistory} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} today={today} onOpenTask={openLinkedTask} onNavigate={navigateWorkspace} /></Suspense>;
   const workspaceProfileStudent = viewAsStudent || (currentUser?.type === 'student' ? currentUser.data || { name: currentUser.name } : null);
   const navigateWorkspace = (tabId, { keepAttention = false } = {}) => {
       setQuickAction('');
@@ -8051,6 +8061,8 @@ const handleFileSelect = (e) => {
           {adminTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {adminTab === 'competition' && renderCompetitionWorkspace()}
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringEvidenceArchive robotVersions={robotVersions} attachments={attachments} seasonId={activeTeamSeasonId} isAdmin onOpenRobot={openRobotModal} onOpenAttachment={openAttachmentModal} onOpenRobotEdit={openRobotModal} onOpenAttachmentEdit={openAttachmentModal} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
+          {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringDecisions key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} robotVersions={robotVersions} attachments={attachments} />}
+          {managementActive && isAdmin && adminTab==='weekly_summary' && currentUser?.type==='admin' && <WeeklyCoachSummary key={activeTeamSeasonId} user={currentUser} seasonId={activeTeamSeasonId} today={managementDate} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} diary={logbookEntries} diaryReady={logbookReadySeason===activeTeamSeasonId} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.reportsServerReady} onNavigate={navigateWorkspace} />}
           {managementActive && adminTab === 'skills' && currentUser?.type === 'admin' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} students={students} onNavigate={navigateWorkspace}/>}
           <div className="mb-6" hidden={adminTab !== 'overview'}>
             {adminTab === 'overview' && managementActive && renderManagement('today')}

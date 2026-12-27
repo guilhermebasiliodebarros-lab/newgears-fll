@@ -1,0 +1,36 @@
+.ng-radar { margin-bottom:20px; display:grid;gap:14px; min-width:0; }
+.ng-radar .ng-eyebrow { display:flex;align-items:center;gap:6px; }
+.ng-radar-copy,.ng-radar p,.ng-radar label { font-size:12px;line-height:1.6;color:var(--ng-muted);overflow-wrap:anywhere }
+.ng-radar-metrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px }
+.ng-radar-metrics>div { border:1px solid var(--ng-border);border-radius:12px;padding:12px;min-width:0;background:var(--ng-field) }
+.ng-radar-metrics span { font-size:10px;color:var(--ng-muted);overflow-wrap:anywhere }
+.ng-radar-metrics strong { font-size:26px;display:block;color:var(--ng-text) }
+.ng-radar-notice { display:flex;gap:8px;align-items:flex-start;border:1px solid var(--ng-border);padding:10px;border-radius:8px }
+.ng-radar-notice svg { flex:none;color:#dcae60 }
+.ng-radar-filters,.ng-radar-shortcuts { display:flex;flex-wrap:wrap;gap:7px }
+.ng-radar-filters button { padding:8px 14px;border:1px solid var(--ng-border);border-radius:8px;color:var(--ng-muted);min-height:44px }
+.ng-radar-filters button[aria-pressed=true] { color:var(--ng-text);background:var(--ng-surface-raised);border-color:var(--competition-accent) }
+.ng-radar-rows { display:grid;gap:10px }
+.ng-radar-row { border:1px solid var(--ng-border);border-radius:12px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px }
+.ng-radar-row>div { min-width:0;overflow-wrap:anywhere }
+.ng-radar-row h4,.ng-radar-picker h4 { font-size:15px;font-weight:600;margin:6px 0 }
+.ng-radar-status { display:inline-block;font-size:10px;border-radius:7px;padding:4px 7px;border:1px solid var(--ng-border);color:var(--ng-muted) }
+.ng-radar-status[data-state=linked],.ng-radar-status[data-state=saved] {color:var(--ng-success,var(--competition-accent));border-color:var(--competition-accent)}
+.ng-radar-status[data-state=empty],.ng-radar-status[data-state=missing],.ng-radar-status[data-state=unconfirmed] { color:#dcae60 }
+.ng-radar-row-actions { display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px }
+.ng-radar-ref-list { display:grid;gap:6px;margin-top:8px }
+.ng-radar-ref-list>div {display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--ng-muted)}
+.ng-radar-ref-list span {flex:1 1 100px}
+.ng-radar-picker { border:1px solid var(--ng-border);border-radius:12px;padding:14px;display:grid;gap:10px;background:var(--ng-field) }
+.ng-radar-controls { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px }
+.ng-radar-controls label { display:grid;gap:5px;min-width:0 }
+.ng-radar-controls input,.ng-radar-controls select { min-width:0;width:100%;min-height:44px;border:1px solid var(--ng-border);border-radius:8px;background:var(--ng-surface);color:var(--ng-text);padding:8px }
+.ng-radar-source-list {max-height:400px;overflow:auto;display:grid;gap:8px}
+.ng-radar-source-list>div {display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--ng-border);padding:8px}
+.ng-radar-source-list label {display:flex;align-items:flex-start;gap:10px;flex:1 1 210px}
+.ng-radar-source-list label>span {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.ng-radar-source-list label input {width:17px;height:17px;flex:none;accent-color:var(--competition-accent);margin-top:4px}
+.ng-radar-source-list strong {color:var(--ng-text)}
+.ng-radar-source-list em {font-style:normal;color:var(--ng-muted)}
+.ng-radar-copy:empty { display:none }
+@media(max-width:700px){.ng-radar-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}.ng-radar-row,.ng-radar-controls{grid-template-columns:minmax(0,1fr)}.ng-radar-row-actions{justify-content:start}.ng-radar-panel {padding:10px}}

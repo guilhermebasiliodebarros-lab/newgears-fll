@@ -26,6 +26,15 @@ export const PREPARATION_TRACKS = [
     ],
   },
   {
+    id: 'fll', title: 'FIRST LEGO League (FLL)', label: 'Referência interna de treino',
+    description: 'Temas de preparação inspirados na experiência anterior da FLL. Não são a rubrica oficial de 2027.',
+    items: [
+      { id: 'prep-fll-design', title: 'Evolução do robô: decisões, testes e melhorias', hint: 'Vinculem versões do robô, garra e resultados de testes reais.' },
+      { id: 'prep-fll-research', title: 'Projeto de inovação: pesquisa, protótipo e validação', hint: 'Organizem documentos, diários, registros de protótipo e retornos reais.' },
+      { id: 'prep-fll-team', title: 'Colaboração, descoberta e apresentação da equipe', hint: 'Registrem atividades concretas, aprendizado e ensaios sem atribuir nota oficial.' },
+    ],
+  },
+  {
     id: 'ftc', title: 'FIRST Tech Challenge', label: 'Se a modalidade for confirmada',
     description: 'Sugestões de engenharia e treinamento, não exigências da próxima temporada.',
     items: [

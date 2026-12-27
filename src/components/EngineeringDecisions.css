@@ -1,0 +1,14 @@
+.ng-decisions{margin-top:18px;display:grid;gap:16px;min-width:0;}
+.ng-decisions__toolbar,.ng-decisions__actions,.ng-decisions__history article header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}
+.ng-decisions__toolbar>div:first-child{color:var(--ng-muted);}
+.ng-decisions__toolbar strong{color:var(--ng-text);}
+.ng-decisions__form,.ng-decisions__history article{display:grid;gap:12px;min-width:0;background:var(--ng-field);padding:16px;border:1px solid var(--ng-border);border-radius:14px;}
+.ng-decisions__form p,.ng-decisions__field label,.ng-decisions__history dt{font-size:13px;color:var(--ng-muted);}
+.ng-decisions__field{display:grid;gap:6px;min-width:0;}
+.ng-decisions__field textarea,.ng-decisions__field input{width:100%;padding:9px 12px;min-width:0;min-height:44px;background:var(--ng-surface);color:var(--ng-text);border:1px solid var(--ng-border);border-radius:8px;}
+.ng-decisions__history{display:grid;gap:12px;}
+.ng-decisions__history h3{font-size:17px;overflow-wrap:anywhere;}
+.ng-decisions__history dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.ng-decisions__history dd{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ng-text);font-size:14px;}
+.ng-decisions__history dt{font-weight:650;margin-bottom:3px;}
+@media(max-width:560px){.ng-decisions__history dl{grid-template-columns:1fr;}.ng-decisions__actions{width:100%;}.ng-decisions__actions button{flex:1;}.ng-decisions__history article{padding:12px;}}

@@ -17,6 +17,10 @@ import { TaskFeedback } from './TeamTools';
 import TrainingHubView from '../TrainingHubView';
 import CompetitionHubView from '../CompetitionHubView';
 import EngineeringEvidenceArchive from '../../components/EngineeringEvidenceArchive';
+import WeeklyCoachSummary from '../../components/WeeklyCoachSummary';
+import { buildRadarSource } from '../../utils/rubricRadar';
+import EngineeringDecisions from '../../components/EngineeringDecisions';
+import { reviseDecisionList } from '../../utils/engineeringDecisions';
 import TeamSkills from '../../components/TeamSkills';
 import { emptySkills } from '../../utils/teamSkills';
 import { newCompetitionPlan } from '../../utils/competition';
@@ -25,10 +29,10 @@ import './management.css';
 
 const groups = [
   ['Rotina da equipe', [['overview', 'Hoje', House], ['kanban', 'Kanban', Columns3], ['logbook', 'Diário', BookOpen], ['agenda', 'Agenda', CalendarDays], ['students', 'Alunos', Users]]],
-  ['Acompanhamento', [['training', 'Treino', Timer], ['xp', 'XP da equipe', Zap], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy], ['engineering', 'Oficina', FlaskConical], ['skills', 'Desenvolvimento', Users]]],
+  ['Acompanhamento', [['training', 'Treino', Timer], ['xp', 'XP da equipe', Zap], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy], ['engineering', 'Oficina', FlaskConical], ['skills', 'Desenvolvimento', Users], ['weekly_summary','Resumo semanal',CalendarDays]]],
   ['Gestão', [['settings', 'Avisos e suplentes', Settings2], ['outbox', 'Caixa de teste', Mail], ['transition', 'Testar virada', Archive]]],
 ];
-const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition']);
+const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition','weekly_summary']);
 const demoMorning = Date.parse(DEMO_DAY + 'T12:10:00Z');
 
 export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', embedded = false, tokenForCoach }) {
@@ -67,6 +71,15 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
     setOpenTask(''); setCreating(false); setPage(id);
   }
   const competitionRecord = model.competitionRecord || previousCompetition(model.competition);
+  const demoTasks=model.tasks.map(task=>({...task,seasonId:season.id}));
+  const demoDiary=model.entries.map(entry=>({...entry,seasonId:season.id}));
+  const demoRadarSources=technical?{
+    loaded:true,sources:[
+      ...demoDiary.map(entry=>buildRadarSource('diary',entry,season.id)),
+      ...(model.engineeringDemo||[{id:'demo-robot',name:'Robô Aurora (fictício)',version:'V1',changes:'Chassi reforçado',testResult:'',date:DEMO_DAY,seasonId:season.id,kind:'robot'}]).map(entry=>buildRadarSource(entry.kind==='attachment'?'attachment':'robot',{...entry,seasonId:season.id},season.id)),
+      ...(model.engineeringDecisions?.entries||[]).map(entry=>buildRadarSource('decision',{...entry,seasonId:season.id,path:'demo/decisions/'+entry.id},season.id)),
+    ].filter(Boolean),unavailable:[],truncated:[]
+  }:undefined;
   const scope = 'preview/' + model.scope + '/' + (technical ? 'coach' : currentId);
 
   return <div className="smg-demo-frame"><div className={'smg smg-demo' + (technical ? ' smg-demo--technical' : '') + (embedded ? ' smg-demo--embedded' : '')} role={embedded ? undefined : 'main'}>
@@ -98,11 +111,13 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       {page === 'agenda' && <DemoAgenda key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
       {page === 'students' && technical && <DemoStudents model={model} save={save} />}
       {page === 'training' && <TrainingHubView key={scope} generalSeason storage={demoStorage} scope={scope} onNavigate={navigate} />}
-      {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} tasks={technical ? model.tasks : model.tasks.filter(task => task.participants?.some(person=>person.id===student?.id))} today={DEMO_DAY} onOpenTask={openWork} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
+      {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} seasonId={season.id} radarSourceOverride={demoRadarSources} tasks={technical ? demoTasks : demoTasks.filter(task => task.participants?.some(person=>person.id===student?.id))} today={DEMO_DAY} onOpenTask={openWork} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
         const record = { revision: (competitionRecord?.revision || 0) + 1, plan, mutationId };
         save({ ...model, competitionRecord: record });
         return record;
       }} />}
+      {page === 'weekly_reports' && <section className="smg-panel"><h2>Relatórios semanais</h2><p>A simulação não consulta nem envia relatórios reais. No painel da equipe, os relatórios publicados ficam disponíveis para vincular ao radar.</p><ActionButton onClick={()=>navigate('competition')}>Voltar à competição</ActionButton></section>}
+      {page === 'weekly_summary' && technical && <WeeklyCoachSummary user={{type:'admin'}} seasonId={season.id} today={DEMO_DAY} tasks={demoTasks} tasksReady diary={demoDiary} diaryReady reportsReady={false} onNavigate={navigate} showReportsNavigation={false}/> }
       {page === 'engineering' && <DemoEngineering model={model} save={save} technical={technical} seasonId={season.id} onNavigate={navigate}/>}
       {page === 'skills' && <DemoSkills key={scope} model={model} save={save} technical={technical} student={student} seasonId={season.id} onNavigate={navigate}/>}
       {page === 'feedback' && !technical && <TaskFeedback tasks={model.tasks} students={model.students} student={student} onOpenTask={openWork} />}
@@ -163,7 +178,7 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
       const directory = { ...model.directory, reserves: [] };
       const tasks = values.has('carry') ? model.tasks.filter((task) => task.status !== 'done')
         .map((task) => ({ ...task, participants: [], author: null, assigneeId: '', ...(task.block && { block: { ...task.block, helpFromId: '' } }) })) : [];
-      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {} });
+      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {}, engineeringDemo:[], engineeringDecisions:{revision:0,entries:[]}, skillDemo:{} });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
       <p className="smg-notebox">A equipe começa vazia para o próximo processo seletivo. Os cadastros de teste ficam no histórico simulado.</p>
@@ -179,8 +194,21 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
 function DemoEngineering({model,save,technical,seasonId,onNavigate}){
   const items=model.engineeringDemo||[{id:'demo-robot',name:'Robô Aurora (fictício)',version:'V1',changes:'Chassi reforçado',testResult:'',date:DEMO_DAY,seasonId,kind:'robot'}];
   const [draft,setDraft]=useState(null);
+  const decisionModel=useRef({model,save});
+  decisionModel.current={model,save};
+  const [decisionStore]=useState(()=>({
+    subscribe:({onData})=>{onData(decisionModel.current.model.engineeringDecisions||{revision:0,entries:[]});return ()=>{};},
+    save:async ({entry,edit,expectedRevision})=>{
+      const previous=decisionModel.current.model.engineeringDecisions||{revision:0,entries:[]};
+      if(previous.revision!==expectedRevision)throw Error('O diário fictício mudou. Reabra a decisão.');
+      const next={revision:previous.revision+1,entries:reviseDecisionList(previous.entries,entry,{edit})};
+      decisionModel.current.save({...decisionModel.current.model,engineeringDecisions:next});
+      return next;
+    }
+  }));
   const open=(kind,item)=>setDraft(item||{id:crypto.randomUUID(),kind,seasonId,date:DEMO_DAY,name:'',version:'V1',changes:'',testResult:''});
   return <><p className="smg-callout">Simulação: registros técnicos fictícios, sem envio ou armazenamento de fotos reais.</p><EngineeringEvidenceArchive seasonId={seasonId} isAdmin={technical} robotVersions={items.filter(i=>i.kind==='robot')} attachments={items.filter(i=>i.kind==='attachment')} onOpenRobot={()=>open('robot')} onOpenAttachment={()=>open('attachment')} onOpenRobotEdit={i=>open('robot',i)} onOpenAttachmentEdit={i=>open('attachment',i)} onOpenDiary={()=>onNavigate('logbook')} onOpenTraining={()=>onNavigate('overview')}/>
+    {technical&&<EngineeringDecisions preview store={decisionStore} user={{type:'admin',uid:'demo-coach'}} seasonId={seasonId} today={DEMO_DAY} robotVersions={items.filter(i=>i.kind==='robot')} attachments={items.filter(i=>i.kind==='attachment')}/>}
     {draft&&technical&&<DialogSurface closeButton onClose={()=>setDraft(null)}><h2>Registro fictício de {draft.kind==='robot'?'robô':'garra'}</h2><form className="smg-stack" onSubmit={event=>{event.preventDefault();save({...model,engineeringDemo:[...items.filter(i=>i.id!==draft.id),draft]});setDraft(null);}}>
       {[['name','Nome'],['version','Versão'],['changes','Mudança'],['testResult','Resultado do teste']].map(([key,label])=><label className="smg-select" key={key}>{label}<input required={key!=='testResult'} maxLength={key==='name'?100:1200} value={draft[key]} onChange={event=>setDraft({...draft,[key]:event.target.value})}/></label>)}
       <p>Na oficina real, você poderá anexar a foto; a simulação mantém essa pendência.</p><button type="submit" className="ng-button">Salvar registro fictício</button></form></DialogSurface>}</>;

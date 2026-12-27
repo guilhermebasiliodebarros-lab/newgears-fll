@@ -1,6 +1,7 @@
 import { Children, cloneElement, isValidElement, useId, useState } from 'react';
 import { Check, Save } from 'lucide-react';
 import { DialogSurface, InterfaceButton } from './InterfacePrimitives';
+import { splitRadarEvidence } from '../utils/rubricRadar';
 import { COMPETITION_CRITERION_STATUSES, COMPETITION_PIT_GROUPS, COMPETITION_SLOT_TYPES } from '../utils/competition';
 
 const titles = { event: 'Próximo desafio da equipe', pit: 'Organizar um item do pit', schedule: 'Programar um compromisso', criteria: 'Definir um critério interno' };
@@ -17,7 +18,7 @@ export default function CompetitionEditor({ kind, item, members, onCommit, onClo
     try {
       const next = kind === 'event' ? { ...data, matchSeconds: data.matchSeconds.trim() ? Number(data.matchSeconds) : null }
         : kind === 'pit' ? { ...item, ...data }
-          : kind === 'criteria' ? { ...item, ...data, weight: Number(data.weight) }
+          : kind === 'criteria' ? { ...item, ...data, evidence:[splitRadarEvidence(data.evidence).notes,...splitRadarEvidence(item.evidence).references].filter(Boolean).join('\n'), weight: Number(data.weight) }
             : { ...item, ...data };
       onCommit(next);
     } catch (reason) { setError(reason.message); }
@@ -40,7 +41,7 @@ export default function CompetitionEditor({ kind, item, members, onCommit, onClo
           <Field label="Responsável" wide><input name="owner" defaultValue={item.owner} maxLength={80} list="competition-member-names" placeholder="Nome do integrante ou da dupla" /><datalist id="competition-member-names">{members.map((member) => <option key={member.id} value={member.name} />)}</datalist></Field>
           {kind === 'pit' && <Field label="Grupo" wide><select name="group" defaultValue={item.group}>{Object.entries(COMPETITION_PIT_GROUPS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>}
           {kind === 'schedule' && <><Field label="Data e horário"><input name="at" type="datetime-local" defaultValue={item.at} required /></Field><Field label="Tipo de compromisso"><select name="type" defaultValue={item.type}>{Object.entries(COMPETITION_SLOT_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Local ou mesa" wide><input name="location" defaultValue={item.location} maxLength={120} placeholder="Ex.: sala de avaliação ou mesa 2" /></Field></>}
-          {kind === 'criteria' && <><Field label="Situação"><select name="status" defaultValue={item.status}>{Object.entries(COMPETITION_CRITERION_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Peso interno (1 a 5)"><input name="weight" type="number" min="1" max="5" step="1" defaultValue={item.weight} required /></Field><Field label="Evidência ou resultado observado" wide><textarea name="evidence" defaultValue={item.evidence} maxLength={1200} placeholder="O que foi testado ou validado? Quando? Qual foi o resultado?" /></Field><Field label="Link da evidência (opcional)" wide><input name="evidenceUrl" type="url" defaultValue={item.evidenceUrl} maxLength={1600} placeholder="https://..." /></Field><p className="ng-competition-editor__wide ng-status-note"><Check size={16} />Para concluir, registre uma descrição de pelo menos 8 caracteres ou um link. Esse acompanhamento é interno; não calcula nota de jurados.</p></>}
+          {kind === 'criteria' && <><Field label="Situação"><select name="status" defaultValue={item.status}>{Object.entries(COMPETITION_CRITERION_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Peso interno (1 a 5)"><input name="weight" type="number" min="1" max="5" step="1" defaultValue={item.weight} required /></Field><Field label="Evidência ou resultado observado" wide><textarea name="evidence" defaultValue={splitRadarEvidence(item.evidence).notes} maxLength={Math.max(0,1200-splitRadarEvidence(item.evidence).references.join('\n').length-(splitRadarEvidence(item.evidence).references.length?1:0))} placeholder="O que foi testado ou validado? Quando? Qual foi o resultado?" /></Field><Field label="Link da evidência (opcional)" wide><input name="evidenceUrl" type="url" defaultValue={item.evidenceUrl} maxLength={1600} placeholder="https://..." /></Field><p className="ng-competition-editor__wide ng-status-note"><Check size={16} />Para concluir, registre uma descrição de pelo menos 8 caracteres ou um link. Vínculos de registros reais são gerenciados no Radar da rubrica. Esse acompanhamento é interno; não calcula nota de jurados.</p></>}
         </>}
       </div>
       {error && <p role="alert" className="ng-error">{error}</p>}

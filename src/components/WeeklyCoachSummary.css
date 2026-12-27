@@ -1,0 +1,24 @@
+.weekly-coach-summary { margin-top:18px; min-width:0; }
+.weekly-coach-summary .ng-eyebrow,.weekly-coach-summary h3,.weekly-coach-summary__hint { display:flex; gap:8px; align-items:center; }
+.weekly-coach-summary p { color:var(--ng-muted); font-size:12px; line-height:1.65; margin-top:6px; overflow-wrap:anywhere; }
+.weekly-coach-summary .ng-section-header { flex-wrap:wrap; gap:12px; }
+.weekly-coach-summary .ng-badge { display:inline-flex;align-items:center;gap:6px; flex-wrap:wrap; }
+.weekly-coach-summary__period { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center; padding-block:16px; }
+.weekly-coach-summary__period [role=group],.weekly-coach-summary__fronts { display:flex; gap:8px; flex-wrap:wrap; }
+.weekly-coach-summary__period .ng-button[aria-pressed=true] { color:var(--ng-primary); border-color:var(--ng-primary); background:var(--ng-primary-soft); }
+.weekly-coach-summary__period strong { font-size:13px; }
+.weekly-coach-summary__period small { font-size:11px; color:var(--ng-muted); }
+.weekly-coach-summary h3 { margin-top:18px; font-size:15px; font-weight:700; }
+.weekly-coach-summary h3 svg,.weekly-coach-summary__hint svg { color:var(--ng-primary); flex-shrink:0; }
+.weekly-coach-summary__grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:12px; }
+.weekly-coach-summary__grid article { background:var(--ng-field); border:1px solid var(--ng-border); padding:12px; border-radius:12px; min-width:0; }
+.weekly-coach-summary__grid article > span { color:var(--ng-muted); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.weekly-coach-summary__grid article > strong { display:block; margin-top:6px; font-size:25px; font-weight:650; font-variant-numeric:tabular-nums; }
+.weekly-coach-summary__fronts { margin-top:12px; }
+.weekly-coach-summary__next { display:flex; gap:10px; padding:14px; border:1px solid var(--ng-border); border-radius:12px; background:var(--ng-primary-soft); margin-block:18px; }
+.weekly-coach-summary__next svg { color:var(--ng-primary); flex:none; }
+.weekly-coach-summary__actions { display:flex; flex-wrap:wrap; gap:9px; }
+.weekly-coach-summary__text { display:grid; gap:6px; margin-top:14px; font-size:12px; color:var(--ng-muted); }
+.weekly-coach-summary__text textarea { width:100%; min-width:0; font-family:inherit; font-size:12px; line-height:1.6; padding:12px; }
+@media(max-width:900px) { .weekly-coach-summary__grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:400px) { .weekly-coach-summary__actions .ng-button { flex:1 1 135px; } .weekly-coach-summary__grid article { padding:10px; } }

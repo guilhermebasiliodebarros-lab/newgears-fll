@@ -1,3 +1,6 @@
+import { runRubricRadarTests } from './rubricRadar.test.js';
+import { runEngineeringDecisionsTests, runEngineeringDecisionPersistenceTests } from './engineeringDecisions.test.js';
+import { runWeeklyCoachSummaryTests } from './weeklyCoachSummary.test.js';
 import { runUsernameActivationTests } from './usernameActivation.test.js';
 import { runVisualThemeTests } from './visualTheme.test.js';
 import { runGmailGatewayTests } from './gmailGateway.test.js';
@@ -53,6 +56,10 @@ import { runTeamSkillsTests } from './teamSkills.test.js';
 import { runSeasonRhythmTests } from './seasonRhythm.test.js';
 
 const suites = [
+  { name: 'rubricRadar', run: runRubricRadarTests },
+  { name: 'engineeringDecisions', run: runEngineeringDecisionsTests },
+  { name: 'engineeringDecisionPersistence', run: runEngineeringDecisionPersistenceTests },
+  { name: 'weeklyCoachSummary', run: runWeeklyCoachSummaryTests },
   { name: 'usernameActivation', run: runUsernameActivationTests },
   { name: 'seasonRhythm', run: runSeasonRhythmTests },
   { name: 'teamSkills', run: runTeamSkillsTests },

@@ -29,11 +29,14 @@ export async function runCompetitionTests() {
   assert.equal(preparationIncludes(edited, allTemplates[0]), true);
   const titleDuplicate = { ...neutral, criteria: [{ ...added.plan.criteria[0], id: 'manual-row', title: '  CONSTRUÇÃO MODULAR E MANUTENÇÃO DO ROBÔ  ' }] };
   assert.equal(addPreparationCriteria(titleDuplicate, [prepared.id]).added, 0, 'recognizes an equivalent manually entered title');
-  const full = addPreparationCriteria(neutral, allTemplates.map(({ id }) => id)).plan;
+  assert.equal(allTemplates.length, 18);
+  assert.ok(allTemplates.some(({id})=>id==='prep-fll-design'));
+  assert.throws(()=>addPreparationCriteria(neutral, allTemplates.map(({id})=>id)),/até 16/);
+  const full = addPreparationCriteria(neutral, allTemplates.slice(0,15).map(({ id }) => id)).plan;
   assert.equal(full.criteria.length, 15);
   const almostFull = { ...full, criteria: [...full.criteria, { ...prepared, id: 'custom-criterion', title: 'Uma meta adicional' }] };
   assert.equal(almostFull.criteria.length, PREPARATION_LIMIT);
-  assert.equal(addPreparationCriteria(almostFull, allTemplates.map(({ id }) => id)).added, 0, 'a full plan may safely ignore already present rows');
+  assert.equal(addPreparationCriteria(almostFull, full.criteria.map(({ id }) => id)).added, 0, 'a full plan may safely ignore already present rows');
   const missingOne = { ...almostFull, criteria: almostFull.criteria.map(item => item.id === 'prep-build' ? { ...item, id: 'different', title: 'Outro critério' } : item) };
   assert.throws(() => addPreparationCriteria(missingOne, ['prep-build']), /até 16 critérios/);
   assert.deepEqual(preparationGaps(edited), { eventMissing: true, rulesMissing: true, criteriaTotal: 6, pending: 5, criteriaWithoutOwner: 5, pitWithoutOwner: 6, unscheduled: true });
