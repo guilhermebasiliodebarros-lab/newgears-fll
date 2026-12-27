@@ -5,6 +5,9 @@ import { diagnosticsDevPlugin } from './server/diagnostics/vite.js'
 import { mailTestDevPlugin } from './server/management/mailTestVite.js'
 import { readFileSync } from 'node:fs'
 
+// A distinct asset namespace per build prevents an incomplete/cached previous
+// deployment's JavaScript or CSS from being reused during a Pages rollout.
+const releaseAssetDir = 'assets/release-' + (process.env.CF_PAGES_COMMIT_SHA?.slice(0, 12) || Date.now().toString(36));
 const voiceRuntime = JSON.parse(readFileSync(new URL('./node_modules/onnxruntime-web/package.json', import.meta.url), 'utf8'))
 const voiceWasmURL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${voiceRuntime.version}/dist/ort-wasm-simd-threaded.asyncify.wasm`
 const voiceCDNPlugin = {
@@ -26,6 +29,7 @@ export default defineConfig({
   worker: { format: 'es' },
   base: "./",
   build: {
+    assetsDir: releaseAssetDir,
     rollupOptions: {
       output: {
         manualChunks(id) {
