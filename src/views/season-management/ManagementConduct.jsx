@@ -42,9 +42,11 @@ export function ManagementConduct({ api, technical, student, students, season, d
     {!api && <div className="smg-callout"><ShieldCheck size={20} /> A consulta e o registro de ocorrências exigem o acesso autenticado da equipe.</div>}
     {api && technical && <section className="smg-panel">
       <h3><UserRound size={19} /> Selecionar aluno</h3>
-      <label className="smg-select">Integrante<select aria-label="Integrante" value={selected?.id || ''} onChange={(event) => setSelection(event.target.value)}>
+      <label className="smg-select">Integrante<select aria-label="Integrante" value={selected?.id || ''} disabled={!entries.length} onChange={(event) => setSelection(event.target.value)}>
+        {!entries.length && <option value="">Nenhum integrante cadastrado</option>}
         {entries.map((item) => <option value={item.id} key={item.id}>{item.name}{item.status === 'inactive' ? ' (inativo)' : ''}</option>)}
       </select></label>
+      {!entries.length && <p className="smg-muted">Depois da seleção, cadastre os integrantes para acompanhar a convivência.</p>}
       <ResourceState resource={summaries} />
       {prioritized.length > 0 && <ul className="smg-chips" aria-label="Acompanhamentos em destaque">{prioritized.map((item) => {
         const person = entries.find((entry) => entry.id === item.id);

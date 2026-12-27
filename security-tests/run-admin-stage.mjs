@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 const require=createRequire(path.resolve(process.env.NEWGEARS_RULES_TOOLING||'.','package.json'));
 const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
-const {doc,getDoc,setDoc,updateDoc,deleteDoc,collection,getDocs,runTransaction,deleteField}=require('firebase/firestore');
+const {doc,getDoc,setDoc,updateDoc,deleteDoc,collection,getDocs,runTransaction,deleteField,getDocFromServer,getDocsFromServer,query,where}=require('firebase/firestore');
 if(!process.env.FIRESTORE_EMULATOR_HOST) throw Error('Emulador somente.');
 const [host,port]=process.env.FIRESTORE_EMULATOR_HOST.split(':');
 const env=await initializeTestEnvironment({projectId:'demo-newgears-security',firestore:{host,port:Number(port),rules:fs.readFileSync('firestore.admin-stage.rules','utf8')}});
@@ -11,13 +11,13 @@ try{
  await env.clearFirestore();
  await env.withSecurityRulesDisabled(async c=>{
   for(const [uid,role,id] of [['coach','admin',''],['a','student','a'],['b','student','b']]){
-   const m={email:uid+'@example.invalid',active:true,role,studentId:id};
+   const m={email:uid+'@example.invalid',name:'Fake '+uid,active:true,role,studentId:id};
    await setDoc(doc(c.firestore(),'securityVerifiedMembers',uid),m);
    await setDoc(doc(c.firestore(),'weeklyReportMembers',uid),m);
    if(id)await setDoc(doc(c.firestore(),'students',id),{name:id,xp:0,status:'active',privateGrade:8});
   }
   await setDoc(doc(c.firestore(),'weeklyReportMembers','forged'),{email:'forged@example.invalid',active:true,role:'admin',studentId:''});
-  await setDoc(doc(c.firestore(),'settings','workspace_season'),{activeSeasonId:'fake'});
+  await setDoc(doc(c.firestore(),'settings','workspace_season'),{activeSeasonId:'fake',managementProfile:{version:1,seasonId:'fake',startDate:'',startDatePending:true}});
  });
  const db=(uid,email_verified=true)=>env.authenticatedContext(uid,{email:uid+'@example.invalid',email_verified}).firestore();
  const coach=db('coach'),a=db('a'),b=db('b'),outsider=db('forged'),unverified=db('coach',false),plain=env.unauthenticatedContext().firestore();
@@ -51,6 +51,15 @@ try{
  if((await getDoc(doc(coach,'students','a'))).data().xp!==10)throw Error('Fake XP incorreto');
  await assertFails(adjustStudentXp({...change,db:a,operationId:'forged-xp'}));
  await assertFails(updateDoc(doc(coach,'xpRecords','fake-xp'),{amount:999}));
+ const {readSecureCoachXp}=await import('../src/services/secureCoachXp.js');
+ const read = (client,uid,emailVerified=true) => readSecureCoachXp({db:client,account:{uid,email:uid+'@example.invalid',emailVerified},seasonId:'fake',selectedId:'a',store:{doc,collection,getDocFromServer,getDocsFromServer,query,where}});
+ const data=await read(coach,'coach');
+ if(data.xp!==10||data.records.length!==1||data.records[0].id!=='fake-xp'||'privateGrade' in data.ranking[0])throw Error('Projeção XP incorreta no emulador');
+ for(const [client,uid,verified] of [[a,'a',true],[outsider,'forged',true],[unverified,'coach',false],[plain,'coach',true]]) {
+   let denied=false;try{await read(client,uid,verified);}catch{denied=true;}
+   if(!denied)throw Error('A classificação privada foi acessada sem autorização.');
+ }
+
  const d={published:true,projectTitle:'Fake Project',projectDescription:'',projectImpact:'',tournamentName:'',tournamentTarget:'',innovationUrl:'',socialUrl:'',socialLabel:''};
  await assertSucceeds(setDoc(doc(coach,'publicTeamDisplay','current'),d));
  await assertSucceeds(getDoc(doc(plain,'publicTeamDisplay','current')));

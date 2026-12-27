@@ -1,3 +1,4 @@
+import { runSecureCoachXpTests } from './secureCoachXp.test.js';
 import { runProjectSummaryTests } from './projectSummary.test.js';
 import { runWorkspaceBriefingTests } from './workspaceBriefing.test.js';
 import { runTrainingSessionTests } from './trainingSession.test.js';
@@ -45,6 +46,7 @@ import { runWorkflowImprovementsTests } from './workflowImprovements.test.js';
 import { runWorkloadAndConflictsTests } from './workloadAndConflicts.test.js';
 
 const suites = [
+  { name: 'secureCoachXp', run: runSecureCoachXpTests },
   { name: 'competition', run: runCompetitionTests },
   { name: 'trainingSession', run: runTrainingSessionTests },
   { name: 'exitPractice', run: runExitPracticeTests },

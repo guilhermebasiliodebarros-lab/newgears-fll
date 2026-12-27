@@ -1,8 +1,15 @@
 import { auth } from '../firebase';
+import { readSecureCoachXp } from './secureCoachXp';
+import { createKeylessCoachManagement } from './keylessManagement';
 
-export function managementClient(season) {
+export function managementClient(season, { coachXpDb } = {}) {
+  const coach = coachXpDb ? createKeylessCoachManagement({ db: coachXpDb, getAccount: () => auth.currentUser, seasonId: season }) : null;
   async function request(query, input) {
     if (!auth.currentUser) throw new Error('Entre pelo acesso autenticado da equipe.');
+    if (!input && query.section === 'xp' && coachXpDb) {
+      return readSecureCoachXp({ db: coachXpDb, account: auth.currentUser, seasonId: season, selectedId: query.studentId });
+    }
+    if (coach) return input ? coach.write(input) : coach.read(query);
     const url = '/api/team-management?' + new URLSearchParams({ season, ...query });
     const headers = { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() };
     let response;

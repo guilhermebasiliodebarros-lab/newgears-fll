@@ -18,7 +18,7 @@ export default function ManagementLive({ section, profile, seasons = [], name, t
 }
 
 function ManagementSection({ season, section, technical, authenticated, archiveFor, locked, ...props }) {
-  const [api] = useState(() => authenticated && season.id ? managementClient(season.id) : null);
+  const [api] = useState(() => authenticated && season.id ? managementClient(season.id, { coachXpDb: technical ? props.db : undefined }) : null);
   if (section === 'xp') return <SeasonXp api={api} technical={technical} season={season} user={props.user} db={props.db} student={props.student} />;
   if (section === 'today') return <ManagementToday {...props} {...{ api, season, technical }} />;
   if (section === 'directory') return technical ? <ManagementDirectory {...props} api={api} /> : null;
