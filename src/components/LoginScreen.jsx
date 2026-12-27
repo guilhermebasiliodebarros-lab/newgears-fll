@@ -4,7 +4,7 @@ import LogoNewGears from './LogoNewGears';
 import RoboticsFieldIllustration from './RoboticsFieldIllustration';
 import './LoginScreen.css';
 
-export default function LoginScreen({ emailAccess, username, password, onUsernameChange, onPasswordChange, onSubmit, busy, error, onPublicView, theme, onToggleTheme }) {
+export default function LoginScreen({ emailAccess, username, password, onUsernameChange, onPasswordChange, onSubmit, busy, error, info, onGoogleSignIn, onPasswordRecovery, onPublicView, theme, onToggleTheme }) {
   const [showPassword, setShowPassword] = useState(false);
   return <main className="newgears-login-shell ng-entry">
     <a className="ng-entry__skip" href="#team-access">Ir para o acesso da equipe</a>
@@ -32,6 +32,11 @@ export default function LoginScreen({ emailAccess, username, password, onUsernam
           {error && <p id="team-login-error" className="ng-access__error" role="alert">{error}</p>}
           <button type="submit" className="newgears-login-button ng-access__submit" disabled={busy}>{busy ? <><Loader2 size={18} className="animate-spin" />Validando acesso…</> : <>Entrar na base<ArrowRight size={18} /></>}</button>
         </form>
+        {info && <p className="ng-access__help" role="status">{info}</p>}
+        {emailAccess && <div className="mt-3 grid gap-2">
+          <button type="button" disabled={busy} onClick={onGoogleSignIn} className="rounded-xl border border-white/20 p-3 text-sm font-semibold">Entrar com Google</button>
+          <button type="button" disabled={busy} onClick={onPasswordRecovery} className="text-sm text-cyan-200 underline">Esqueci minha senha</button>
+        </div>}
         <details className="ng-access__help"><summary>É seu primeiro acesso?<ChevronDown size={15} /></summary><p>Peça seu {emailAccess ? 'e-mail de acesso' : 'usuário'} e sua senha ao técnico da equipe. Use os mesmos dados em todos os seus dispositivos.</p></details>
         <div className="ng-access__divider"><span />A curiosidade é para todos<span /></div>
         <button type="button" className="ng-access__guest" onClick={onPublicView}><Globe2 size={17} />Conhecer a equipe<ArrowRight size={15} /></button>

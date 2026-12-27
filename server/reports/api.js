@@ -1,3 +1,4 @@
+import { safeTeamStudent, safeCoach } from './teamDirectory.js';
 import { ApiError, authenticate, firestoreRequest, getRecord, listRecords, writeRecord } from './firebase.js';
 import { MAX_REPORT_FILE_SIZE, REPORT_FILE_TYPES, validateReportBytes, validateReportDetails, validateReportFile } from '../../src/utils/weeklyReports.js';
 import { handleReminderRequest } from './reminders.js';
@@ -229,6 +230,13 @@ export async function handleReportsRequest(request, env) {
       return json({ documents });
     }
     if (id === 'session' && segments.length === 1 && method === 'GET') return json({ user });
+    if (id === 'team-directory' && segments.length === 1 && method === 'GET') {
+      // authenticate() has checked both the original and post-lockdown memberships.
+      const [students, coach] = await Promise.all([
+        listRecords(env, 'students', 20000), getRecord(env, 'settings/admin_profile'),
+      ]);
+      return json({ students: students.filter(item => item.status !== 'inactive').map(safeTeamStudent), coach: safeCoach(coach) });
+    }
     if (id === 'expectations') {
       assertAdmin(user);
       const data = method === 'POST' ? await readJson(request) : Object.fromEntries(url.searchParams);

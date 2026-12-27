@@ -51,8 +51,9 @@ export async function runWeeklyReportsTests() {
   };
   for (const uid of ['alice', 'bob', 'coach']) {
     tokens[uid] = await mint({ ...claimsFor(uid), role: 'admin' }); // O papel do JWT fornecido pelo cliente não deve promover alunos.
-    accountState.set(uid, { localId: uid, email: `${uid}@example.com`, validSince: String(now - 60) });
+    accountState.set(uid, { localId: uid, email: `${uid}@example.com`, emailVerified: true, validSince: String(now - 60) });
     setRecord(`weeklyReportMembers/${uid}`, { name: uid, email: `${uid}@example.com`, active: true, role: uid === 'coach' ? 'admin' : 'student', studentId: uid === 'coach' ? '' : `student-${uid}` });
+    setRecord(`securityVerifiedMembers/${uid}`, { name: uid, email: `${uid}@example.com`, active: true, role: uid === 'coach' ? 'admin' : 'student', studentId: uid === 'coach' ? '' : `student-${uid}` });
     if (uid !== 'coach') setRecord(`students/student-${uid}`, { name: uid, status: 'active' });
   }
   const ok = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -109,6 +110,24 @@ export async function runWeeklyReportsTests() {
     return value;
   };
   try {
+    // A ACL legada adulterada ou um novo UID sem revisão não autoriza a API.
+    const verifiedAlice = records.get('securityVerifiedMembers/alice');
+    records.delete('securityVerifiedMembers/alice');
+    assert.equal((await call('alice', '/session')).status, 403);
+    records.set('securityVerifiedMembers/alice', verifiedAlice);
+    const legacyAlice = records.get('weeklyReportMembers/alice');
+    setRecord('weeklyReportMembers/alice', { name: 'alice', email: 'alice@example.com', active: true, role: 'admin', studentId: '' });
+    assert.equal((await call('alice', '/session')).status, 403);
+    records.set('weeklyReportMembers/alice', legacyAlice);
+    setRecord('students/student-bob', { name:'Bob', status:'active', password:'fake-sensitive', schoolGrades:{private:9}, email:'fake@example.invalid' });
+    const directory = await call('alice', '/team-directory');
+    assert.equal(directory.status, 200);
+    const peer = directory.data.students.find(item => item.id === 'student-bob');
+    assert.equal(peer?.name, 'Bob');
+    assert.deepEqual(Object.keys(peer).sort(), ['id','name','specialty','station','status']);
+    assert.equal(JSON.stringify(directory).includes('fake-sensitive'), false);
+    assert.equal((await call(null, '/team-directory')).status, 401);
+
     assert.equal((await call(null, '/session')).status, 401);
     assert.equal((await call('alice', '/session', 'GET', null, await mint({ ...claimsFor('alice'), exp: now - 1 }))).status, 401);
     assert.equal((await call('alice', '/session', 'GET', null, await mint({ ...claimsFor('alice'), aud: 'another-project' }))).status, 401);

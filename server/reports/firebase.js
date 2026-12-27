@@ -151,6 +151,14 @@ export async function authenticate(request, env) {
   if (!member || member.active !== true || !['admin', 'student'].includes(member.role)
     || !account.email || member.email?.toLowerCase() !== account.email.toLowerCase()
     || !member.name || (member.role === 'student' && !member.studentId)) throw new ApiError(403, 'Sua conta ainda não está vinculada a um integrante ativo da equipe. Peça ao técnico para conferir o cadastro.');
+  // Exigir revisão administrativa independente para autorizar o vínculo.
+  const verified = await getRecord(env, `securityVerifiedMembers/${encodeURIComponent(claims.sub)}`);
+  if (!verified || verified.active !== true || verified.role !== member.role
+    || typeof verified.email !== 'string' || verified.email.toLowerCase() !== account.email.toLowerCase()
+    || (verified.studentId || '') !== (member.studentId || '')
+    || (verified.role === 'admin' && account.emailVerified !== true)) {
+    throw new ApiError(403, 'Seu acesso precisa ser conferido pelo técnico antes da reativação.');
+  }
   if (member.role === 'student') {
     const student = await getRecord(env, `students/${encodeURIComponent(member.studentId)}`);
     if (!student) throw new ApiError(403, 'Seu cadastro está indisponível. Peça ao técnico para conferir o vínculo da conta.');

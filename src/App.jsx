@@ -1,8 +1,9 @@
+import { loadSecuritySession } from './services/securitySession';
+import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, setDoc, collectionGroup, orderBy, limit, writeBatch, runTransaction } from "firebase/firestore";
 import { auth, db, FIREBASE_AUTH_ENABLED } from './firebase'; // Reutiliza o mesmo projeto Firebase
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { loadReportsSession } from './services/weeklyReports';
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth';
 import useTeamRecords from './hooks/useTeamRecords';
 import useWorkspaceClock from './hooks/useWorkspaceClock';
 import useReducedMotion from './hooks/useReducedMotion';
@@ -67,7 +68,7 @@ import { adjustStudentXp, undoStudentXp, reviewLeaderPenalty, saveSchoolGrades, 
 import { readInlineMedia } from './utils/inlineMedia';
 import { legacySessionIdentity } from './utils/legacySession';
 import { setStudentAccess } from './services/studentAccess';
-import { INACTIVE_STUDENT_MESSAGE, resolveLegacyStudentLogin } from './utils/studentAccess';
+import { INACTIVE_STUDENT_MESSAGE } from './utils/studentAccess';
 import { browserStorage } from './utils/browserStorage';
 import { reportClientIssue, setDiagnosticsContext } from './services/clientDiagnostics';
 import { activeManagementProfile, MANAGEMENT_VERSION, teamDay } from './utils/seasonManagement';
@@ -247,11 +248,7 @@ const LazyOverlayFallback = ({ label = 'Carregando modo...' }) => (
 
 const legacyLevels = XP_LEVELS.map((level) => level.name === 'Mestre' ? { ...level, name: 'Mestre FLL' } : level);
 // --- LISTA DE TÉCNICOS (ADMINISTRADORES) ---
-const ADMIN_USERS = [
-  { user: "Guilherme", pass: "dti2@15!!" },
-  { user: "Felipe", pass: "dti2@15!!" },
-  { user: "admin", pass: "admin123" }
-];
+
 
 const DEFAULT_INNOVATION_RUBRIC = {
   identificacao: 1,
@@ -962,6 +959,8 @@ function App() {
   const [loginPass, setLoginPass] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(FIREBASE_AUTH_ENABLED);
+  const loginInitiatedRef = useRef(false);
+  const [loginInfo, setLoginInfo] = useState('');
   const reportsWorkspace = useWeeklyReports(currentUser);
 
   const [isAdmin, setIsAdmin] = useState(() => !FIREBASE_AUTH_ENABLED && readStoredUser()?.type === 'admin');
@@ -978,7 +977,7 @@ function App() {
       if (!account) { setLoginBusy(false); return; }
       setLoginBusy(true);
       try {
-        const { user } = await loadReportsSession();
+        const { user } = await loadSecuritySession(db, account);
         if (!mounted || attempt !== generation || auth.currentUser?.uid !== user.uid) return;
         const student = user.role === 'student' ? { id: user.studentId, name: user.name, email: user.email } : null;
         const session = { type: user.role, uid: user.uid, name: user.name, email: user.email, studentId: user.studentId, ...(student ? { data: student } : {}) };
@@ -988,6 +987,12 @@ function App() {
       } catch (error) {
         if (!mounted || attempt !== generation) return;
         setLoginError(error.message || 'Não foi possível validar sua conta.');
+        if (loginInitiatedRef.current && account.emailVerified === false) {
+          // The user just attempted login on their own account. Offer feedback
+          // without sending a message on an unauthenticated / passive page load.
+          setLoginInfo('Se você é o técnico, entre com Google ou use a verificação de e-mail.');
+        }
+        loginInitiatedRef.current = false;
         await signOut(auth).catch(() => {});
       } finally {
         if (mounted && attempt === generation) setLoginBusy(false);
@@ -1887,10 +1892,11 @@ function App() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setLoginError("");
+    setLoginError(""); setLoginInfo("");
     if (loginBusy) return;
     if (FIREBASE_AUTH_ENABLED) {
         setLoginBusy(true);
+        loginInitiatedRef.current = true;
         try {
             await signInWithEmailAndPassword(auth, loginUser.trim().toLowerCase(), loginPass);
             // A sessão e o papel são obtidos no servidor pelo observador de Firebase Auth.
@@ -1907,46 +1913,30 @@ function App() {
         return;
     }
     
-    // Normaliza (remove espaços e deixa minúsculo) para evitar erros de digitação
-    const userClean = loginUser.trim().toLowerCase();
-    const passClean = loginPass.trim();
+    // O legado não autentica no servidor e não pode conceder acesso.
+    setLoginError('Acesso legado desativado. Entre com sua conta Firebase.');
 
-    // 1. Lógica de login de Admin (SIMPLIFICADA)
-    // TODO: Substituir por Firebase Auth. Por enquanto, uma verificação simples.
-    let adminFound = ADMIN_USERS.find(a => a.user.toLowerCase() === userClean && a.pass === passClean);
-
-    // Verifica se tem senha personalizada no Firebase
-    if (!adminFound && adminProfile?.password) {
-        // Pode logar usando "admin", "tecnico" ou o próprio nome configurado no perfil
-        const allowedUsers = ['admin', 'tecnico', (adminProfile?.name || '').toLowerCase().trim()];
-        if (allowedUsers.includes(userClean) && passClean === adminProfile.password) {
-            adminFound = { user: adminProfile.name || 'Tecnico' };
-        }
-    }
-
-    if (adminFound) {
-        // Logou com sucesso!
-        const userObj = { type: 'admin', name: adminFound.user };
-        setCurrentUser(userObj);
-        setIsAdmin(true);
-        setViewAsStudent(null);
-        browserStorage.setItem("roboquest_user", JSON.stringify(legacySessionIdentity(userObj))); // Salva na memória
-        return;
-    }
-    // Valida as credenciais antes de informar que o acesso foi inativado.
-    const { student: studentFound, error } = resolveLegacyStudentLogin(allStudents, loginUser, loginPass);
-
-    if (studentFound) {
-        const userObj = { type: 'student', data: studentFound };
-        setCurrentUser(userObj);
-        setIsAdmin(false); // Remove flag de admin
-        setViewAsStudent(studentFound); // Força a visão para este aluno
-        browserStorage.setItem("roboquest_user", JSON.stringify(legacySessionIdentity(userObj))); // Salva na memória
-    } else {
-        setLoginError(error);
-    }
   };
 
+  const handleGoogleLogin = async () => {
+    if (loginBusy) return;
+    setLoginError(''); setLoginInfo(''); setLoginBusy(true); loginInitiatedRef.current = true;
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (error) {
+      loginInitiatedRef.current = false; setLoginBusy(false);
+      setLoginError(error.code === 'auth/account-exists-with-different-credential'
+        ? 'Entre com o e-mail cadastrado e use a recuperação de senha se necessário.'
+        : 'Não foi possível entrar com Google. Tente seu e-mail cadastrado.');
+    }
+  };
+  const handlePasswordRecovery = async () => {
+    const email = loginUser.trim().toLowerCase();
+    if (!email.includes('@')) { setLoginError('Informe seu e-mail de acesso.'); return; }
+    setLoginInfo(''); setLoginError('');
+    try { await sendPasswordResetEmail(auth, email); }
+    catch { /* Do not reveal whether an address is registered. */ }
+    setLoginInfo('Se o e-mail estiver cadastrado, você receberá instruções para redefinir a senha.');
+  };
   const handleLogout = useCallback(async () => {
       if (FIREBASE_AUTH_ENABLED) {
           try { await signOut(auth); }
@@ -2251,7 +2241,7 @@ function App() {
 
  // 1. Sincronização com Firebase (Carrega os dados)
   useEffect(() => {
-    if (!db || (FIREBASE_AUTH_ENABLED && !currentUser?.type && !isPublicMode && !isPublicTvMode && !isTvOnlyView)) return;
+    if (!db || (FIREBASE_AUTH_ENABLED && !currentUser?.type)) return;
 
     // Função auxiliar para criar ouvintes seguros
     const createListener = (colName, setter, mapRecord = (record) => record) => {
@@ -2269,9 +2259,9 @@ function App() {
         });
     };
 
-    const unsubStudents = createListener("students", (records, metadata) => {
+    const applyStudentRecords = (records, metadata = {}) => {
       const ownId = currentUser?.studentId || currentUser?.data?.id;
-      const maskPeers = managementActive && currentUser?.type !== "admin";
+      const maskPeers = currentUser?.type === "student" && (FIREBASE_AUTH_ENABLED || managementActive);
       setStudents(maskPeers ? records.map((entry) => entry.id === ownId ? entry : { ...entry, xp: undefined, xpLossNotifications: [] }) : records);
       if (currentUser?.type !== 'student') return;
       const identity = currentUser.studentId || currentUser.data?.id;
@@ -2285,7 +2275,37 @@ function App() {
         return;
       }
       if (fresh) { setViewAsStudent(fresh); showStudentXpLossNotice(fresh); }
-    }, normalizeStudentRecord);
+    };
+    const studentSession = FIREBASE_AUTH_ENABLED && currentUser?.type === 'student';
+    let unsubStudents;
+    if (studentSession) {
+      // A coleção students contém dados privados. Só a conta técnica pode
+      // consultá-la inteira. O aluno recebe os colegas por uma projeção explícita.
+      const ownId = currentUser.studentId || currentUser.data?.id;
+      let own = null, peers = [], disposed = false;
+      const publish = (metadata = {}) => {
+        if (!disposed && own) applyStudentRecords([own, ...peers.filter(item => item.id !== own.id)], metadata);
+      };
+      const stopPeers = onSnapshot(query(collection(db, 'securityTeamDirectory'), where('status','==','active')), snap => {
+        if (disposed) return;
+        peers = snap.docs.map(entry => normalizeStudentRecord({ ...entry.data(), id: entry.id }));
+        publish(snap.metadata);
+      }, error => { if (!disposed) reportClientIssue(error, { area: 'team-directory' }); });
+      const stopOwn = onSnapshot(doc(db, 'students', ownId), snap => {
+        if (disposed) return;
+        if (!snap.exists()) { if (!snap.metadata.fromCache) applyStudentRecords([], snap.metadata); return; }
+        own = normalizeStudentRecord({ ...snap.data(), id: snap.id }); publish(snap.metadata);
+      }, error => { if (!disposed) reportClientIssue(error, { area: 'student-profile' }); });
+      unsubStudents = () => { disposed = true; stopPeers(); stopOwn(); };
+    } else {
+      unsubStudents = createListener("students", (records,metadata) => {
+        applyStudentRecords(records,metadata);
+        // Write a safe projection after authoritative snapshots, never cached data.
+        if (FIREBASE_AUTH_ENABLED && currentUser?.type === 'admin' && !metadata.fromCache) {
+          void syncSecureDirectory(db,records).catch(error => reportClientIssue(error,{area:'team-directory-sync'}));
+        }
+      }, normalizeStudentRecord);
+    }
 
     const unsubXpLossRecords = currentUser?.type ? createListener("xpLossRecords", setXpLossRecords) : () => {};
     const unsubLeaderPenaltyRequests = currentUser?.type ? createListener("leaderPenaltyRequests", setLeaderPenaltyRequests) : () => {};
@@ -2304,7 +2324,7 @@ function App() {
         }
     });
     
-    const unsubAdminProfile = onSnapshot(doc(db, "settings", "admin_profile"), (docSnap) => {
+    const unsubAdminProfile = studentSession ? () => {} : onSnapshot(doc(db, "settings", "admin_profile"), (docSnap) => {
         if (docSnap.exists()) {
             setAdminProfile(docSnap.data());
         }
@@ -2402,7 +2422,7 @@ function App() {
   }, [seasonLifecycleReady, activeTeamSeasonId, currentUser?.uid, currentUser?.type, isPublicMode, isPublicTvMode, isTvOnlyView, showNotification]);
 
   useEffect(() => {
-    if (!db || !shouldLoadStrategyWorkspaceData || (FIREBASE_AUTH_ENABLED && !currentUser?.type && !isPublicMode && !isPublicTvMode && !isTvOnlyView)) return;
+    if (!db || !shouldLoadStrategyWorkspaceData || (FIREBASE_AUTH_ENABLED && !currentUser?.type)) return;
 
     const createListener = (colName, setter) => {
         const source = collection(db, colName);
@@ -2458,7 +2478,7 @@ function App() {
   }, [shouldLoadStrategyWorkspaceData, seasonLifecycleReady, activeTeamSeasonId, currentUser?.uid, currentUser?.type, currentUser?.studentId, currentUser?.data?.id, isPublicMode, isPublicTvMode, isTvOnlyView, showNotification]);
 
   useEffect(() => {
-    if (!db || !shouldLoadRobotWorkspaceData || (FIREBASE_AUTH_ENABLED && !currentUser?.type && !isPublicMode && !isPublicTvMode && !isTvOnlyView)) return;
+    if (!db || !shouldLoadRobotWorkspaceData || (FIREBASE_AUTH_ENABLED && !currentUser?.type)) return;
 
     const createListener = (colName, setter) => {
         const source = collection(db, colName);
@@ -3416,7 +3436,6 @@ const handleDeleteRound = async (id) => {
           turma: fd.get('turma'), 
           specialty: (fd.get('specialty') || '').toString().trim(),
           username: fd.get('username'), 
-          password: fd.get('password'), 
           avatarImage: avatarImage, // Novo campo para a foto
           // Mantém os outros campos se estiver editando
           ...(!isEditing ? { status: registerStandby ? 'inactive' : 'active', xp: 0, totalClasses: 0, attendedClasses: 0, station: null, submission: null, badges: [], englishChallengeUnlocked: false, joinedAt: new Date().toISOString() } : {}),
@@ -3927,18 +3946,12 @@ const handleDeleteRound = async (id) => {
   const handleAdminProfileSubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const newPassword = fd.get('password');
       
       const dataToSave = {
           name: fd.get('name') || 'Tecnico',
           avatarImage: modal.data?.avatarImage || null,
           specialty: (fd.get('specialty') || '').toString().trim()
       };
-
-      // Se digitou uma senha nova, envia pro banco
-      if (newPassword && newPassword.trim() !== '') {
-          dataToSave.password = newPassword.trim();
-      }
 
       try {
           await setDoc(doc(db, "settings", "admin_profile"), dataToSave, { merge: true });
@@ -6295,10 +6308,7 @@ const handleFileSelect = (e) => {
                 <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-gray-400">Usuário</label>
                 <input name="username" defaultValue={modal.data?.username} required className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50" placeholder="ana.fll" />
             </div>
-            <div>
-                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-gray-400">Senha</label>
-                <input name="password" defaultValue={modal.data?.password} required className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50" placeholder="1234" />
-            </div>
+            <div><p className="text-xs text-gray-400">O acesso é gerenciado pelo Firebase Authentication; não salve senhas no cadastro.</p></div>
         </div>
     </div>
 
@@ -6341,11 +6351,7 @@ const handleFileSelect = (e) => {
                   </div>
               </div>
 
-              <div className="mb-4">
-                  <label className="text-xs text-gray-400 uppercase font-bold mb-1 block">Nova Senha de Acesso (Opcional)</label>
-                  <input name="password" type="password" className="w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-red-500 outline-none" placeholder="Deixe em branco para não alterar" />
-                  <p className="text-[10px] text-gray-500 mt-1">Você poderá logar usando o usuário <strong className="text-gray-400">admin</strong> ou o seu <strong className="text-gray-400">Nome de Exibição</strong>.</p>
-              </div>
+              <p className="mb-4 text-xs text-gray-400">Para alterar sua senha de acesso, use o Firebase Authentication.</p>
 
               {/* UPLOAD DE FOTO */}
               <div className="mb-6">
@@ -7500,7 +7506,7 @@ const handleFileSelect = (e) => {
 
   if (!currentUser) {
       return (
-          <LoginScreen emailAccess={FIREBASE_AUTH_ENABLED} username={loginUser} password={loginPass} onUsernameChange={setLoginUser} onPasswordChange={setLoginPass} onSubmit={handleLogin} busy={loginBusy} error={loginError} onPublicView={openPublicMode} theme={visualTheme} onToggleTheme={toggleVisualTheme} />
+          <LoginScreen emailAccess={FIREBASE_AUTH_ENABLED} username={loginUser} password={loginPass} onUsernameChange={setLoginUser} onPasswordChange={setLoginPass} onSubmit={handleLogin} busy={loginBusy} error={loginError} info={loginInfo} onGoogleSignIn={handleGoogleLogin} onPasswordRecovery={handlePasswordRecovery} onPublicView={openPublicMode} theme={visualTheme} onToggleTheme={toggleVisualTheme} />
       )
   }
 

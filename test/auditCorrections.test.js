@@ -1,3 +1,4 @@
+import { resolveSecuritySession } from '../src/utils/securitySession.js';
 import assert from 'node:assert/strict';
 import { memoryStore } from './teamProcesses.test.js';
 import { adjustStudentXp, undoStudentXp, reviewLeaderPenalty, saveSchoolGrades, claimEnglishReward, changeStudentBadge } from '../src/services/studentXp.js';
@@ -123,6 +124,14 @@ export async function runAuditCorrectionsTests() {
   assert.throws(() => validateInlineFile({ type: 'image/jpeg', size: 11 * 1024 * 1024 }), /10 MB/);
   assert.throws(() => validateInlineFile({ type: 'application/pdf', size: 600 * 1024 }, { allowPdf: true }), /500 KB/);
   assert.equal(validateInlineFile({ type: 'image/png', size: 1000 }), 'image');
+  const verified = { email: 'coach@example.invalid', active: true, role: 'admin', studentId: '' };
+  const legacy = { ...verified, name: 'Técnico fictício' };
+  const auth = { uid: 'coach', email: verified.email, emailVerified: true };
+  assert.equal(resolveSecuritySession(auth, verified, legacy).role, 'admin');
+  assert.throws(() => resolveSecuritySession({...auth,emailVerified:false}, verified, legacy), /autorizada/);
+  assert.throws(() => resolveSecuritySession(auth, {...verified,role:'student'}, legacy), /autorizada/);
+  assert.throws(() => resolveSecuritySession(auth, null, legacy), /autorizada/);
+  assert.throws(() => resolveSecuritySession(auth, verified, {...legacy,active:false}), /autorizada/);
   const plan = planAuthMigration({ students: [{ id: 'a', name: 'Test', password: 'private' }] });
   assert.equal(plan.entries[0].action, 'confirm-email');
   assert.equal(plan.readyToActivate, false);

@@ -1,10 +1,8 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from 'firebase/auth';
+import { initializeAuth, browserSessionPersistence, browserPopupRedirectResolver } from 'firebase/auth';
 import {
   initializeFirestore,
-  memoryLocalCache,
-  persistentLocalCache,
-  persistentMultipleTabManager
+  memoryLocalCache
 } from "firebase/firestore";
 
 // --- AQUI ENTRA O CÓDIGO QUE VOCÊ COPIOU DO SITE ---
@@ -19,32 +17,8 @@ const firebaseConfig = {
 // ---------------------------------------------------
 
 const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const FIREBASE_AUTH_ENABLED = import.meta.env.VITE_FIREBASE_AUTH_ENABLED === 'true';
-
-const createFirestore = () => {
-  const canUsePersistentCache =
-    typeof window !== "undefined" &&
-    typeof indexedDB !== "undefined";
-
-  if (!canUsePersistentCache) {
-    return initializeFirestore(app, {
-      localCache: memoryLocalCache()
-    });
-  }
-
-  try {
-    return initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      })
-    });
-  } catch (error) {
-    console.warn("Cache persistente indisponivel, usando cache em memoria.", error);
-    return initializeFirestore(app, {
-      localCache: memoryLocalCache()
-    });
-  }
-};
-
-export const db = createFirestore();
+// O acesso real sempre usa Firebase Auth. Sessões em computadores de uso
+// compartilhado não ficam persistentes após fechar o navegador.
+export const auth = initializeAuth(app, { persistence: browserSessionPersistence, popupRedirectResolver: browserPopupRedirectResolver });
+export const FIREBASE_AUTH_ENABLED = true;
+export const db = initializeFirestore(app, { localCache: memoryLocalCache() });

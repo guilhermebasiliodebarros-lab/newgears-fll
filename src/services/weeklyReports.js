@@ -17,6 +17,7 @@ async function api(path, options = {}) {
 }
 
 export const loadReportsSession = () => api('/session');
+export const loadTeamDirectory = () => api('/team-directory', { cache: 'no-store' });
 export const loadReminderInbox = () => api('/reminders/inbox');
 export const loadReminderSettings = () => api('/reminders/settings');
 export const saveReminderSettings = (config) => api('/reminders/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) });
