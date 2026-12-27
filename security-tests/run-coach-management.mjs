@@ -7,7 +7,7 @@ const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/
 const {doc,collection,getDoc,setDoc,updateDoc,deleteDoc,getDocs,getDocFromServer,getDocsFromServer,query,where,limit,runTransaction}=require('firebase/firestore');
 if(!process.env.FIRESTORE_EMULATOR_HOST) throw Error('Emulador somente.');
 const [host,port]=process.env.FIRESTORE_EMULATOR_HOST.split(':');
-const env=await initializeTestEnvironment({projectId:'demo-newgears-security',firestore:{host,port:Number(port),rules:fs.readFileSync('firestore.coach-management.rules','utf8')}});
+const env=await initializeTestEnvironment({projectId:'demo-newgears-security',firestore:{host,port:Number(port),rules:fs.readFileSync(process.env.NEWGEARS_TEST_RULES || 'firestore.coach-management.rules','utf8')}});
 const adapter={doc,collection,getDocFromServer,getDocsFromServer,query,where,limit,runTransaction};
 const seasonId='fake-cycle',root='seasonManagement/'+seasonId, date='2027-02-17';
 const getAccount=(uid,verified=true)=>({uid,email:uid+'@example.invalid',emailVerified:verified});
