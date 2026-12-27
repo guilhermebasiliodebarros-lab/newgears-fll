@@ -83,6 +83,7 @@ try{
         await seedSet(seedDoc(db,'securityTeamDirectory',id),{id,name:'Fake '+id,status:id==='c'?'inactive':'active',specialty:'Fake specialty',station:'Fake station'});
       }
    }
+   await seedSet(seedDoc(db,'teamSeasons',seasonId),{name:'Fake 2027',status:'active'});
    await seedSet(seedDoc(db,'students','selected'),{name:'Fake selected student',status:'active',xp:0});
    await seedSet(seedDoc(db,'settings','workspace_season'),{activeSeasonId:seasonId,activeSeasonName:'Fake 2027',studentProjectionVersion:0,managementProfile:{version:1,seasonId,startDate},planningConfig:{startDate,totalWeeks:36,trainingDays:[weekday],pauseWeeks:[],participantIds:['a','b'],captainIds:[],traineeIds:[],reportDueDay:5}});
    await seedSet(seedDoc(db,'tasks','a-task'),task('a',a.account.uid));

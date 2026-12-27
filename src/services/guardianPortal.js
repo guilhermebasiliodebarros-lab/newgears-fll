@@ -1,4 +1,5 @@
 import {doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
+import {seasonFamilyExpiry} from './guardianCapability.js';
 import {assertActiveSeason} from './teamProcesses.js';
 import {normalizedEmail,validGuardianEmail,validPortalId,validateGuardianSummary,minimalGuardianSummary} from '../utils/guardianPortal.js';
 const adapter={doc,collection,getDoc:getDocFromServer,getDocs:getDocsFromServer,runTransaction,serverTimestamp};
@@ -57,7 +58,7 @@ export const guardianPortalStore={
    if(!previous){tx.set(ptr,{portalId:id});tx.set(reg,{studentId,seasonId,active:true,createdAt:stamp,updatedAt:stamp});}
    tx.set(pr,{...clean,revision:expectedRevision+1,updatedAt:stamp});
    if(familyClean){
-    tx.set(ar,{...activeAccess,expiresAt:null,updatedAt:stamp});
+    tx.set(ar,{...activeAccess,expiresAt:seasonFamilyExpiry(),updatedAt:stamp});
     tx.set(fr,{...familyClean,revision:familyBefore.revision+1,updatedAt:stamp});
    }
    return id;

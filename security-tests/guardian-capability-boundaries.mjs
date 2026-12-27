@@ -19,7 +19,7 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  assert.equal((await assertSucceeds(read())).learning,old.summary.learning);
  assert.equal((await read()).studentId,undefined);assert.deepEqual((await read()).weeks,old.summary.weeks);
  const persisted=await guardianCapabilityStore.load(opts);
- assert.equal(persisted.digest,digest);assert.equal(persisted.secret,issued.secret);assert.equal(persisted.expiresAt,null);assert.notEqual(digest,issued.secret);
+ assert.equal(persisted.digest,digest);assert.equal(persisted.secret,issued.secret);assert.ok(persisted.expiresAt.toMillis()>Date.now()+364*86400000);assert.ok(persisted.expiresAt.toMillis()<=Date.now()+366*86400000);assert.notEqual(digest,issued.secret);
  assert.equal((await getDoc(doc(coach.db,'guardianFamilyIndex',digest))).data().secret,undefined);
  assert.equal((await getDoc(projection(coach.db))).data().secret,undefined);
  await assertFails(getDoc(projection(visitor.db,issued.secret)));
@@ -47,11 +47,19 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertSucceeds(updateDoc(doc(coach.db,'settings','workspace_season'),{activeSeasonId:'other'}));
  await assertFails(read());
  await assertSucceeds(setDoc(doc(coach.db,'settings','workspace_season'),workspace));
+ // Archival independently closes the capability even if the settings have
+ // not yet been pointed at the next season.
+ await assertSucceeds(updateDoc(doc(coach.db,'teamSeasons',seasonId),{status:'archived'}));
+ await assertFails(read());await assertFails(read(peer));
+ await assertSucceeds(updateDoc(doc(coach.db,'teamSeasons',seasonId),{status:'active'}));
+ await assertSucceeds(read());
+ // A direct attempt to set a never-expiring capability is rejected.
+ await assertFails(updateDoc(doc(coach.db,'guardianFamilyAccess',id),{expiresAt:null,updatedAt:serverTimestamp()}));
  const year=Array.from({length:52},(_,i)=>encodeGuardianWeek(blankGuardianWeek(addCalendarDays('2027-01-04',i*7))));
  await assertSucceeds(guardianPortalStore.publish({...opts,studentId:'a',seasonId,record:{...old.summary,weeks:year,learning:'New reviewed summary'},expectedRevision:old.summary.revision}));
  // Publishing the coach-approved summary immediately updates the existing URL.
  assert.equal((await guardianCapabilityStore.load(opts)).secret,issued.secret);
- assert.equal((await guardianCapabilityStore.load(opts)).expiresAt,null);
+ assert.ok((await guardianCapabilityStore.load(opts)).expiresAt.toMillis()>Date.now()+364*86400000);
  assert.equal((await read()).learning,'New reviewed summary');assert.equal(guardianWeekList((await read()).weeks).length,52);
  const next=await assertSucceeds(guardianCapabilityStore.issue({...opts,expectedRevision:old.summary.revision+1,replaceExisting:true}));
  assert.notEqual(next.secret,issued.secret);
@@ -62,7 +70,7 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  const nextDigest=await familyAccessDigest(next.secret);
  await assertSucceeds(guardianCapabilityStore.update({...opts,digest:nextDigest,expectedRevision:old.summary.revision+1}));
  await assertSucceeds(read(next));
- assert.equal((await guardianCapabilityStore.load(opts)).expiresAt,null);
+ assert.ok((await guardianCapabilityStore.load(opts)).expiresAt.toMillis()>Date.now()+364*86400000);
  await assertSucceeds(guardianCapabilityStore.revoke({...opts,digest:nextDigest}));
  await assert.rejects(guardianCapabilityStore.update({...opts,digest:nextDigest,expectedRevision:old.summary.revision+1}));
  await assertFails(read(next));

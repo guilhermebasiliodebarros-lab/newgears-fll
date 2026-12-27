@@ -190,7 +190,9 @@ service cloud.firestore {
     }
     function familyRegistryActive(portalId) {
       let r = get(/databases/$(database)/documents/guardianPortalRegistry/$(portalId)).data;
-      return guardianPortalId(portalId) && r.active==true && guardianPortalRosterActive(r);
+      let cycle = get(/databases/$(database)/documents/teamSeasons/$(r.seasonId)).data;
+      return guardianPortalId(portalId) && r.active==true && guardianPortalRosterActive(r)
+        && cycle.status=='active';
     }
     function familyPermit(id) {
       let portalId = familyPortalId(id);
@@ -204,21 +206,24 @@ service cloud.firestore {
       return familyDigest(id) && a.digest==id && a.active==true && familyLifetime(a)
         && familyRegistryActive(portalId);
     }
-    // null = acesso vinculado à temporada e ao integrante ativos. As
-    // credenciais antigas com timestamp continuam válidas até sua expiração
-    // ou até uma publicação revisada migrá-las para acesso da temporada.
+    // Every capability is bounded by the active season record and roster,
+    // and by a one-year safety window that refreshes with each reviewed
+    // publication. Old links with short expiries still work.
     function familyLifetime(d) {
-      return d.expiresAt==null || (d.expiresAt is timestamp && d.expiresAt>request.time);
+      return d.expiresAt is timestamp && d.expiresAt>request.time;
+    }
+    function newFamilyLifetime(d) {
+      return familyLifetime(d) && d.expiresAt<=request.time+duration.value(366,'d');
     }
     function validFamilyAccess(d) {
       return d.keys().hasOnly(['digest','secret','active','expiresAt','updatedAt'])
         && familyDigest(d.digest) && d.active is bool
-        && (d.expiresAt==null || d.expiresAt is timestamp)
+        && d.expiresAt is timestamp
         && (d.get('secret',null)==null || familyDigest(d.secret)) && d.updatedAt==request.time;
     }
     function newFamilyAccess(portalId,d) {
-      return d.active==true && familyLifetime(d)
-        && (d.expiresAt==null ? familyDigest(d.get('secret',null)) : d.expiresAt<=request.time+duration.value(30,'d'))
+      return d.active==true && newFamilyLifetime(d)
+        && (familyDigest(d.get('secret',null)) || d.expiresAt<=request.time+duration.value(30,'d'))
         && familyRegistryActive(portalId)
         && !exists(/databases/$(database)/documents/guardianFamilyIndex/$(d.digest))
         && getAfter(/databases/$(database)/documents/guardianFamilyIndex/$(d.digest)).data.portalId==portalId
@@ -234,8 +239,7 @@ service cloud.firestore {
           || (request.resource.data.active==false && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active','updatedAt']))
           || (resource.data.active==true && request.resource.data.active==true && request.resource.data.digest==resource.data.digest
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt','updatedAt'])
-            && familyLifetime(request.resource.data)
-            && (request.resource.data.expiresAt==null || request.resource.data.expiresAt<=request.time+duration.value(30,'d'))
+            && newFamilyLifetime(request.resource.data)
             && familyRegistryActive(portalId)
             && getAfter(/databases/$(database)/documents/guardianFamilySummaries/$(request.resource.data.digest)).data.revision==
                 get(/databases/$(database)/documents/guardianFamilySummaries/$(request.resource.data.digest)).data.revision+1));
