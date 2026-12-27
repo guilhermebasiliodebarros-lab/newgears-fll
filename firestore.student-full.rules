@@ -174,6 +174,73 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Consulta familiar por capacidade: segredo+codigo nunca são gravados.
+    // Apenas get de digest exato; nenhum identificador de aluno na projeção.
+    function familyDigest(id) { return id is string && id.matches('[a-f0-9]{64}'); }
+    function familyPortalId(id) {
+      return get(/databases/$(database)/documents/guardianFamilyIndex/$(id)).data.portalId;
+    }
+    function familyRegistryActive(portalId) {
+      let r = get(/databases/$(database)/documents/guardianPortalRegistry/$(portalId)).data;
+      return guardianPortalId(portalId) && r.active==true && guardianPortalRosterActive(r);
+    }
+    function familyPermit(id) {
+      let portalId = familyPortalId(id);
+      let a = get(/databases/$(database)/documents/guardianFamilyAccess/$(portalId)).data;
+      return familyDigest(id) && a.digest==id && a.active==true && a.expiresAt>request.time
+        && familyRegistryActive(portalId);
+    }
+    function familyPermitAfter(id) {
+      let portalId = familyPortalId(id);
+      let a = getAfter(/databases/$(database)/documents/guardianFamilyAccess/$(portalId)).data;
+      return familyDigest(id) && a.digest==id && a.active==true && a.expiresAt>request.time
+        && familyRegistryActive(portalId);
+    }
+    function validFamilyAccess(d) {
+      return d.keys().hasOnly(['digest','active','expiresAt','updatedAt'])
+        && familyDigest(d.digest) && d.active is bool
+        && d.expiresAt is timestamp && d.updatedAt==request.time;
+    }
+    function newFamilyAccess(portalId,d) {
+      return d.active==true && d.expiresAt>request.time
+        && d.expiresAt<=request.time+duration.value(30,'d')
+        && familyRegistryActive(portalId)
+        && !exists(/databases/$(database)/documents/guardianFamilyIndex/$(d.digest))
+        && getAfter(/databases/$(database)/documents/guardianFamilyIndex/$(d.digest)).data.portalId==portalId
+        && getAfter(/databases/$(database)/documents/guardianFamilySummaries/$(d.digest)).data.revision==1;
+    }
+    match /guardianFamilyAccess/{portalId} {
+      allow get: if coach();
+      allow list,delete: if false;
+      allow create: if coach() && validFamilyAccess(request.resource.data)
+        && newFamilyAccess(portalId,request.resource.data);
+      allow update: if coach() && validFamilyAccess(request.resource.data)
+        && ((request.resource.data.digest!=resource.data.digest && newFamilyAccess(portalId,request.resource.data))
+          || (request.resource.data.active==false && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active','updatedAt']))
+          || (resource.data.active==true && request.resource.data.active==true && request.resource.data.digest==resource.data.digest
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt','updatedAt'])
+            && request.resource.data.expiresAt>request.time && request.resource.data.expiresAt<=request.time+duration.value(30,'d')
+            && familyRegistryActive(portalId)
+            && getAfter(/databases/$(database)/documents/guardianFamilySummaries/$(request.resource.data.digest)).data.revision==
+                get(/databases/$(database)/documents/guardianFamilySummaries/$(request.resource.data.digest)).data.revision+1));
+    }
+    match /guardianFamilyIndex/{id} {
+      allow get: if coach();
+      allow list,update,delete: if false;
+      allow create: if coach() && familyDigest(id) && request.resource.data.keys().hasOnly(['portalId'])
+        && guardianPortalId(request.resource.data.portalId)
+        && getAfter(/databases/$(database)/documents/guardianFamilyAccess/$(request.resource.data.portalId)).data.digest==id;
+    }
+    match /guardianFamilySummaries/{id} {
+      allow get: if coach() || familyPermit(id);
+      allow list,delete: if false;
+      allow create: if coach() && familyDigest(id) && validPortalSummary(request.resource.data)
+        && request.resource.data.displayName.matches('[^\\s@/]{1,40}') && request.resource.data.revision==1
+        && getAfter(/databases/$(database)/documents/guardianFamilyAccess/$(getAfter(/databases/$(database)/documents/guardianFamilyIndex/$(id)).data.portalId)).data.digest==id;
+      allow update: if coach() && familyPermitAfter(id) && validPortalSummary(request.resource.data)
+        && request.resource.data.displayName.matches('[^\\s@/]{1,40}') && request.resource.data.revision==resource.data.revision+1;
+    }
+
     // Private individual learning record; never list or expose through a shared directory.
     function validSkillLevel(value) {
       return value in ['unobserved','learning','confident','sharing'];

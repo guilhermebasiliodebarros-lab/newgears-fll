@@ -1,3 +1,4 @@
+import {runGuardianCapabilityTests} from './guardianCapability.test.js';
 import { runGuardianPortalTests } from './guardianPortal.test.js';
 import './teamInventory.test.js';
 import {runQuickClosingTests} from './quickClosing.test.js';
@@ -60,6 +61,7 @@ import { runTeamSkillsTests } from './teamSkills.test.js';
 import { runSeasonRhythmTests } from './seasonRhythm.test.js';
 
 const suites = [
+  { name: 'guardianCapability', run: runGuardianCapabilityTests },
   {name:'guardianPortal',run:runGuardianPortalTests},
   { name: 'rubricRadar', run: runRubricRadarTests },
   { name: 'engineeringDecisions', run: runEngineeringDecisionsTests },

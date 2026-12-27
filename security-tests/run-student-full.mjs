@@ -1,3 +1,4 @@
+import {testGuardianCapability} from './guardian-capability-boundaries.mjs';
 import {testGuardianPortalBoundaries} from './guardian-portal-boundaries.mjs';
 import fs from 'node:fs';
 import {testTeamSkillsBoundaries} from './team-skills-boundaries.mjs';
@@ -98,6 +99,13 @@ try{
  const coachUser=(await loadSecuritySession(coach.db,coach.account)).user;
  const managementPortal=await identity('guardian-management');
  await testGuardianPortalBoundaries({coach,a,b,c,outside,unverified,management:managementPortal,coachUser,seasonId,assertSucceeds,assertFails});
+ const visitorApp=initializeApp({apiKey:'demo-api-key',projectId,appId:'1:123:web:demo'},'mock-no-account');apps.push(visitorApp);
+ const visitorDb=getFirestore(visitorApp);connectFirestoreEmulator(visitorDb,'127.0.0.1',8182);
+ await testGuardianCapability({coach,coachUser,visitor:{db:visitorDb},a,seasonId,assertSucceeds,assertFails,expireAccess:async id=>{
+   const {updateDoc:seedUpdate,Timestamp:SeedTimestamp}=require('firebase/firestore');
+   await env.withSecurityRulesDisabled(async ctx=>seedUpdate(seedDoc(ctx.firestore(),'guardianFamilyAccess',id),{expiresAt:SeedTimestamp.fromMillis(Date.now()-1000)}));
+ }});
+
  assert.equal((await pendingStudentEnrollments({db:coach.db,account:coach.account})).enabled,false);
  await assert.rejects(requestStudentEnrollment({db:outside.db,account:outside.account,name:'Fake applicant'}));
  await activateStudentStage({db:coach.db,account:coach.account,confirmedStudentId:'a'});
