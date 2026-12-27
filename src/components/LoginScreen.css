@@ -1,4 +1,4 @@
-.ng-entry { min-height: 100svh; padding: 0 clamp(22px, 5vw, 80px); background: radial-gradient(ellipse at 15% 35%, #7460ca12, transparent 55%), var(--ng-canvas); }
+.ng-entry { min-height: 100svh; padding: 0 clamp(22px, 5vw, 80px); background: radial-gradient(ellipse at 15% 35%, var(--ng-primary-soft), transparent 55%), var(--ng-canvas); }
 .ng-entry__header { display: flex; align-items: center; justify-content: space-between; gap: 20px; max-width: 1320px; margin: 0 auto; padding: 28px 0; border-bottom: 1px solid var(--ng-border); }
 .ng-entry__brand { display: flex; align-items: center; gap: 12px; color: var(--ng-text); text-decoration: none; }
 .ng-entry__brand > span:first-child { width: 45px; height: 43px; }
@@ -20,14 +20,14 @@
 .ng-entry__field { max-width: 520px; margin-top: 30px; }
 .ng-entry__field-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 18px; color: #8f9db6; font-size: 9px; letter-spacing: .1em; }
 .ng-entry__field-heading > span:first-child { display: flex; gap: 8px; align-items: center; }
-.ng-entry__signal { width: 5px; height: 5px; border-radius: 50%; background: #7be0bf; }
+.ng-entry__signal { width: 5px; height: 5px; border-radius: 50%; background: var(--ng-primary); }
 .ng-entry__field svg { display: block; width: 100%; height: auto; color: var(--ng-primary); margin-top: 0; }
 .ng-entry__field-caption { display: flex; align-items: center; gap: 20px; padding: 0 23px; color: var(--ng-muted); font-size: 10px; }
 .ng-entry__field-caption > span:not(.ng-entry__field-line) { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.ng-entry__field-caption svg { width: 14px; color: #7be0bf; }
+.ng-entry__field-caption svg { width: 14px; color: var(--ng-primary); }
 .ng-entry__field-line { flex: 1; height: 1px; background: var(--ng-border); }
 .newgears-login-card.ng-access { padding: 32px; border-radius: 22px; background: var(--ng-surface); box-shadow: 0 24px 70px #0002; }
-.ng-access__icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 25px; border: 1px solid #b9aaff30; border-radius: 15px; background: var(--ng-primary-soft); color: var(--ng-primary); }
+.ng-access__icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 25px; border: 1px solid var(--ng-border); border-radius: 15px; background: var(--ng-primary-soft); color: var(--ng-primary); }
 .ng-access h2 { margin-top: 9px; font-size: 27px; font-weight: 700; letter-spacing: -.04em; }
 .ng-access__intro { margin-top: 10px; color: var(--ng-muted); font-size: 12px; line-height: 1.7; }
 .ng-access form { margin-top: 28px; }
@@ -40,7 +40,7 @@
 .ng-access__reveal:hover { background: var(--ng-surface-raised); color: var(--ng-text); transform: none; }
 .ng-access__error { margin-top: 14px; padding: 11px 13px; border: 1px solid #fda4af40; border-radius: 10px; color: var(--ng-danger); background: #fda4af09; font-size: 12px; line-height: 1.6; }
 .ng-entry .ng-access__submit { display: flex; justify-content: center; align-items: center; gap: 12px; width: 100%; margin-top: 24px; padding: 13px; font-size: 13px; font-weight: 700; }
-.ng-access__submit:hover { filter: brightness(1.08); box-shadow: 0 6px 22px #b9aaff15; }
+.ng-access__submit:hover { filter: brightness(1.08); box-shadow: 0 6px 22px var(--ng-primary-soft); }
 .ng-access__help { margin-top: 17px; font-size: 11px; color: var(--ng-muted); }
 .ng-access__help summary { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 5px; cursor: pointer; list-style: none; }
 .ng-access__help summary::-webkit-details-marker { display: none; }

@@ -22,7 +22,7 @@
 .newgears-workspace .ng-training__tracks:disabled button { opacity: 1; cursor: default; }
 .ng-training__tracks:disabled button:not([aria-pressed='true']) { opacity: .5; }
 .ng-training__track-icon { display: grid; place-items: center; width: 39px; height: 39px; flex-shrink: 0; border-radius: 10px; color: var(--ng-muted); background: var(--ng-field); }
-.ng-training__tracks button[aria-pressed='true'] .ng-training__track-icon { background: #b9aaff14; color: var(--ng-primary); }
+.ng-training__tracks button[aria-pressed='true'] .ng-training__track-icon { background: var(--ng-primary-soft); color: var(--ng-primary); }
 .ng-training__tracks button > span:nth-child(2) { min-width: 0; }
 .ng-training__tracks strong { display: block; font-size: 12px; font-weight: 600; }
 .ng-training__tracks small { display: block; margin-top: 4px; color: var(--ng-muted); font-size: 10px; }
@@ -53,7 +53,7 @@
 .ng-training__notes label > span { color: var(--ng-muted); font-weight: 400; }
 .ng-training__save-hint { display: flex; align-items: center; gap: 7px; margin-top: 10px; color: var(--ng-muted); font-size: 10px; line-height: 1.6; }
 .ng-training__sidebar { position: sticky; top: 100px; min-width: 0; }
-.ng-training__timer { overflow: hidden; padding: 22px; border: 1px solid #b9aaff40; border-radius: 19px; background: radial-gradient(ellipse at 50% 25%,#b9aaff0d,transparent 65%),var(--ng-surface); text-align: center; }
+.ng-training__timer { overflow: hidden; padding: 22px; border: 1px solid var(--ng-border); border-radius: 19px; background: radial-gradient(ellipse at 50% 25%,var(--ng-primary-soft),transparent 65%),var(--ng-surface); text-align: center; }
 .ng-training__timer-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 10px; color: var(--ng-muted); }
 .ng-training__timer-top > span { display: inline-flex; align-items: center; gap: 7px; }
 .ng-training__timer-top > span:first-child { color: var(--ng-primary); font-size: 11px; font-weight: 600; }

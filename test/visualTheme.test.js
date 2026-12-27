@@ -12,8 +12,24 @@ export function runVisualThemeTests(){
  assert.equal(normalizeVisualTheme(null),'dark');
  assert.equal(nextVisualTheme('dark'),'light');
  assert.equal(nextVisualTheme('light'),'dark');
- for(const [fg,bg] of [['#f0f6ff','#11243e'],['#b8cbe1','#11243e'],['#a3cfff','#11243e'],['#0c2649','#a3cfff'],['#102846','#ffffff'],['#425a76','#e0ebf8'],['#1b528e','#ffffff'],['#ffffff','#1b528e'],['#146845','#ffffff'],['#85500a','#ffffff'],['#a32843','#ffffff']]){
-  assert.ok(css.includes(fg)&&css.includes(bg), 'palette must be defined in CSS');
-  assert.ok(contrast(fg,bg)>=4.5, fg+' '+bg+' meets WCAG AA for normal text');
+ // Resolve the actual shared tokens, rather than duplicating color values.
+ const tokens=block=>Object.fromEntries([...block.matchAll(/--ng-([\w-]+):\s*(#[0-9a-f]{6});/gi)].map(m=>[m[1],m[2]]));
+ const dark=tokens([...css.matchAll(/:root\s*\{([^}]+)\}/g)].map(m=>m[1]).join(';'));
+ const light={...dark,...tokens(css.match(/html\[data-newgears-theme='light'\]\s*\{([^}]+)\}/)[1])};
+ for(const palette of [dark,light]){
+   for(const background of ['canvas','surface','surface-raised','field']){
+     for(const color of ['text','muted','primary','success','warning','danger']){
+       assert.ok(contrast(palette[color],palette[background])>=4.5,color+' on '+background+' meets WCAG AA');
+     }
+   }
+   assert.ok(contrast(palette['primary-ink'],palette.primary)>=4.5,'primary button contrast');
+   assert.ok(contrast(palette['logo-start'],palette.surface)>=4.5,'logo contrast');
+   assert.equal(palette['logo-start'],palette['logo-end'],'monochrome identity');
  }
+ assert.equal(light.primary,light['brand-navy']);
+ const management=readFileSync(new URL('../src/views/season-management/management.css',import.meta.url),'utf8');
+ const competition=readFileSync(new URL('../src/views/CompetitionHubView.css',import.meta.url),'utf8');
+ assert.match(management,/--smg-accent:\s*var\(--ng-primary\)/);
+ assert.match(competition,/--competition-accent:\s*var\(--ng-primary\)/);
+ assert.match(management,/\.smg-text-good\s*\{\s*color:\s*var\(--ng-success\)/);
 }

@@ -107,7 +107,7 @@
 .workspace-sidebar__hint { padding: 0 10px 4px; color: var(--ng-muted); font-size: 11px; }
 .workspace-sidebar__row { gap: 1px; }
 .workspace-sidebar__link,.newgears-workspace .workspace-sidebar__link { min-height: 42px; margin-block: 2px; padding: 9px 10px; border-radius: 9px; color: #bcc8da; }
-.workspace-sidebar__link[aria-current='page'] { color: var(--ng-primary); background: var(--ng-primary-soft); border-color: #b9aaff20; box-shadow: inset 2px 0 var(--ng-primary); }
+.workspace-sidebar__link[aria-current='page'] { color: var(--ng-primary); background: var(--ng-primary-soft); border-color: var(--ng-border); box-shadow: inset 2px 0 var(--ng-primary); }
 .workspace-sidebar__label { font-size: 12px; line-height: 1.45; font-weight: 500; }
 .workspace-sidebar__icon > svg { width: 17px; height: 17px; stroke-width: 1.7; }
 .workspace-sidebar__chevron { opacity: .45; width: 12px; }

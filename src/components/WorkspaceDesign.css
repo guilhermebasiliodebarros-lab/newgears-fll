@@ -213,7 +213,7 @@ body::before, body::after { display: none; }
 .newgears-workspace .newgears-toast[data-tone='error'] > div > svg { color: var(--ng-danger); }
 .newgears-workspace .newgears-toast button { min-width: 32px; }
 .newgears-workspace .newgears-toast button[data-dismiss] { color: var(--ng-muted); border: none; background: transparent; padding: 4px; }
-.newgears-login-shell { background: radial-gradient(ellipse at 15% 30%,#7561c51a,transparent 55%),var(--ng-canvas); }
+.newgears-login-shell { background: radial-gradient(ellipse at 15% 30%,var(--ng-primary-soft),transparent 55%),var(--ng-canvas); }
 .newgears-login-shell .newgears-orb { opacity: .1; }
 .newgears-login-card { border: 1px solid var(--ng-border); border-radius: 24px; background: var(--ng-surface); clip-path: none; box-shadow: 0 30px 100px #0003; }
 .newgears-login-card::before,.newgears-login-card::after { display: none; }
@@ -329,7 +329,7 @@ body::before, body::after { display: none; }
 .ng-kanban-board > div { min-width: 0; border-radius: 15px; background: var(--ng-surface); }
 .ng-kanban-board > div > div:first-child { align-items: center; }
 .ng-kanban-board [draggable='true'] { background: var(--ng-field); border-color: var(--ng-border); border-radius: 12px; box-shadow: 0 3px 10px #0000000c; }
-.ng-kanban-board [draggable='true']:hover { border-color: #b9aaff45; box-shadow: 0 6px 16px #0002; }
+.ng-kanban-board [draggable='true']:hover { border-color: var(--ng-primary); box-shadow: 0 6px 16px #0002; }
 .ng-kanban-board[data-linked-task] { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 41rem; min-height: 0; }
 .ng-kanban-board[data-linked-task] > div { width: auto; }
 .ng-linked-task-back { display: inline-flex; align-items: center; gap: .35rem; align-self: start; margin-bottom: .65rem; }
@@ -402,7 +402,7 @@ body::before, body::after { display: none; }
 :is(.newgears-workspace,.ng-dialog) input[class~='text-2xl'] { font-size: 24px; }
 
 .ng-radar { border: 1px solid var(--ng-border); border-radius: 14px; background: var(--ng-field); }
-.ng-public-grid { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 75% 25%,#8b5cf621,transparent 55%),linear-gradient(#a5b4fc06 1px,transparent 1px),linear-gradient(90deg,#a5b4fc06 1px,transparent 1px); background-size: auto,48px 48px,48px 48px; }
+.ng-public-grid { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 75% 25%,var(--ng-primary-soft),transparent 55%),linear-gradient(#a5b4fc06 1px,transparent 1px),linear-gradient(90deg,#a5b4fc06 1px,transparent 1px); background-size: auto,48px 48px,48px 48px; }
 .ng-project-visual { aspect-ratio: 4/3; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px; text-align: center; background: radial-gradient(ellipse at center,#8b5cf61a,transparent 70%),var(--ng-surface); }
 .ng-project-visual > div { width: clamp(80px,35%,200px); }
 .ng-project-visual > p { font-size: clamp(17px,2vw,25px); font-weight: 650; letter-spacing: -.03em; }
@@ -446,54 +446,55 @@ body::before, body::after { display: none; }
 /* Shared New Gears identity. Dark is the navy heritage; light uses the same
    brand with dark foregrounds and explicit accessible semantic colors. */
 :root {
-  --ng-canvas:#09172b;
-  --ng-surface:#11243e;
-  --ng-surface-raised:#1b3555;
-  --ng-field:#0c1b30;
-  --ng-border:#3a5676;
-  --ng-text:#f0f6ff;
-  --ng-muted:#b8cbe1;
-  --ng-primary:#a3cfff;
-  --ng-primary-ink:#0c2649;
-  --ng-primary-soft:#abcffd18;
-  --ng-focus:#b7dbff;
-  --ng-logo-start:#d5eaff;
-  --ng-logo-mid:#a9d4ff;
-  --ng-logo-deep:#78a8de;
-  --ng-logo-end:#a6cbf7;
-  --ng-public-accent:#a3cfff;
-  --ng-public-accent-muted:#d5eaff;
-  --ng-public-accent-border:#a3cfff55;
-  --ng-public-accent-soft:#a3cfff18;
-  --ng-public-accent-strong:#a3cfff;
-  --ng-public-accent-contrast:#0c2649;
+  --ng-brand-navy:#16345c;
+  --ng-canvas:#080b11;
+  --ng-surface:#101c30;
+  --ng-surface-raised:#1b2b46;
+  --ng-field:#0b1320;
+  --ng-border:#364964;
+  --ng-text:#f2f6fc;
+  --ng-muted:#b6c4d8;
+  --ng-primary:#a2bdf4;
+  --ng-primary-ink:#10213e;
+  --ng-primary-soft:#a2bdf41c;
+  --ng-focus:#b2ccff;
+  --ng-logo-start:#a2bdf4;
+  --ng-logo-mid:#a2bdf4;
+  --ng-logo-deep:#a2bdf4;
+  --ng-logo-end:#a2bdf4;
+  --ng-public-accent:#a2bdf4;
+  --ng-public-accent-muted:#c5d8fc;
+  --ng-public-accent-border:#a2bdf455;
+  --ng-public-accent-soft:#a2bdf41c;
+  --ng-public-accent-strong:#a2bdf4;
+  --ng-public-accent-contrast:#10213e;
   --ng-shadow:0 8px 30px #0610283d;
 }
 html[data-newgears-theme='light'] {
   color-scheme:light;
-  --ng-canvas:#edf3fa;
+  --ng-canvas:#f6f8fc;
   --ng-surface:#ffffff;
-  --ng-surface-raised:#e0ebf8;
-  --ng-field:#f4f8fd;
-  --ng-border:#9bb0c9;
-  --ng-text:#102846;
-  --ng-muted:#425a76;
-  --ng-primary:#1b528e;
+  --ng-surface-raised:#e8eef7;
+  --ng-field:#f7f9fd;
+  --ng-border:#a6b6cc;
+  --ng-text:#10213e;
+  --ng-muted:#465c79;
+  --ng-primary:#16345c;
   --ng-primary-ink:#ffffff;
-  --ng-primary-soft:#1b528e13;
-  --ng-focus:#1b528e;
+  --ng-primary-soft:#16345c13;
+  --ng-focus:#16345c;
   --ng-success:#146845;
   --ng-warning:#85500a;
   --ng-danger:#a32843;
-  --ng-logo-start:#214f81;
-  --ng-logo-mid:#16365b;
-  --ng-logo-deep:#0b2444;
-  --ng-logo-end:#173f6c;
-  --ng-public-accent:#1b528e;
-  --ng-public-accent-muted:#244766;
-  --ng-public-accent-border:#1b528e55;
-  --ng-public-accent-soft:#1b528e13;
-  --ng-public-accent-strong:#1b528e;
+  --ng-logo-start:#16345c;
+  --ng-logo-mid:#16345c;
+  --ng-logo-deep:#16345c;
+  --ng-logo-end:#16345c;
+  --ng-public-accent:#16345c;
+  --ng-public-accent-muted:#16345c;
+  --ng-public-accent-border:#16345c55;
+  --ng-public-accent-soft:#16345c13;
+  --ng-public-accent-strong:#16345c;
   --ng-public-accent-contrast:#ffffff;
   --ng-shadow:0 7px 26px #1b426014;
 }
@@ -515,15 +516,15 @@ html[data-newgears-theme='light'] .newgears-workspace :is(.workspace-topbar-head
 html[data-newgears-theme='light'] .newgears-workspace :is(.workspace-menu-toggle,.workspace-tools>summary) { border-color:var(--ng-border); background:var(--ng-surface); color:var(--ng-text); }
 html[data-newgears-theme='light'] .workspace-sidebar__favorite { color:var(--ng-muted); }
 html[data-newgears-theme='light'] .workspace-sidebar__favorite[aria-pressed='true'] { color:var(--ng-warning); }
-html[data-newgears-theme='light'] .ng-competition { --competition-accent:var(--ng-success); }
+html[data-newgears-theme='light'] .ng-competition { --competition-accent:var(--ng-primary); }
 html[data-newgears-theme='light'] .ng-entry .ng-access__error,html[data-newgears-theme='light'] .ng-error { color:var(--ng-danger); }
 html[data-newgears-theme='light'] :is(.ng-progress,.ng-training__clock-track) { background:#a7bad1; }
 html[data-newgears-theme='light'] .newgears-workspace :is(input,textarea)::placeholder { color:var(--ng-muted); }
-html[data-newgears-theme='light'] .smg { --smg-bg:var(--ng-field); --smg-panel:var(--ng-surface); --smg-edge:var(--ng-border); --smg-text:var(--ng-text); --smg-muted:var(--ng-muted); --smg-accent:var(--ng-success); --smg-warn:var(--ng-warning); }
+html[data-newgears-theme='light'] .smg { --smg-bg:var(--ng-field); --smg-panel:var(--ng-surface); --smg-edge:var(--ng-border); --smg-text:var(--ng-text); --smg-muted:var(--ng-muted); --smg-accent:var(--ng-primary); --smg-warn:var(--ng-warning); }
 html[data-newgears-theme='light'] .smg :is(.smg-hero,.smg-hours,.smg-callout,.smg-notebox,.smg-detail,.smg-trial,.smg-xp-balance,.smg-xp-shortcut,.smg-queue-filters button,.smg-assessment-card,.smg-tools button,.smg-tool-icon,.smg-initials,.smg-xp-ranking button,.smg-demo-mark) { background:var(--ng-surface-raised); border-color:var(--ng-border); color:var(--ng-text); }
 html[data-newgears-theme='light'] .smg :is(.smg-hero p,.smg-hours span,.smg-time,.smg-queue-filters button span,.smg-xp-balance p,.smg-form label,.smg-select) { color:var(--ng-muted); }
-html[data-newgears-theme='light'] .smg :is(.smg-queue-filters button[aria-pressed=true],.smg-demo-nav button[aria-current],.smg-schedule li[aria-current=time],.smg-schedule .smg-break,.smg-xp-ranking button[aria-pressed=true]) { background:#dceee8; border-color:#6f9d88; color:var(--ng-text); }
-html[data-newgears-theme='light'] .smg .smg-hero .smg-kicker { color:var(--ng-success); }
+html[data-newgears-theme='light'] .smg :is(.smg-queue-filters button[aria-pressed=true],.smg-demo-nav button[aria-current],.smg-schedule li[aria-current=time],.smg-schedule .smg-break,.smg-xp-ranking button[aria-pressed=true]) { background:var(--ng-primary-soft); border-color:var(--ng-border); color:var(--ng-primary); }
+html[data-newgears-theme='light'] .smg .smg-hero .smg-kicker { color:var(--ng-primary); }
 html[data-newgears-theme='light'] .smg :is(.smg-schedule .smg-assessment-slot,.smg-preview-label,.smg-status--pending) { background:#f8ebd3; color:var(--ng-warning); border-color:#b38e55; }
 html[data-newgears-theme='light'] .smg .smg-status { background:#e1eaf6; color:var(--ng-text); }
 html[data-newgears-theme='light'] .smg .smg-status--pending { background:#f8ebd3; color:var(--ng-warning); }
@@ -550,6 +551,15 @@ html[data-newgears-theme='light'] :is(.newgears-workspace,.ng-dialog,.smg-demo-f
 html[data-newgears-theme='light'] :is(.newgears-workspace,.ng-dialog,.smg-demo-frame) :is(.text-amber-100,.text-amber-200,.text-amber-300,.text-yellow-100,.text-yellow-200,.text-yellow-300) { color:var(--ng-warning); }
 html[data-newgears-theme='light'] :is(.newgears-workspace,.ng-dialog,.smg-demo-frame) :is(.text-rose-100,.text-rose-200,.text-rose-300,.text-red-100,.text-red-200,.text-red-300) { color:var(--ng-danger); }
 html[data-newgears-theme='light'] .ng-entry .newgears-login-input { color:var(--ng-text); }
-html[data-newgears-theme='light'] .ng-entry :is(.ng-entry__field-caption svg,.ng-entry__signal) { color:var(--ng-success); }
-html[data-newgears-theme='light'] .ng-entry__signal { background:var(--ng-success); }
+html[data-newgears-theme='light'] .ng-entry :is(.ng-entry__field-caption svg,.ng-entry__signal) { color:var(--ng-primary); }
+html[data-newgears-theme='light'] .ng-entry__signal { background:var(--ng-primary); }
 html[data-newgears-theme='light'] .newgears-public-tv-shell { color:var(--ng-text); }
+
+/* Brand accents are navy; semantic success, alerts and warnings remain distinct. */
+.ng-badge { border-color:var(--ng-border); }
+.ng-badge--warning { border-color:var(--ng-warning); }
+.ng-progress > span { background:var(--ng-primary); }
+.ng-briefing__hero,.ng-project-visual { background:radial-gradient(ellipse at top left,var(--ng-primary-soft),transparent 65%),var(--ng-surface); }
+.workspace-sidebar__link[aria-current="page"] { border-color:var(--ng-border); }
+.ng-entry__field-caption svg { color:var(--ng-primary); }
+.ng-entry__signal { background:var(--ng-primary); }
