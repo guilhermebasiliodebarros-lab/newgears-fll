@@ -72,7 +72,18 @@
 .smg-coach-attendance { display: flex; align-items: center; gap: .45rem; font-size: .875rem; font-weight: 650; }
 .smg-coach-attendance svg { flex: none; color: var(--smg-accent); }
 .smg-coach-layout { display: grid; gap: 1rem; align-items: start; }
-.smg-coach-support { display: grid; min-width: 0; gap: 1rem; }
+.smg-coach-work { display: grid; min-width: 0; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.smg-coach-layout > .smg-training-schedule { min-width: 0; }
+.smg-coach-layout .smg-schedule { grid-template-columns: minmax(0, 1fr); }
+.smg-coach-layout .smg-schedule li { min-width: 0; border: 1px solid var(--smg-edge); border-radius: .7rem; padding: .75rem; }
+.smg-coach-layout .smg-schedule li[aria-current="time"] { border-color: var(--ng-primary); }
+.smg-coach-layout .smg-schedule .smg-time { white-space: normal; }
+.smg-coach-tools .smg-tools { display: flex; flex-wrap: wrap; }
+.smg-coach-tools .smg-tools button { flex: 1 1 14rem; min-width: min(100%, 14rem); }
+.smg-schedule-actions { margin-top: 0; align-items: center; }
+.smg-coach-layout .smg-today-priorities .smg-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.smg-coach-layout .smg-today-priorities .smg-task { padding: .9rem; flex-wrap: wrap; align-items: flex-start; border: 1px solid var(--smg-edge); border-radius: .75rem; }
+.smg-coach-layout .smg-today-priorities .smg-task > div { flex: 1 1 100%; min-width: 0; }
 .smg-coach-queue { border-top: 3px solid var(--ng-primary); }
 .smg-queue-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .smg-queue-filters button {
@@ -95,8 +106,8 @@
 .smg-schedule-clock time { color: var(--smg-text); font-weight: 740; font-variant-numeric: tabular-nums; }
 .smg-schedule li[aria-current="time"] { background: var(--ng-primary-soft); border: 1px solid var(--ng-primary); border-radius: .7rem; padding: .65rem .6rem; }
 .smg-schedule-now { display: inline-block; margin-inline-start: .45rem; padding: .05rem .35rem; border-radius: .3rem; background: var(--ng-primary); color: var(--ng-primary-ink); font-size: .73rem; font-weight: 730; }
-.smg-schedule .smg-assessment-slot { background: #273026; border: 1px solid #625a3b; border-radius: .7rem; padding: .65rem .6rem; }
-.smg-schedule .smg-assessment-slot strong, .smg-schedule .smg-assessment-slot .smg-time { color: var(--smg-warn); }
+.smg-schedule .smg-assessment-slot { background: var(--ng-primary-soft); border: 1px solid var(--smg-edge); border-radius: .7rem; padding: .65rem .6rem; }
+.smg-schedule .smg-assessment-slot strong, .smg-schedule .smg-assessment-slot .smg-time { color: var(--smg-accent); }
 .smg-assessment { scroll-margin-top: 5rem; }
 .smg-assessment :is(.smg-assessment-card, .smg-assessment-history, .smg-assessment-evidence) { display: grid; gap: .55rem; min-width: 0; align-content: start; }
 .smg-assessment-card { padding: .8rem; border: 1px solid var(--smg-edge); border-radius: .75rem; background: var(--ng-field); }
@@ -106,16 +117,16 @@
 .smg-assessment-evidence img { max-width: 100%; width: auto; max-height: 26rem; object-fit: contain; border-radius: .55rem; }
 .smg-assessment :is(dd, dt) { margin: 0; }
 .smg-assessment-summary dt { color: var(--smg-text); margin-top: .45rem; font-weight: 690; }
-@container (min-width: 43rem) {
-  .smg-coach-layout {
-    grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: 'queue schedule' 'support schedule';
-  }
-  .smg-coach-layout > .smg-coach-queue { grid-area: queue; }
-  .smg-coach-layout > .smg-training-schedule { grid-area: schedule; }
-  .smg-coach-layout > .smg-coach-support { grid-area: support; }
-  .smg-today--technical .smg-schedule li { padding-inline: .4rem; gap: .55rem; }
+@container (min-width: 35rem) {
+  .smg-coach-layout .smg-schedule { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .smg-coach-layout .smg-schedule li { grid-template-columns: minmax(0, 1fr); gap: .35rem; align-content: start; }
+}
+@container (min-width: 48rem) {
+  .smg-coach-layout .smg-schedule { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 26rem) {
+  .smg-coach-layout .smg-queue-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .smg-coach-layout .smg-queue-filters button:last-child { grid-column: 1/-1; }
 }
 @container (max-width: 34rem) {
   .smg-today--technical .smg-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "copy" "side" "actions"; gap: .75rem; }

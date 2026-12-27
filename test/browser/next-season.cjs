@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 async function checkPreviewLayout(browser, base) {
-  const technicalTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Alunos', 'Treino', 'XP da equipe', 'Convivência', 'Competição', 'Avisos e suplentes', 'Caixa de teste', 'Testar virada'];
-  const studentTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Treino', 'Meu XP', 'Convivência', 'Competição'];
+  const technicalTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Alunos', 'Treino', 'XP da equipe', 'Convivência', 'Competição', 'Oficina', 'Desenvolvimento', 'Resumo semanal', 'Avisos e suplentes', 'Caixa de teste', 'Testar virada'];
+  const studentTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Treino', 'Meu XP', 'Convivência', 'Competição', 'Oficina', 'Desenvolvimento'];
   for (const width of [320, 390, 768, 1280]) {
     const context = await browser.newContext({ viewport: { width, height: 860 }, reducedMotion: 'reduce' });
     const errors = [];
@@ -41,11 +41,19 @@ async function checkPreviewLayout(browser, base) {
             const schedule = page.getByRole('region', { name: 'Programação do treino' });
             await schedule.locator('[aria-current="time"]').getByText('Pausa da equipe', { exact: true }).waitFor();
             const [menuBox, queueBox, scheduleBox] = await Promise.all([navigation.boundingBox(), queue.boundingBox(), schedule.boundingBox()]);
+            const priorities = page.getByRole('region', { name: 'Prioridades da equipe' });
+            const priorityBox = await priorities.boundingBox();
+            assert.ok(scheduleBox.y + scheduleBox.height < queueBox.y, 'A programação precisa ocupar uma faixa própria, acima da fila');
+            assert.ok(scheduleBox.width >= queueBox.width, 'A programação deve usar toda a área disponível');
             if (width === 1280) {
-              assert.ok(menuBox.x + menuBox.width < queueBox.x && queueBox.x + queueBox.width < scheduleBox.x);
-              assert.ok(Math.abs(queueBox.y - scheduleBox.y) <= 2);
+              assert.ok(menuBox.x + menuBox.width < scheduleBox.x);
+              assert.ok(Math.abs(queueBox.x - scheduleBox.x) <= 2 && Math.abs(priorityBox.x - scheduleBox.x) <= 2);
+              assert.ok(Math.abs(queueBox.width - scheduleBox.width) <= 2 && Math.abs(priorityBox.width - scheduleBox.width) <= 2);
             }
-            if (width <= 390) assert.ok(queueBox.y + queueBox.height < scheduleBox.y);
+            assert.ok(queueBox.y + queueBox.height < priorityBox.y);
+            await schedule.getByRole('button', { name: 'Ver orientações' }).click();
+            await schedule.getByText('Separe as evidências reais, organize os materiais', { exact: false }).waitFor();
+            await schedule.getByRole('button', { name: 'Recolher orientações' }).click();
           }
         }
       }

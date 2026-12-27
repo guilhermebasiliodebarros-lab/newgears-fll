@@ -23,10 +23,10 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const daily = useManagementResource(api, { section: 'daily', date }, Boolean(api && canRecordToday));
   const records = (daily.data || noSession).records;
   const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? trainingClock.format(now) : '';
-  const schedule = <TrainingSchedule {...{ time, preview }} />;
+  const schedule = <TrainingSchedule {...{ time, preview, technical }} />;
   const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview, onNavigate }} startDate={season.startDate} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
-  const priorities = <section className="smg-panel" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
+  const priorities = <section className="smg-panel smg-today-priorities" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
     <h3><Wrench size={19} /> {technical ? 'Missões do treino · sugestões' : 'Minhas missões do treino'}</h3>
     <p className="smg-muted">Escolham até três entregas possíveis. As sugestões vêm do quadro de tarefas; combinem os responsáveis e ajustem a lista no Kanban. Não é uma meta de quantidade.</p>
     {prioritiesList.length > 0 ? <ul className="smg-stack">
@@ -83,14 +83,19 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
 
     {technical ? <>
       <div className="smg-coach-layout">
-        <CoachWorkQueue {...{ pending, students, records, api, date, daily, onNewTask, onOpenTask }} />
         {schedule}
-        <div className="smg-coach-support">{priorities}{tools}</div>
+        <div className="smg-coach-work">
+          <CoachWorkQueue {...{ pending, students, records, api, date, daily, onNewTask, onOpenTask }} />
+          {priorities}
+        </div>
+        {assessment}
+        <section className="smg-panel smg-coach-tools" aria-label="Acesso rápido às ferramentas">
+          <h3><Wrench size={19} /> Acesso rápido</h3>
+          {tools}
+        </section>
+        {records.some((record) => record.closing || record.help?.answeredAt) && <CoachHistory records={records} />}
       </div>
-      {records.some((record) => record.closing || record.help?.answeredAt) && <CoachHistory records={records} />}
     </> : <>{assessment}<div className="smg-grid">{schedule}{priorities}</div></>}
-
-    {technical && assessment}
 
     {!technical && canRecordToday && (api ? <><ResourceState resource={daily} />
       {daily.data && <StudentDaily key={date} record={records[0]} api={api} onRefresh={daily.refresh} onNavigate={onNavigate} />}
@@ -98,19 +103,24 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   </section>;
 }
 
-function TrainingSchedule({ time, preview }) {
+function TrainingSchedule({ time, preview, technical }) {
+  const [expanded, setExpanded] = useState(false);
+  const showDetails = !technical || expanded;
   return <section className="smg-panel smg-training-schedule" aria-label="Programação do treino">
     <div className="smg-split">
       <h3><Clock3 size={19} /> Programação da manhã</h3>
-      <a className="smg-link" href="https://codex-previa-avaliacao-xp.newgears-fll.pages.dev/previa-2027/selecao/" target="_blank" rel="noopener"><BookOpen size={17} aria-hidden="true" /> Guia da seleção</a>
+      <div className="smg-actions smg-schedule-actions">
+        {technical && <ActionButton aria-expanded={expanded} aria-controls="programacao-da-manha" onClick={() => setExpanded(value => !value)}>{expanded ? 'Recolher orientações' : 'Ver orientações'}</ActionButton>}
+        <a className="smg-link" href="https://codex-previa-avaliacao-xp.newgears-fll.pages.dev/previa-2027/selecao/" target="_blank" rel="noopener"><BookOpen size={17} aria-hidden="true" /> Guia da seleção</a>
+      </div>
     </div>
     {time && <p className="smg-schedule-clock"><time dateTime={time}>{time}</time> · {preview ? 'Horário simulado' : 'Horário de Brasília'}</p>}
-    <ol className="smg-schedule">
+    <ol id="programacao-da-manha" className="smg-schedule">
       {TRAINING_BLOCKS.map((block) => {
         const current = time >= block.start && time < block.end;
-        return <li key={block.start} className={block.pause ? 'smg-break' : block.start === '11:00' ? 'smg-assessment-slot' : undefined} aria-current={current ? 'time' : undefined}>
+        return <li key={block.start} className={block.pause ? 'smg-break' : ['10:40','11:00'].includes(block.start) ? 'smg-assessment-slot' : undefined} aria-current={current ? 'time' : undefined}>
           <div className="smg-time">{block.pause && <CirclePause size={15} aria-hidden="true" />}{block.start}–{block.end}</div>
-          <div><strong>{block.title}</strong>{current && <span className="smg-schedule-now">Agora</span>}<p>{block.detail}</p></div>
+          <div><strong>{block.title}</strong>{current && <span className="smg-schedule-now">Agora</span>}{showDetails && <p>{block.detail}</p>}</div>
         </li>;
       })}
     </ol>

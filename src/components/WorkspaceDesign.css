@@ -525,7 +525,7 @@ html[data-newgears-theme='light'] .smg :is(.smg-hero,.smg-hours,.smg-callout,.sm
 html[data-newgears-theme='light'] .smg :is(.smg-hero p,.smg-hours span,.smg-time,.smg-queue-filters button span,.smg-xp-balance p,.smg-form label,.smg-select) { color:var(--ng-muted); }
 html[data-newgears-theme='light'] .smg :is(.smg-queue-filters button[aria-pressed=true],.smg-demo-nav button[aria-current],.smg-schedule li[aria-current=time],.smg-schedule .smg-break,.smg-xp-ranking button[aria-pressed=true]) { background:var(--ng-primary-soft); border-color:var(--ng-border); color:var(--ng-primary); }
 html[data-newgears-theme='light'] .smg .smg-hero .smg-kicker { color:var(--ng-primary); }
-html[data-newgears-theme='light'] .smg :is(.smg-schedule .smg-assessment-slot,.smg-preview-label,.smg-status--pending) { background:#f8ebd3; color:var(--ng-warning); border-color:#b38e55; }
+html[data-newgears-theme='light'] .smg :is(.smg-preview-label,.smg-status--pending) { background:#f8ebd3; color:var(--ng-warning); border-color:#b38e55; }
 html[data-newgears-theme='light'] .smg .smg-status { background:#e1eaf6; color:var(--ng-text); }
 html[data-newgears-theme='light'] .smg .smg-status--pending { background:#f8ebd3; color:var(--ng-warning); }
 html[data-newgears-theme='light'] .smg .smg-status--confirmed { background:#dceee8; color:var(--ng-success); }
