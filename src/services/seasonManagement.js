@@ -1,9 +1,10 @@
 import { auth } from '../firebase';
 import { readSecureCoachXp } from './secureCoachXp';
 import { createKeylessCoachManagement } from './keylessManagement';
+import { createGmailAlerts } from './gmailAlerts';
 
 export function managementClient(season, { coachXpDb } = {}) {
-  const coach = coachXpDb ? createKeylessCoachManagement({ db: coachXpDb, getAccount: () => auth.currentUser, seasonId: season }) : null;
+  const coach = coachXpDb ? createKeylessCoachManagement({ db: coachXpDb, getAccount: () => auth.currentUser, seasonId: season, gmail: createGmailAlerts(() => auth.currentUser) }) : null;
   async function request(query, input) {
     if (!auth.currentUser) throw new Error('Entre pelo acesso autenticado da equipe.');
     if (!input && query.section === 'xp' && coachXpDb) {

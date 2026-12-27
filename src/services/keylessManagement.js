@@ -64,7 +64,7 @@ export function keylessCoachStore(db, season, store = firebaseStore) {
   };
 }
 
-export function createKeylessCoachManagement({ db, getAccount, seasonId, store = firebaseStore, now }){
+export function createKeylessCoachManagement({ db, getAccount, seasonId, store = firebaseStore, now, gmail }){
   const authenticate=async()=>{
     const account=getAccount();
     if(!account?.uid||!isManagementId(account.uid)) throw new Error('Entre pelo acesso autenticado da equipe.');
@@ -75,12 +75,34 @@ export function createKeylessCoachManagement({ db, getAccount, seasonId, store =
     return user;
   };
   const firestore=keylessCoachStore(db,seasonId,store);
+  let availability, checkedAt=0;
+  async function mailStatus(){
+    if(!gmail)return {configured:false};
+    if(availability&&Date.now()-checkedAt<30000)return availability;
+    try{ availability=await gmail({action:'status'}); }
+    catch{ availability={configured:false}; }
+    checkedAt=Date.now();return availability;
+  }
   async function call(target, input){
     // Validate the real session again on every operation, before touching private records.
     const user=await authenticate();
+    if(target.section==='gmail-status'){
+      checkedAt=0;return mailStatus();
+    }
+    if(input?.action==='gmail-test'){
+      if(!gmail||(await mailStatus()).configured!==true)throw new Error('O Gmail ainda não está configurado.');
+      return gmail({action:'test',requestId:input.requestId});
+    }
     if(input?.action==='mail'||target.section==='mail') {
-      if(input) throw new Error('O envio de e-mail ainda não foi configurado. O registro permanece salvo.');
-      return {mail:{status:'unconfigured'}};
+      if(!gmail||(await mailStatus()).configured!==true) {
+        if(input) throw new Error('O envio de e-mail ainda não foi configurado. O registro permanece salvo.');
+        return {mail:{status:'unconfigured'}};
+      }
+      return {mail:await gmail({action:input?'dispatch':'receipt',season:seasonId,studentId:(input||target).studentId,occurrenceId:(input||target).id})};
+    }
+    let mailAvailable=false;
+    if(target.section==='directory'||input?.action==='save-contacts'||input?.action==='reserve'){
+      mailAvailable=(await mailStatus()).configured===true;
     }
     const url='https://newgears.invalid/api/team-management?'+new URLSearchParams({...target,season:seasonId});
     const request=new Request(url,input?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)}:{});
@@ -88,11 +110,15 @@ export function createKeylessCoachManagement({ db, getAccount, seasonId, store =
     // boundaries as the backend, but receives only a scoped Firebase store.
     // No network request is made to this synthetic URL.
     const response=await handleManagementRequest(request,{TEAM_MANAGEMENT_ENABLED:'true',TEAM_XP_COACH_UID:user.uid},{
-      authenticate:async()=>user,store:firestore,now:now?.()||new Date(),
+      authenticate:async()=>user,store:firestore,now:now?.()||new Date(),mailAvailable,
       fetch:async()=>{throw new Error('Envio externo desativado para este acesso.');},
     });
     const body=await response.json();
     if(!response.ok) throw new Error(body.error||'Não foi possível concluir a operação.');
+    if(input?.action==='confirm'&&body.mail?.status==='unconfigured'&&gmail){
+      try{ if((await mailStatus()).configured===true) body.mail=await gmail({action:'dispatch',season:seasonId,studentId:input.studentId,occurrenceId:input.id}); }
+      catch{body.mail={status:'uncertain'};} // The occurrence is already saved. Never roll it back.
+    }
     return body;
   }
   return {read:target=>call(target),write:input=>call({},input)};

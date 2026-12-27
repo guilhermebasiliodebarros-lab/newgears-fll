@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Etapa de gestao tecnica, com acesso identificado e aluno somente leitura.
+    // securityVerifiedMembers/{uid}: email (string), active (bool), role ('admin'|'student'),
+    // studentId (string, vazio para técnico). Criado pelo operador no Console após bloqueio.
+    function approved() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.active == true
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.email.lower() == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.role in ['admin', 'student']
+        && exists(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.active == true
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.role
+          == get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.role
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.email.lower()
+          == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.get('studentId','')
+          == get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.get('studentId','');
+    }
+    function coach() {
+      return approved()
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.role == 'admin'
+        && request.auth.token.email_verified == true;
+    }
+    function studentId() {
+      return get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.studentId;
+    }
+    function ownActiveStudent(id) {
+      return approved()
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.role == 'student'
+        && studentId() == id
+        && exists(/databases/$(database)/documents/students/$(id))
+        && get(/databases/$(database)/documents/students/$(id)).data.get('status','active') == 'active';
+    }
+    match /securityVerifiedMembers/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.email is string
+        && resource.data.email.lower() == request.auth.token.email.lower()
+        && resource.data.active == true;
+      allow list, write: if false;
+    }
+    match /weeklyReportMembers/{uid} {
+      allow get: if approved() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /students/{id} {
+      allow read: if coach() || ownActiveStudent(id);
+      allow write: if false;
+      match /logbook/{entry} {
+        allow read: if coach() || ownActiveStudent(id);
+        allow write: if false;
+      }
+    }
+    match /studentGearProfiles/{id} {
+      allow read: if coach() || ownActiveStudent(id);
+      allow write: if false;
+      match /{path=**} { allow read: if coach() || ownActiveStudent(id); allow write: if false; }
+    }
+    match /xpRecords/{entry} {
+      // Extrato bruto pode conter justificativas privadas. Alunos usam apenas a projecao autorizada.
+      allow read: if coach();
+      allow write: if false;
+    }
+    match /xpLossRecords/{entry} {
+      allow read: if coach() || ownActiveStudent(resource.data.studentId);
+      allow write: if false;
+    }
+    match /weeklyReportReads/{uid}/reports/{id} {
+      allow read: if approved() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // Demais coleções do cliente: técnico aprovado, somente leitura.
+    // Não inclui ACL, credenciais administrativas, dados confidenciais da API, nem coleções novas por padrão.
+    match /{name}/{id} {
+      allow read: if coach() && name in [
+        'activityLogs','attachments','attendanceSessions','codeSnippets',
+        'competitionWorkspaces','dailyMoods','decisionMatrix','events','expertContacts','experts',
+        'finalSprintAssignments','finalSprintEvaluations','finalSprintSelectionScores','finalSprintTournamentDrafts',
+        'gearHistoryMigrations','gearPurchaseResets','giroAnswerFeedback','giroKnowledgeMaterials',
+        'leaderPenaltyRequests','missions','outreach','pitstop_records','project','prototypeIterations',
+        'publicGalleryPhotos','robotTrajectories','robotVersions','rotationApplications','rounds','score_history',
+        'strategies','studentGearRefunds','studentGearRewards','tasks','teamSeasons','weeklyReports','weeklyReportRecipients','compliments'
+      ];
+      allow write: if false;
+    }
+    match /settings/{id} {
+      allow get: if coach() && id in ['admin_profile','workspace_season','team_stats','weekly_missions','rubric_innovation','rubric_robot_design','public_showcase'];
+      allow list, write: if false;
+    }
+    // Exposição interna de diretório estritamente limitada a cinco campos.
+    function validDirectory(id, data) {
+      return data.keys().hasOnly(['id','name','specialty','station','status'])
+        && data.id==id && data.name is string && data.name.size()>0 && data.name.size()<=120
+        && data.specialty is string && data.specialty.size()<=120
+        && data.station is string && data.station.size()<=120
+        && data.status in ['active','inactive'];
+    }
+    match /securityTeamDirectory/{id} {
+      allow read: if coach() || (approved() && ownActiveStudent(studentId()) && resource.data.status=='active');
+      allow create, update: if coach() && validDirectory(id,request.resource.data);
+      allow delete: if false;
+    }
+    // Gestao tecnica: somente o perfil verificado. Alunos continuam no piloto.
+    function profileFields() {
+      return ['name','turma','specialty','username','avatarImage','status','xp','totalClasses','attendedClasses','station','submission','badges','englishChallengeUnlocked','joinedAt','schoolGrades','xpLossNotifications','badgeAchievements','badgeRevisions','archivedAt','archivedBy','reactivatedAt','rotationApplicationId','gearWorkshop','gearAppearance'];
+    }
+    match /students/{id} {
+      allow create: if coach() && request.resource.data.keys().hasOnly(profileFields())
+        && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=120
+        && request.resource.data.get('xp',0)==0 && request.resource.data.get('status','active') in ['active','inactive'];
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileFields());
+    }
+
+    match /{name}/{id} {
+      allow create, update: if name in ['tasks','events','attachments','attendanceSessions','codeSnippets','decisionMatrix','expertContacts','experts','finalSprintAssignments','finalSprintEvaluations','finalSprintSelectionScores','finalSprintTournamentDrafts','leaderPenaltyRequests','missions','outreach','pitstop_records','project','prototypeIterations','publicGalleryPhotos','robotVersions','rotationApplications','rounds','score_history','strategies','teamSeasons','compliments'] && coach();
+      allow delete: if name in ['tasks','events','attachments','codeSnippets','decisionMatrix','expertContacts','experts','missions','outreach','pitstop_records','prototypeIterations','publicGalleryPhotos','robotVersions','rounds','score_history','strategies','compliments'] && coach();
+    }
+    match /settings/{id} {
+      allow create, update: if id in ['workspace_season','team_stats','weekly_missions','rubric_innovation','rubric_robot_design','public_showcase'] && coach();
+    }
+    match /settings/admin_profile {
+      allow create: if coach() && request.resource.data.keys().hasOnly(['name','avatarImage','specialty']);
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','avatarImage','specialty']);
+    }
+    match /xpRecords/{id} {
+      allow create: if coach() && request.resource.data.amount is int && request.resource.data.studentId is string && request.resource.data.seasonId is string;
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['undoneAt','undoneBy','seasonId']);
+    }
+    match /xpLossRecords/{id} {
+      allow create: if coach() && request.resource.data.amount is int && request.resource.data.amount<0 && request.resource.data.studentId is string && request.resource.data.seasonId is string;
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['undoneAt','undoneBy','seasonId']);
+    }
+    match /activityLogs/{id} {
+      allow create: if coach();
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seasonId']);
+    }
+    match /dailyMoods/{id} {
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seasonId']);
+    }
+    match /{parent=**}/logbook/{entry} {
+      allow read: if coach();
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seasonId']);
+    }
+    match /teamSeasons/{id}/students/{student} {
+      allow read, create, update: if coach();
+    }
+    match /teamSeasons/{id}/workspace/{item} {
+      allow read, create, update: if coach();
+    }
+    function str(v,max) { return v is string && v.size()<=max; }
+    function safeUrl(v) {
+      return str(v,1000) && (v=='' || v.matches('https://[^@\\s]+'));
+    }
+    function validPublicDisplay(d) {
+      return d.keys().hasOnly(['published','projectTitle','projectDescription','projectImpact','tournamentName','tournamentTarget','innovationUrl','socialUrl','socialLabel'])
+        && d.published is bool && str(d.projectTitle,120) && str(d.projectDescription,1200) && str(d.projectImpact,600)
+        && str(d.tournamentName,120) && str(d.tournamentTarget,40) && safeUrl(d.innovationUrl) && safeUrl(d.socialUrl) && str(d.socialLabel,60);
+    }
+    match /publicTeamDisplay/current {
+      allow get: if coach() || (resource.data.published==true && validPublicDisplay(resource.data));
+      allow create, update: if coach() && validPublicDisplay(request.resource.data);
+      allow list, delete: if false;
+    }
+    // Gestao privada, sem chave administrativa no servidor.
+    // Apenas a conta tecnica identificada pode consultar estes registros.
+    // Alunos nao leem documentos brutos de ocorrencias, fotos ou lista de emails.
+    function activeManagementSeason(season) {
+      let d = get(/databases/$(database)/documents/settings/workspace_season).data;
+      return d.activeSeasonId==season && d.managementProfile.version==1
+        && d.managementProfile.seasonId==season && d.get('transitionLock',null)==null;
+    }
+    function readableManagementSeason(season) {
+      let d = get(/databases/$(database)/documents/settings/workspace_season).data;
+      return (d.activeSeasonId==season && d.managementProfile.version==1 && d.managementProfile.seasonId==season)
+        || (exists(/databases/$(database)/documents/teamSeasons/$(season))
+          && get(/databases/$(database)/documents/teamSeasons/$(season)).data.status=='archived'
+          && get(/databases/$(database)/documents/teamSeasons/$(season)).data.managementProfile.version==1);
+    }
+    function privateSettingsFields() { return ['coachEmail','managementEmails','emailEnabled','reserves','updatedBy','updatedAt']; }
+    function validPrivateSettings(d) {
+      return str(d.get('coachEmail',''),254) && d.get('managementEmails',[]) is list && d.get('managementEmails',[]).size()<=5
+        && d.get('reserves',[]) is list && d.get('reserves',[]).size()<=30 && d.get('emailEnabled',false) is bool;
+    }
+    function validConduct(d) {
+      return d.keys().hasOnly(['email','occurrences','cases']) && str(d.email,254)
+        && d.occurrences is list && d.occurrences.size()<=200 && d.cases is list && d.cases.size()<=200;
+    }
+    match /seasonManagement/{season} {
+      allow get: if coach() && readableManagementSeason(season);
+      allow create: if coach() && activeManagementSeason(season) && request.resource.data.keys().hasOnly(privateSettingsFields())
+        && validPrivateSettings(request.resource.data);
+      allow update: if coach() && activeManagementSeason(season) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(privateSettingsFields())
+        && validPrivateSettings(request.resource.data);
+      allow list, delete: if false;
+      match /members/{id} {
+        allow read: if coach() && readableManagementSeason(season);
+        allow create, update: if coach() && activeManagementSeason(season)
+          && exists(/databases/$(database)/documents/students/$(id)) && validConduct(request.resource.data);
+        allow delete: if false;
+      }
+      match /days/{id} {
+        allow read: if coach() && readableManagementSeason(season);
+        allow update: if coach() && activeManagementSeason(season)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['help','studentName'])
+          && request.resource.data.help.keys().hasOnly(['message','at','response','answeredAt'])
+          && request.resource.data.help.message==resource.data.help.message && request.resource.data.help.at==resource.data.help.at
+          && str(request.resource.data.help.response,300) && str(request.resource.data.help.answeredAt,60);
+        allow create, delete: if false;
+      }
+      match /trainingAssessments/{id} {
+        allow read: if coach() && readableManagementSeason(season);
+        allow update: if coach() && activeManagementSeason(season)
+          && resource.data.get('presentation',null)!=null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['presentedAt','review'])
+          && str(request.resource.data.get('presentedAt',''),60)
+          && (request.resource.data.get('review',null)==null || (request.resource.data.review.keys().hasOnly(['question','explanation','decision','at'])
+            && str(request.resource.data.review.question,400) && str(request.resource.data.review.explanation,500)
+            && request.resource.data.review.decision in ['validated','retry'] && str(request.resource.data.review.at,60)));
+        allow create, delete: if false;
+        match /photos/{block} {
+          allow get: if coach() && readableManagementSeason(season) && block in ['first','second'];
+          allow list, write: if false;
+        }
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

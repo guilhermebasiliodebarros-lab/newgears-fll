@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Mail, UserPlus } from 'lucide-react';
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import { useManagementResource } from './useManagementResource';
-import MailTestPanel from './MailTestPanel';
+import GmailTestPanel from './GmailTestPanel';
 
 const parseAddresses = (value) => String(value || '').split(/[;,\n]+/).map((item) => item.trim()).filter(Boolean);
 
-export default function ManagementDirectory({ api, students, onNavigate, demo, tokenForCoach }) {
+export default function ManagementDirectory({ api, students, onNavigate, demo }) {
   const resource = useManagementResource(api, { section: 'directory' }, Boolean(api));
   const [saved, setSaved] = useState(null);
   const directory = saved || resource.data;
@@ -50,7 +50,7 @@ export default function ManagementDirectory({ api, students, onNavigate, demo, t
         <section className="smg-panel">
           <h3><Mail size={19} /> Destinatários da equipe</h3>
           <p className="smg-muted">Cada destinatário recebe um aviso individual com a contagem e as datas. O relato fica no painel de convivência.</p>
-          {!directory.mailReady && <p className="smg-text-warn">Configure o serviço de envio no Cloudflare para ativar os avisos.</p>}
+          {!directory.mailReady && <p className="smg-text-warn">Ative o envio gratuito do Gmail antes de ligar os avisos.</p>}
           {demo && <p className="smg-text-good">As ocorrências fictícias aparecem na Caixa de teste. <button type="button" className="smg-link" onClick={() => onNavigate('outbox')}>Testar entrega no meu e-mail</button></p>}
           <ActionForm onAction={(values) => api.write({ action: 'save-contacts', coachEmail: values.get('coachEmail'),
             ...(!demo && { managementEmails: parseAddresses(values.get('managementEmails')) }), emailEnabled: values.has('emailEnabled'),
@@ -91,6 +91,6 @@ export default function ManagementDirectory({ api, students, onNavigate, demo, t
         <div className="smg-actions"><ActionButton onClick={() => onNavigate('students')}>Abrir integrantes</ActionButton><ActionButton onClick={() => onNavigate('rotation')}>Ver rodízio</ActionButton></div>
       </section>
     </>}
-    {!demo && <MailTestPanel tokenForCoach={tokenForCoach} />}
+    {!demo && <GmailTestPanel api={api} />}
   </section>;
 }

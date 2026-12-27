@@ -1,3 +1,4 @@
+import { runGmailGatewayTests } from './gmailGateway.test.js';
 import { runSecureCoachXpTests } from './secureCoachXp.test.js';
 import { runProjectSummaryTests } from './projectSummary.test.js';
 import { runWorkspaceBriefingTests } from './workspaceBriefing.test.js';
@@ -46,6 +47,7 @@ import { runWorkflowImprovementsTests } from './workflowImprovements.test.js';
 import { runWorkloadAndConflictsTests } from './workloadAndConflicts.test.js';
 
 const suites = [
+  { name: 'gmailGateway', run: runGmailGatewayTests },
   { name: 'secureCoachXp', run: runSecureCoachXpTests },
   { name: 'competition', run: runCompetitionTests },
   { name: 'trainingSession', run: runTrainingSessionTests },

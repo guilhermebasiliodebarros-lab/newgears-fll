@@ -10,7 +10,7 @@ import { useManagementResource } from './useManagementResource';
 
 const reviewStatuses = { open: 'Em revisão', retained: 'Permanência confirmada', removed: 'Desligamento confirmado', invalidated: 'Limite revisto após anulação' };
 const mailStatuses = {
-  sent: 'Aviso aceito pelo serviço de e-mail.', simulated: 'Aviso entregue na caixa de teste.', queued: 'Aviso na fila. Use Reprocessar aviso se necessário.',
+  submitted: 'Aviso enviado pelo Gmail. Confira a caixa de entrada.', uncertain: 'Envio não confirmado. Confira a caixa de entrada antes de repetir.', quota: 'Cota gratuita do Gmail atingida. Tente novamente após a renovação.', sent: 'Aviso aceito pelo serviço de e-mail.', simulated: 'Aviso entregue na caixa de teste.', queued: 'Aviso na fila. Use Reprocessar aviso se necessário.',
   sending: 'Envio em andamento.', failed: 'O serviço de e-mail recusou o envio. Você pode reprocessar o aviso.',
   disabled: 'Avisos por e-mail desativados nas configurações da temporada.', unconfigured: 'O serviço de e-mail precisa ser configurado.',
   'missing-student': 'Cadastre o e-mail do aluno antes de avisar os três perfis.', 'not-sent': 'Aviso ainda sem envio.',
@@ -211,7 +211,7 @@ function MailDetail({ api, id, studentId, member, item, locked }) {
       {current && <p>{mailStatuses[current.status]}</p>}
       {current?.recipients?.length > 0 && <p>Destinatários: {current.recipients.join(', ')}</p>}
       <strong>{current?.message?.subject || message.subject}</strong><p className="smg-preline">{current?.message?.text || message.text}</p>
-      {!locked && current && !['sent', 'simulated', 'expired', 'cancelled', 'disabled', 'unconfigured', 'missing-student', 'paused', 'sending'].includes(current.status) && <ActionForm onAction={() => api.write({ action: 'mail', id, studentId })} onSuccess={(data) => setNotice(data.mail)} successText="Fila de envio atualizada."><ActionButton type="submit">Reprocessar aviso</ActionButton></ActionForm>}
+      {!locked && current && !['sent', 'submitted', 'uncertain', 'simulated', 'expired', 'cancelled', 'disabled', 'unconfigured', 'missing-student', 'paused', 'sending'].includes(current.status) && <ActionForm onAction={() => api.write({ action: 'mail', id, studentId })} onSuccess={(data) => setNotice(data.mail)} successText="Fila de envio atualizada."><ActionButton type="submit">Reprocessar aviso</ActionButton></ActionForm>}
       {current?.status === 'sending' && <button type="button" className="smg-link" onClick={() => { setNotice(null); resource.refresh(); }}>Atualizar envio</button>}
     </div>}
   </div>;

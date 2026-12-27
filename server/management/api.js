@@ -68,11 +68,11 @@ async function readInput(request) {
   return input;
 }
 
-function staffDirectory(root, settings, env) {
-  return { contacts: managementContacts(settings || {}), reserves: settings?.reserves || [], mailReady: mailReady(env), season: root.split('/').at(-1) };
+function staffDirectory(root, settings, env, available = mailReady(env)) {
+  return { contacts: managementContacts(settings || {}), reserves: settings?.reserves || [], mailReady: available, season: root.split('/').at(-1) };
 }
 
-async function readManagement({ target, store, root, technical, user, today, env, profile, workspace, now }) {
+async function readManagement({ target, store, root, technical, user, today, env, profile, workspace, now, mailAvailable }) {
   const section = target.get('section');
   if (['training-assessment', 'training-photo'].includes(section)) {
     return readTrainingAssessment({ target, store, root, technical, user, today, profile, workspace, now });
@@ -93,7 +93,7 @@ async function readManagement({ target, store, root, technical, user, today, env
     const entries = await store.xpHistory(studentId, profile.seasonId);
     return { ranking, xp: Number(student.xp) || 0, records: xpStatement(entries, studentId, profile.seasonId, technical) };
   }
-  if (section === 'directory' && technical) return staffDirectory(root, await store.get(root), env);
+  if (section === 'directory' && technical) return staffDirectory(root, await store.get(root), env, mailAvailable);
   if (section === 'summary' && technical) {
     const entries = await store.list(root + '/members');
     return { members: entries.map((member) => ({
@@ -143,13 +143,13 @@ const studentRecord = async (tx, id, active = false) => {
 };
 
 async function saveDirectory(tx, context, input) {
-  const { env, root, user, now } = context;
+  const { env, root, user, now, mailAvailable } = context;
   const settings = await tx.get(root) || {};
   if (input.action === 'save-contacts') {
     const contacts = managementContacts(input);
-    if (contacts.emailEnabled && !mailReady(env)) throw new ManagementError('Configure o serviço de envio no Cloudflare para ativar os avisos.', 409);
+    if (contacts.emailEnabled && !mailAvailable) throw new ManagementError('Configure o serviço de envio no Cloudflare para ativar os avisos.', 409);
     tx.set(root, { ...settings, ...contacts, updatedBy: user.uid, updatedAt: now });
-    return { directory: staffDirectory(root, { ...settings, ...contacts }, env) };
+    return { directory: staffDirectory(root, { ...settings, ...contacts }, env, mailAvailable) };
   }
   const studentId = assertId(input.studentId);
   const student = await studentRecord(tx, studentId);
@@ -161,7 +161,7 @@ async function saveDirectory(tx, context, input) {
     reserves.push({ studentId, note, ready: input.ready === true });
   }
   tx.set(root, { ...settings, reserves });
-  return { directory: staffDirectory(root, { ...settings, reserves }, env) };
+  return { directory: staffDirectory(root, { ...settings, reserves }, env, mailAvailable) };
 }
 
 async function saveDay(tx, context, input) {
@@ -265,7 +265,7 @@ export async function handleManagementRequest(request, env, dependencies = {}) {
     const technical = user.role === 'admin';
     const season = assertId(url.searchParams.get('season'));
     const root = 'seasonManagement/' + season;
-    const context = { env, root, store, user, technical, now, today };
+    const context = { env, root, store, user, technical, now, today, mailAvailable: dependencies.mailAvailable ?? mailReady(env) };
     if (request.method === 'GET') {
       const scoped = await assertSeason(store, season, technical);
       return json(await readManagement({ ...context, ...scoped, target: url.searchParams }));
