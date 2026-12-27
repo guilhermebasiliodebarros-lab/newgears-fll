@@ -11,7 +11,8 @@ const bytes=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
 const project='gestao-new-gears';
 const authService='https://identitytoolkit.googleapis.com/v1';
 const denied=()=>response({error:'Usuário ou senha incorretos.'},401);
-const unavailable=()=>response({error:'O acesso por usuário está temporariamente indisponível. Tente novamente.'},503);
+const unavailable=()=>response({error:'O acesso por usuário está temporariamente indisponível. Tente novamente.',code:'NG_AUTH_CONNECTION'},503);
+const credentialFailures=new Set(['INVALID_LOGIN_CREDENTIALS','INVALID_PASSWORD','EMAIL_NOT_FOUND','USER_DISABLED','INVALID_EMAIL']);
 
 async function keys(secret){
   const raw=bytes(secret);
@@ -127,7 +128,16 @@ export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=rea
       phase='firebase';
       const result=await callFirebase(fetcher,apiKey,'signInWithPassword',{email,password,returnSecureToken:true});
       if(result.status===429)return response({error:'Muitas tentativas. Aguarde alguns minutos.'},429);
-      if(!result.ok)return denied();
+      if(!result.ok){
+        // Do not misreport a service/configuration outage as a wrong password.
+        // Every account, including unknown aliases, receives the same error for
+        // Firebase credential failures; no identifier or upstream body is logged.
+        const code=await result.json().then(body=>String(body.error?.message||'').split(' : ')[0]).catch(()=>'');
+        if(result.status===400&&credentialFailures.has(code))return denied();
+        if(code==='TOO_MANY_ATTEMPTS_TRY_LATER')return denied();
+        console.warn('New Gears username access provider error',result.status);
+        return unavailable();
+      }
       const verified=await result.json();
       if(!row||verified.localId!==row.uid||normalize(verified.email)!==email)return denied();
       // Firebase SDK completes the supported sign-in on the client; discard the
@@ -156,8 +166,21 @@ export async function handleUsernameAccess(request,env,{fetcher=fetch,verify=rea
       await db.prepare('INSERT INTO registration_window(id,open_until) VALUES (1,?1) ON CONFLICT(id) DO UPDATE SET open_until=excluded.open_until').bind(until).run();
       return response({signupOpen:until>now()});
     }
-    const current=await db.prepare('SELECT username FROM login_aliases WHERE uid=?1').bind(account.uid).first();
-    if(action==='my')return response({username:current?.username||null});
+    const current=await db.prepare('SELECT username,email_cipher FROM login_aliases WHERE uid=?1').bind(account.uid).first();
+    if(action==='my'){
+      // A verified email/password or Google login confirms the same Firebase UID.
+      // Repair a stale/corrupted alias envelope only for its authorized owner.
+      // Never change the username, UID, password or the account's permissions.
+      if(current){
+        let storedEmail=null;try{storedEmail=await unseal(envelope,current.email_cipher,account.uid);}catch{}
+        if(storedEmail!==account.email){
+          if(!await canClaim(fetcher,token,account))return response({error:'O cadastro precisa estar autorizado ou aguardando aprovação após a seleção.'},403);
+          const sealed=await seal(envelope,account.email,account.uid);
+          await db.prepare('UPDATE login_aliases SET email_cipher=?1 WHERE uid=?2 AND username=?3 AND email_cipher=?4').bind(sealed,account.uid,current.username,current.email_cipher).run();
+        }
+      }
+      return response({username:current?.username||null});
+    }
     const alias=normalize(data.username);
     if(!username(alias))return response({error:'Escolha um usuário de 3 a 24 caracteres: letras, números, ponto, traço ou sublinhado.'},400);
     if(!await canClaim(fetcher,token,account))return response({error:'O cadastro precisa estar autorizado ou aguardando aprovação após a seleção.'},403);

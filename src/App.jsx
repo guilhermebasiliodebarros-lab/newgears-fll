@@ -1,6 +1,6 @@
 import { makePublicDisplay, toPublicViewProps } from './utils/publicDisplay';
 import { loadSecuritySession } from './services/securitySession';
-import { usernameAccess, normalizeUsername, validUsername } from './services/usernameAccess';
+import { usernameAccess, normalizeUsername, validUsername, readLoginValues } from './services/usernameAccess';
 import { activateUsername } from './services/usernameActivation';
 import { requestStudentEnrollment } from './services/studentEnrollment';
 import { subscribeStudentTasks } from './services/secureStudentTasks';
@@ -1941,21 +1941,28 @@ function App() {
     setLoginError(""); setLoginInfo("");
     if (loginBusy) return;
     if (FIREBASE_AUTH_ENABLED) {
+        const submitted=readLoginValues(e.currentTarget,activationEmail);
+        if(!submitted.password){setLoginError('Digite sua senha.');return;}
         setLoginBusy(true);
         loginInitiatedRef.current = true;
+        let usernameValidated=false;
         try {
-            const email=activationEmail ? activationEmail.trim().toLowerCase() : (await usernameAccess('login',{username:normalizeUsername(loginUser),password:loginPass})).email;
-            await signInWithEmailAndPassword(auth, email, loginPass);
+            const email=submitted.email || (await usernameAccess('login',{username:submitted.username,password:submitted.password})).email;
+            usernameValidated=!submitted.email;
+            await signInWithEmailAndPassword(auth, email, submitted.password);
             setLoginPass('');
             // A sessão e o papel são obtidos no servidor pelo observador de Firebase Auth.
         } catch (error) {
-            setLoginError(error.code === 'auth/too-many-requests'
+            loginInitiatedRef.current=false;
+            setLoginError(error.status === 429 || error.code === 'auth/too-many-requests'
                 ? 'Muitas tentativas. Aguarde um pouco e tente novamente.'
                 : error.code === 'auth/network-request-failed'
                     ? 'Não foi possível conectar. Confira a internet.'
                     : ['auth/operation-not-allowed', 'auth/unauthorized-domain', 'auth/configuration-not-found'].includes(error.code)
                         ? 'O técnico precisa concluir a configuração do Firebase Authentication.'
-                        : error.code ? 'Usuário ou senha incorretos.' : (error.message || 'Usuário ou senha incorretos.'));
+                        : usernameValidated && ['auth/invalid-credential','auth/wrong-password','auth/invalid-email','auth/user-not-found'].includes(error.code)
+                            ? 'A senha foi validada no acesso por usuário, mas o Firebase não abriu a sessão. Tente novamente ou use Ativar com e-mail e senha.'
+                            : error.code ? 'Usuário ou senha incorretos.' : (error.message || 'Usuário ou senha incorretos.'));
             setLoginPass('');
             setLoginBusy(false);
         }
