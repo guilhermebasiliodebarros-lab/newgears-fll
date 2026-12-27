@@ -1,0 +1,14 @@
+.ng-account-access{display:grid;gap:14px;min-width:0;color:var(--ng-text)}
+.ng-account-access h2{font-size:1.45rem;font-weight:750;margin:5px 0;color:var(--ng-text)}
+.ng-account-access p,.ng-account-access small{font-size:.83rem;line-height:1.5;color:var(--ng-muted);overflow-wrap:anywhere}
+.ng-account-access__identity{display:grid;gap:3px;padding:14px;background:var(--ng-surface-raised);border:1px solid var(--ng-border);border-radius:12px;overflow-wrap:anywhere}
+.ng-account-access__identity span{font-size:.76rem;color:var(--ng-muted)}
+.ng-account-access__identity strong{font-size:1.1rem;color:var(--ng-primary)}
+.ng-account-access__form,.ng-account-access__form label{display:grid;gap:10px;min-width:0}
+.ng-account-access__form label{gap:5px;font-size:.85rem;font-weight:650}
+.ng-account-access__form input{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--ng-border);border-radius:9px;background:var(--ng-field);color:var(--ng-text)}
+.ng-account-access__modes{display:flex;flex-wrap:wrap;gap:6px}
+.ng-account-access__modes button[aria-pressed=true]{background:var(--ng-primary-soft);border-color:var(--ng-primary);color:var(--ng-primary)}
+.ng-account-access .ng-account-access__success{display:flex;gap:8px;align-items:center;padding:12px;border:1px solid var(--ng-success);border-radius:10px;color:var(--ng-success)}
+.ng-account-access__success svg,.ng-account-access .ng-error svg{flex:none}
+.ng-account-access__confirm,.ng-account-access__confirm button,.ng-account-access__form>button{width:100%}

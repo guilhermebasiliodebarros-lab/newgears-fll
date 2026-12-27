@@ -25,6 +25,7 @@ import TeamInventory from './components/TeamInventory';
 import WeeklyCoachSummary from './components/WeeklyCoachSummary';
 import TeamSkills from './components/TeamSkills';
 import LoginScreen from './components/LoginScreen';
+import AccountAccessSettings from './components/AccountAccessSettings';
 import { WorkspaceConnectionNotice, WorkspaceConnectionStatus, WorkspaceMobileNav } from './components/WorkspaceUtilities';
 import TeamLearningGoals from './components/TeamLearningGoals';
 import WorkspaceSearch from './components/WorkspaceSearch';
@@ -6210,6 +6211,7 @@ const handleFileSelect = (e) => {
 
 
 
+          {modal.type === 'accountAccess' && currentUser?.uid && auth.currentUser?.uid===currentUser.uid && <AccountAccessSettings auth={auth} account={auth.currentUser} />}
           {modal.type === 'imageView' && <img src={modal.data} className="w-full h-auto rounded-lg" alt="Evidência" />}
 
           {/* --- MODAL DE RECORTE (CROP) --- */}
@@ -7870,6 +7872,7 @@ const handleFileSelect = (e) => {
           avatar={<GearAvatar student={workspaceProfileStudent || adminProfile} />}
           meta={viewAsStudent ? <><span>{viewAsStudent.xp || 0} XP</span><span>{studentCurrentLevel?.name || 'Equipe'}</span>{viewAsStudent.turma && <span>{viewAsStudent.turma}</span>}</> : <><span>{students.length} alunos</span><span>{activeTeamSeasonName}</span></>}
           onProfile={viewAsStudent ? () => openProfileModal(viewAsStudent) : currentUser?.type === 'admin' ? () => setModal({ type: 'editAdminProfile', data: adminProfile }) : undefined}
+          onAccountAccess={currentUser?.uid && currentUser.uid === auth.currentUser?.uid ? () => setModal({type:'accountAccess',data:null}) : undefined}
           onLogout={handleLogout}
       />
       <div className="newgears-workspace-page" data-workspace-page>

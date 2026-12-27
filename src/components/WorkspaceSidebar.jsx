@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, LogOut, Search, Star, X } from 'lucide-react';
+import { ChevronRight, KeyRound, LogOut, Search, Star, X } from 'lucide-react';
 import { favoritesStorageKey, readWorkspaceFavorites, saveWorkspaceFavorites } from '../utils/workspaceFavorites';
 import { navigationText } from '../utils/workspaceNavigation';
 import './WorkspaceSidebar.css';
@@ -29,7 +29,7 @@ const managementGroups = [
   { label: 'Personalização', ids: ['shop'] },
 ];
 
-export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onClose, profile, avatar, meta, onProfile, onLogout, brand, accountKey = 'session', managementActive = false }) {
+export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onClose, profile, avatar, meta, onProfile, onAccountAccess, onLogout, brand, accountKey = 'session', managementActive = false }) {
   const groups = managementActive ? managementGroups : originalGroups;
   const desktop = useSyncExternalStore(subscribeDesktop, getDesktop);
   const sidebarRef = useRef(null);
@@ -106,6 +106,7 @@ export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onC
         <ChevronRight size={16} aria-hidden="true" />
       </button>
       {meta && <div className="workspace-sidebar__meta">{meta}</div>}
+      {onAccountAccess && <button type="button" className="workspace-sidebar__account" onClick={()=>{onClose();onAccountAccess();}}><KeyRound size={15}/> Acesso e senha</button>}
       <label className="workspace-sidebar__search"><Search size={16} aria-hidden="true" /><span className="sr-only">Filtrar menu de navegação</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Encontrar uma área…" autoComplete="off" />{search && <button type="button" onClick={() => setSearch('')} aria-label="Limpar filtro do menu"><X size={14} /></button>}</label>
       <nav className="workspace-sidebar__nav custom-scrollbar" aria-label="Áreas do sistema">
         {!searchText && <section className="workspace-sidebar__group" aria-label="Favoritos"><h2><Star size={12} />Seus atalhos</h2>{favorites.map((id) => tabs.find((tab) => tab.id === id)).filter(Boolean).map(renderTab)}{!favorites.some((id) => tabs.some((tab) => tab.id === id)) && <p className="workspace-sidebar__hint">Marque uma estrela para fixar uma área aqui.</p>}{favoritesError && <p role="status" className="workspace-sidebar__hint">{favoritesError}</p>}</section>}

@@ -3,6 +3,7 @@ import {runQuickClosingTests} from './quickClosing.test.js';
 import { runRubricRadarTests } from './rubricRadar.test.js';
 import { runEngineeringDecisionsTests, runEngineeringDecisionPersistenceTests } from './engineeringDecisions.test.js';
 import { runWeeklyCoachSummaryTests } from './weeklyCoachSummary.test.js';
+import { runAccountPasswordTests } from './accountPassword.test.js';
 import { runUsernameActivationTests } from './usernameActivation.test.js';
 import { runVisualThemeTests } from './visualTheme.test.js';
 import { runGmailGatewayTests } from './gmailGateway.test.js';
@@ -63,6 +64,7 @@ const suites = [
   { name: 'engineeringDecisionPersistence', run: runEngineeringDecisionPersistenceTests },
   { name: 'weeklyCoachSummary', run: runWeeklyCoachSummaryTests },
   { name: 'usernameActivation', run: runUsernameActivationTests },
+  { name: 'accountPassword', run: runAccountPasswordTests },
   { name: 'seasonRhythm', run: runSeasonRhythmTests },
   { name: 'teamSkills', run: runTeamSkillsTests },
   { name: 'gmailGateway', run: runGmailGatewayTests },
