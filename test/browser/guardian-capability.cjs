@@ -25,6 +25,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.getByRole('button',{name:'Encerrar consulta'}).waitFor();
   assert.equal(await page.locator('input').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.goto(base+'/previa-2027/?familia=demo');
+  await page.getByRole('heading',{name:'Acompanhamento familiar'}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'Alex · Minha jornada na New Gears'}).count(),1);
+  assert.equal(await page.getByText('Demonstração fictícia',{exact:true}).count(),1);
+  assert.equal(await page.locator('input').count(),0);
+  await page.getByRole('button',{name:'Atualizar resumo'}).click();
+  await page.getByRole('heading',{name:'Alex · Minha jornada na New Gears'}).waitFor();
+  await page.getByRole('button',{name:'Encerrar consulta'}).click();
+  await page.getByRole('button',{name:'Reabrir consulta'}).click();
+  await page.getByRole('heading',{name:'Alex · Minha jornada na New Gears'}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   console.log('ok - consulta familiar sem conta, link inválido, sem campos de login/código, mobile');
  }finally{await browser.close();}
