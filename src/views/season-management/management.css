@@ -170,8 +170,8 @@
   background: var(--ng-surface-raised); color: var(--ng-text); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer;
 }
 .smg .smg-button:hover { background: var(--ng-surface-raised); }
-.smg .smg-button--solid { background: var(--ng-primary); border-color: var(--ng-primary); color: var(--ng-primary-ink); }
-.smg .smg-button--solid:hover { background: var(--ng-primary); filter: brightness(1.08); }
+.smg .smg-button--solid { background: var(--ng-action, var(--ng-primary)); border-color: var(--ng-action-border, var(--ng-primary)); color: var(--ng-action-ink, var(--ng-primary-ink)); }
+.smg .smg-button--solid:hover { background: var(--ng-action, var(--ng-primary)); filter: brightness(1.08); }
 .smg .smg-link { background: transparent; padding-inline: 0; border: 0; color: var(--smg-accent); text-decoration: underline; text-underline-offset: 3px; }
 
 .ng-dialog.smg-preview-dialog { width: min(100%, 36rem); padding: clamp(1rem, 4vw, 1.75rem); border-color: var(--smg-edge); background: var(--smg-panel); }
