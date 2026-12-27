@@ -1,4 +1,6 @@
-import { auth } from '../firebase';
+import { auth,db } from '../firebase';
+import {freeReportsEnabled,saveFreeReport,getFreeReportFile,withdrawFreeReport,markFreeReportRead,loadFreeReportExpectations,saveFreeReportExemption} from './keylessWeeklyReports';
+import {doc,getDocFromServer} from 'firebase/firestore';
 
 const baseUrl = (import.meta.env.VITE_REPORTS_API_BASE || '/api/reports').replace(/\/$/, '');
 
@@ -22,14 +24,16 @@ export const loadReminderInbox = () => api('/reminders/inbox');
 export const loadReminderSettings = () => api('/reminders/settings');
 export const saveReminderSettings = (config) => api('/reminders/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) });
 export const loadBackupPrivateData = (scope) => api(`/backup?${new URLSearchParams({ scope })}`);
-export const loadReportExpectations = (seasonId, weekStart) => api(`/expectations?${new URLSearchParams({ seasonId, weekStart })}`);
-export const saveReportExemption = (data) => api('/expectations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-export const deleteWeeklyReport = (id) => api(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
-export const notifyWeeklyReport = (id) => api(`/${encodeURIComponent(id)}/notify`, { method: 'POST' });
-export const markWeeklyReportRead = (id) => api(`/${encodeURIComponent(id)}/read`, { method: 'POST' });
-export const getWeeklyReportFile = (id, download = false) => api(`/${encodeURIComponent(id)}/file${download ? '?download=1' : ''}`);
+export const loadReportExpectations = async (seasonId,weekStart) => await freeReportsEnabled(db,auth.currentUser)?loadFreeReportExpectations({db,account:auth.currentUser,seasonId,weekStart}):api(`/expectations?${new URLSearchParams({seasonId,weekStart})}`);
+export const saveReportExemption = async data => await freeReportsEnabled(db,auth.currentUser)?saveFreeReportExemption({db,account:auth.currentUser,...data}):api('/expectations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+async function localReport(id){try{return (await getDocFromServer(doc(db,'weeklyReports',id))).data()?.storageMode==='firestore-small';}catch{return false;}}
+export const deleteWeeklyReport = async (id) => await localReport(id)?withdrawFreeReport({db,account:auth.currentUser,id}):api(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const notifyWeeklyReport = async (id) => await localReport(id)?{emailStatus:'not_configured',message:'Relatório salvo no sistema. O envio de e-mail dos relatórios ainda não foi configurado.'}:api(`/${encodeURIComponent(id)}/notify`, { method: 'POST' });
+export const markWeeklyReportRead = async (id) => await localReport(id)?markFreeReportRead({db,account:auth.currentUser,id}):api(`/${encodeURIComponent(id)}/read`, { method: 'POST' });
+export const getWeeklyReportFile = async (id,download=false) => await localReport(id)?getFreeReportFile({db,account:auth.currentUser,id}):api(`/${encodeURIComponent(id)}/file${download?'?download=1':''}`);
 
 export async function saveWeeklyReport({ id, details, file, expectedRevision, onProgress = () => {} }) {
+  if(await freeReportsEnabled(db,auth.currentUser)&&(!id||await localReport(id)))return saveFreeReport({db,account:auth.currentUser,id,details,file,expectedRevision,onProgress});
   const token = await authorization();
   const form = new FormData();
   Object.entries(details).forEach(([key, value]) => form.append(key, Array.isArray(value) ? JSON.stringify(value) : value));

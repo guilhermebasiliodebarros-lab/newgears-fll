@@ -1,4 +1,4 @@
-import { doc,getDocFromServer } from 'firebase/firestore';
+import { doc,getDocFromServer,collection,query,where,orderBy,limit,getDocsFromServer } from 'firebase/firestore';
 import { loadSecuritySession } from './securitySession.js';
 import { activeManagementProfile } from '../utils/seasonManagement.js';
 
@@ -13,5 +13,12 @@ export async function readSecureStudentXp({db,account,seasonId}) {
   if(!profile||profile.status==='inactive')throw Error('Seu acesso à equipe não está ativo.');
   const xp=Number(profile.xp);
   if(!Number.isSafeInteger(xp))throw Error('A pontuação precisa ser conferida pelo técnico.');
-  return {xp,records:[],statementReady:false};
+  if(workspace.studentProjectionVersion!==1)return {xp,records:[],statementReady:false};
+  const statement=await getDocsFromServer(query(collection(db,'students',user.studentId,'xpStatements'),
+    where('seasonId','==',seasonId),orderBy('createdAt','desc'),limit(30)));
+  const records=statement.docs.map(item=>{
+    const {amount,source,sourceLabel,createdAt,undone,reason}=item.data();
+    return {id:item.id,amount,source,sourceLabel,createdAt,undone,reason};
+  });
+  return {xp,records,statementReady:true};
 }

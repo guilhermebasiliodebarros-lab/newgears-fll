@@ -8,8 +8,8 @@ const validId = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/
 export const canManageCompetition = (user) => user?.type === 'admin';
 export const competitionSaveError = (error) => error?.code === 'permission-denied' ? 'O servidor recusou o acesso à central. Peça ao técnico para conferir o acesso autenticado e as permissões da equipe. Seu rascunho local foi preservado.' : error?.code === 'unavailable' ? 'Não foi possível confirmar no servidor. Verifique a conexão; o rascunho continua neste dispositivo.' : error?.message || 'Não foi possível salvar o planejamento.';
 
-export function subscribeCompetitionWorkspace({ db, seasonId, onData, onError, store = adapter }) {
-  return store.onSnapshot(store.doc(db, 'competitionWorkspaces', seasonId), (snapshot) => {
+export function subscribeCompetitionWorkspace({ db, seasonId, user, onData, onError, store = adapter }) {
+  return store.onSnapshot(store.doc(db, user?.type==='student'?'studentCompetition':'competitionWorkspaces', seasonId), (snapshot) => {
     try {
       if (!snapshot.exists()) { onData(null); return; }
       const data = snapshot.data();
@@ -25,7 +25,7 @@ export async function saveCompetitionWorkspace({ db, user, seasonId, plan, expec
   const clean = validateCompetitionPlan(plan);
   const ref = store.doc(db, 'competitionWorkspaces', seasonId);
   return store.runTransaction(db, async (transaction) => {
-    await assertActiveSeason(transaction, db, seasonId, store);
+    const workspace=await assertActiveSeason(transaction, db, seasonId, store);
     const previous = (await transaction.get(ref)).data();
     if (previous && previous.seasonId !== seasonId) throw Error('O plano não pertence a esta temporada.');
     if (previous?.mutationId === mutationId && sameValue(previous.plan, clean)) return previous;
@@ -36,6 +36,7 @@ export async function saveCompetitionWorkspace({ db, user, seasonId, plan, expec
     const now = new Date().toISOString();
     const record = { plan: clean, seasonId, revision: (previous?.revision || 0) + 1, mutationId, createdAt: previous?.createdAt || now, updatedAt: now, updatedBy: String(user.uid || user.name || 'Técnico').slice(0, 120) };
     transaction.set(ref, record);
+    if(workspace.studentProjectionVersion===1)transaction.set(store.doc(db,'studentCompetition',seasonId),record);
     return record;
   });
 }

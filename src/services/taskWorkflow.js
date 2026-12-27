@@ -1,6 +1,7 @@
 import { doc, runTransaction } from 'firebase/firestore';
 import { activeManagementProfile } from '../utils/seasonManagement.js';
 import { prepareApprovedTaskXp } from './studentXp.js';
+import { writeStudentXpProjection } from './studentXpProjection.js';
 import { taskParticipants } from '../utils/teamProcesses.js';
 import { assertActiveSeason } from './teamProcesses.js';
 import { prepareTaskGearRewards, validateTaskGearReward } from './taskGearRewards.js';
@@ -31,6 +32,7 @@ export async function changeTaskStage({ db, id, status, expectedStatus, expected
     for (const credit of credits) {
       transaction.update(credit.studentRef, { xp: credit.xp });
       transaction.set(credit.recordRef, credit.entry);
+      writeStudentXpProjection({transaction,store,db,workspace,recordId:credit.recordRef.id,entry:credit.entry});
     }
     transaction.update(ref, { status, ...(credits.length && { xpAwardedAt: now }), completedAt: status === 'done' ? now : null, updatedAt: now,
       ...(grants.studentIds.length ? { gearRewardPaidAt: now, gearRewardPaidStudentIds: grants.studentIds, gearRewardPaidBy: actorId || actor || 'tecnico' } : {}),

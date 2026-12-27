@@ -1,6 +1,6 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, limit, query, runTransaction, where } from 'firebase/firestore';
 import { handleManagementRequest } from '../../server/management/api.js';
-import { isManagementId } from '../utils/seasonManagement.js';
+import { isManagementId,memberConductView } from '../utils/seasonManagement.js';
 import { resolveSecuritySession } from '../utils/securitySession.js';
 
 const firebaseStore = { collection, doc, getDocFromServer, getDocsFromServer, limit, query, runTransaction, where };
@@ -13,9 +13,17 @@ function cleanRecord(record) {
 // These operations run with the signed-in technician's ordinary Firebase token.
 // Firestore, not this JavaScript or localStorage, is the authorization boundary.
 // Never allow the browser to write email delivery jobs or other server-only data.
-export function keylessCoachStore(db, season, store = firebaseStore) {
+export function keylessCoachStore(db, season, store = firebaseStore, { studentStage=false, responseId='' }={}) {
   if (!isManagementId(season)) throw new Error('Temporada inválida.');
   const root = 'seasonManagement/' + season;
+  const memberPath = p => p.startsWith(root+'/members/') && /^[\w-]+$/.test(p.slice((root+'/members/').length));
+  const viewPath = p => p.replace(root+'/members/',root+'/studentConduct/');
+  const responsePath = p => viewPath(p)+'/responses/'+responseId;
+  function withResponse(record,id,response){
+    if(!record || typeof response?.text!=='string')return record;
+    const {text,by,byId,at}=response;
+    return {...record,occurrences:record.occurrences.map(item=>item.id===id?{...item,response:{text,by,byId,at}}:item)};
+  }
   const isDoc = p => p === root || p === 'settings/workspace_season' || p === 'teamSeasons/' + season
     || /^students\/[\w-]+$/.test(p)
     || (p.startsWith(root + '/') && /^(members\/[\w-]+|days\/[\w-]+|trainingAssessments\/[\w-]+(\/photos\/(first|second))?)$/.test(p.slice(root.length + 1)));
@@ -28,7 +36,14 @@ export function keylessCoachStore(db, season, store = firebaseStore) {
     return result.docs.map(value);
   };
   return {
-    get: async path => value(await store.getDocFromServer(checkDoc(path))),
+    get: async path => {
+      let record=value(await store.getDocFromServer(checkDoc(path)));
+      if(studentStage&&memberPath(path)&&record){
+        const rows=await store.getDocsFromServer(store.collection(db,viewPath(path),'responses'));
+        for(const response of rows.docs)record=withResponse(record,response.id,response.data());
+      }
+      return record;
+    },
     list: path => readList(path),
     assessments: (path, from, through) => {
       if(path!==root) throw new Error('Temporada inválida.');
@@ -46,10 +61,22 @@ export function keylessCoachStore(db, season, store = firebaseStore) {
       return store.runTransaction(db, async transaction => {
         const writes=[];
         const tx = {
-          get: async path => value(await transaction.get(checkDoc(path))),
+          get: async path => {
+            let record=value(await transaction.get(checkDoc(path)));
+            if(studentStage&&memberPath(path)&&record&&isManagementId(responseId)){
+              const response=await transaction.get(store.doc(db,responsePath(path)));
+              record=withResponse(record,responseId,response.data());
+            }
+            return record;
+          },
           set(path, record, merge=false) {
             if(!isDoc(path)||path==='teamSeasons/'+season||path.endsWith('/photos/first')||path.endsWith('/photos/second')) throw new Error('Alteração privada indisponível.');
             writes.push({ref: checkDoc(path),data:cleanRecord(record),merge});
+            if(studentStage&&memberPath(path)){
+              const view=JSON.parse(JSON.stringify(memberConductView(record,false)));
+              view.pendingIds=view.occurrences.filter(item=>item.status==='pending').map(item=>item.id);
+              writes.push({ref:store.doc(db,viewPath(path)),data:view,merge:false});
+            }
           },
         };
         // Preserve the existing API's transactional contract: all reads before writes.
@@ -74,7 +101,7 @@ export function createKeylessCoachManagement({ db, getAccount, seasonId, store =
     if(user.role!=='admin'||user.studentId) throw new Error('Apenas o técnico responsável pode acessar esta gestão.');
     return user;
   };
-  const firestore=keylessCoachStore(db,seasonId,store);
+
   let availability, checkedAt=0;
   async function mailStatus(){
     if(!gmail)return {configured:false};
@@ -86,6 +113,11 @@ export function createKeylessCoachManagement({ db, getAccount, seasonId, store =
   async function call(target, input){
     // Validate the real session again on every operation, before touching private records.
     const user=await authenticate();
+    const cycle=(await store.getDocFromServer(store.doc(db,'settings/workspace_season'))).data();
+    const firestore=keylessCoachStore(db,seasonId,store,{
+      studentStage:cycle?.studentProjectionVersion===1&&cycle.activeSeasonId===seasonId,
+      responseId:['confirm','void'].includes(input?.action)?input.id:''
+    });
     if(target.section==='gmail-status'){
       checkedAt=0;return mailStatus();
     }

@@ -27,7 +27,7 @@ try {
     await setDoc(doc(db,'weeklyReportMembers',uid),m);
     if(id) await setDoc(doc(db,'students',id),{name:'Fake '+id,status:id==='off'?'inactive':'active',xp:0});
   }
-  await setDoc(doc(db,'settings','workspace_season'),{activeSeasonId:seasonId,managementProfile:{version:1,seasonId,startDate:'2027-02-01'}});
+  await setDoc(doc(db,'settings','workspace_season'),{activeSeasonId:seasonId,managementProfile:{version:1,seasonId,startDate:'2027-02-01'},...(process.env.NEWGEARS_STUDENT_STAGE==='1'?{studentProjectionVersion:1}:{})});
   await setDoc(doc(db,'tasks','test'),task);
   await setDoc(doc(db,'weeklyReportMembers','legacy-only'),{email:'legacy-only@example.invalid',name:'Fake',active:true,role:'admin',studentId:''});
   await setDoc(doc(db,'securityVerifiedMembers','mismatch'),{email:'mismatch@example.invalid',name:'Fake',active:true,role:'admin',studentId:''});

@@ -1,6 +1,8 @@
 import { makePublicDisplay, toPublicViewProps } from './utils/publicDisplay';
 import { loadSecuritySession } from './services/securitySession';
+import { requestStudentEnrollment } from './services/studentEnrollment';
 import { subscribeStudentTasks } from './services/secureStudentTasks';
+import { subscribeStudentAgenda,syncStudentAgenda } from './services/secureStudentAgenda';
 import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, setDoc, collectionGroup, orderBy, limit, writeBatch, runTransaction } from "firebase/firestore";
@@ -958,6 +960,7 @@ function App() {
   // === TODOS OS ESTADOS (HOOKS) ===
   const [currentUser, setCurrentUser] = useState(() => FIREBASE_AUTH_ENABLED ? null : readStoredUser());
   const [loginUser, setLoginUser] = useState("");
+  const [pendingEnrollment,setPendingEnrollment]=useState(null);
   const [loginPass, setLoginPass] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(FIREBASE_AUTH_ENABLED);
@@ -985,12 +988,13 @@ function App() {
         window.location.reload();
         return;
       }
-      if (!account) { setLoginBusy(false); return; }
+      if (!account) { setPendingEnrollment(null); setLoginBusy(false); return; }
       setLoginBusy(true);
       try {
         const { user } = await loadSecuritySession(db, account);
         if (!mounted || attempt !== generation || auth.currentUser?.uid !== user.uid) return;
         validatedUid = user.uid;
+        setPendingEnrollment(null);
         const student = user.role === 'student' ? { id: user.studentId, name: user.name, email: user.email } : null;
         const session = { type: user.role, uid: user.uid, name: user.name, email: user.email, studentId: user.studentId, ...(student ? { data: student } : {}) };
         setCurrentUser(session); setIsAdmin(user.role === 'admin'); setViewAsStudent(student);
@@ -1005,7 +1009,10 @@ function App() {
           setLoginInfo('Se você é o técnico, entre com Google ou use a verificação de e-mail.');
         }
         loginInitiatedRef.current = false;
-        await signOut(auth).catch(() => {});
+        if(account.emailVerified===true){
+          setPendingEnrollment({email:account.email,name:account.displayName||''});
+          setLoginError('Conta autenticada, mas ainda não autorizada para a equipe.');
+        }else{await signOut(auth).catch(()=>{});}
       } finally {
         if (mounted && attempt === generation) setLoginBusy(false);
       }
@@ -2447,7 +2454,13 @@ function App() {
         onError:error=>reportClientIssue(error,{area:'student-task-scope'}),
       }) : () => {})
       : listenToSeasonCollection('tasks', setTasks, normalizeTaskRecord);
-    const unsubscribeEvents = studentSession ? () => {} : listenToSeasonCollection('events', setEvents, normalizeEventRecord);
+    const unsubscribeEvents = studentSession
+      ? (seasonLifecycleReady && activeTeamSeasonId ? subscribeStudentAgenda({db,seasonId:activeTeamSeasonId,onData:setEvents,onError:error=>reportClientIssue(error,{area:'student-agenda'})}) : () => {})
+      : onSnapshot(seasonLifecycleReady&&activeTeamSeasonId?query(collection(db,'events'),where('seasonId','==',activeTeamSeasonId)):collection(db,'events'),snapshot=>{
+        const records=snapshot.docs.map(item=>normalizeEventRecord({...item.data(),id:item.id}));
+        setEvents(records);
+        if(!snapshot.metadata.fromCache&&currentUser?.type==='admin'&&activeTeamSeasonId)void syncStudentAgenda({db,seasonId:activeTeamSeasonId,events:records}).catch(error=>reportClientIssue(error,{area:'student-agenda-sync'}));
+      },error=>reportClientIssue(error,{area:'events'}));
     const unsubscribeAttendance = studentSession ? () => {} : listenToSeasonCollection('attendanceSessions', setAttendanceSessions);
     const unsubscribeRotations = studentSession ? () => {} : listenToSeasonCollection('rotationApplications', setRotationApplications);
     return () => {
@@ -7528,7 +7541,9 @@ const handleFileSelect = (e) => {
 
   if (!currentUser) {
       return (
-          <LoginScreen emailAccess={FIREBASE_AUTH_ENABLED} username={loginUser} password={loginPass} onUsernameChange={setLoginUser} onPasswordChange={setLoginPass} onSubmit={handleLogin} busy={loginBusy} error={loginError} info={loginInfo} onGoogleSignIn={handleGoogleLogin} onPasswordRecovery={handlePasswordRecovery} onPublicView={openPublicMode} theme={visualTheme} onToggleTheme={toggleVisualTheme} />
+          <LoginScreen key={pendingEnrollment?.email||'login'} emailAccess={FIREBASE_AUTH_ENABLED} username={loginUser} password={loginPass} onUsernameChange={setLoginUser} onPasswordChange={setLoginPass} onSubmit={handleLogin} busy={loginBusy} error={loginError} info={loginInfo} onGoogleSignIn={handleGoogleLogin} onPasswordRecovery={handlePasswordRecovery} onPublicView={openPublicMode} theme={visualTheme} onToggleTheme={toggleVisualTheme} pendingEnrollment={pendingEnrollment}
+            onRequestEnrollment={async name=>{const state=await requestStudentEnrollment({db,account:auth.currentUser,name});setLoginInfo(state==='approved'?'A solicitação já foi aprovada. Saia e entre novamente.':'Solicitação registrada. Aguarde a validação após a seletiva.');}}
+            onCancelEnrollment={()=>signOut(auth)} />
       )
   }
 

@@ -1,5 +1,85 @@
-{"indexes":[
- {"collectionGroup":"tasks","queryScope":"COLLECTION","fields":[{"fieldPath":"seasonId","order":"ASCENDING"},{"fieldPath":"participants","arrayConfig":"CONTAINS"}]},
- {"collectionGroup":"tasks","queryScope":"COLLECTION","fields":[{"fieldPath":"seasonId","order":"ASCENDING"},{"fieldPath":"createdById","order":"ASCENDING"}]},
- {"collectionGroup":"tasks","queryScope":"COLLECTION","fields":[{"fieldPath":"seasonId","order":"ASCENDING"},{"fieldPath":"assigneeId","order":"ASCENDING"}]}
-],"fieldOverrides":[]}
+{
+  "indexes": [
+    {
+      "collectionGroup": "tasks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "seasonId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "participants",
+          "arrayConfig": "CONTAINS"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tasks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "seasonId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdById",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tasks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "seasonId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "assigneeId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "xpStatements",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "seasonId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "weeklyReports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "studentId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "weeklyReportDocuments",
+      "fieldPath": "data",
+      "indexes": []
+    }
+  ]
+}

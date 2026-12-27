@@ -36,12 +36,28 @@ const localOrigins=new Set([base,'http://127.0.0.1:9099','http://127.0.0.1:8182'
    assert.equal(await page.getByText('Fake private note',{exact:true}).count(),0);
    console.log('PASS actual Kanban view with scoped tasks');
    await page.getByRole('button',{name:'Meu XP',exact:true}).first().click();
-   await page.getByText('Seu saldo está disponível. O extrato detalhado ainda precisa ser habilitado pelo técnico.').waitFor({timeout:30000});
+   if(process.env.NEWGEARS_STUDENT_STAGE==='1')await page.getByRole('heading',{name:'Extrato de XP'}).waitFor({timeout:30000});
+   else await page.getByText('Seu saldo está disponível. O extrato detalhado ainda precisa ser habilitado pelo técnico.').waitFor({timeout:30000});
    await page.getByText('99 XP',{exact:true}).first().waitFor({timeout:30000});
    console.log('PASS actual personal XP panel');
    await page.getByRole('button',{name:'Loja New Gears',exact:true}).first().click();
    await page.getByLabel('Saldo de 40 Gears').waitFor({timeout:30000});
    console.log('PASS actual private Gears wallet');
+   if(process.env.NEWGEARS_STUDENT_STAGE==='1'){
+     await page.getByRole('button',{name:'Relatórios Semanais',exact:true}).first().click();
+     await page.getByText('Fake visible report',{exact:true}).waitFor({timeout:30000});
+     assert.equal(await page.getByText('Fake updated report',{exact:true}).count(),0);
+     console.log('PASS private weekly reports interface');
+     await page.getByRole('button',{name:'Convivência',exact:true}).first().click();
+     await page.getByRole('heading',{name:'Meus combinados'}).waitFor({timeout:30000});
+     assert.equal(await page.getByText('Fictitious observed incident.',{exact:true}).count(),0);
+     console.log('PASS isolated conduct interface');
+     await page.getByRole('button',{name:'Agenda',exact:true}).first().click();
+     await page.getByText('Fake team agenda',{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
+     await page.getByRole('button',{name:'Central de competição',exact:true}).first().click();
+     await page.getByText('Fake team competition',{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
+     console.log('PASS actual agenda and competition views');
+   }
    await page.getByRole('button',{name:'Sair',exact:true}).first().click();
    await page.getByLabel('Seu e-mail').waitFor({timeout:30000});
    assert.equal(await page.getByText('99 XP',{exact:true}).count(),0);

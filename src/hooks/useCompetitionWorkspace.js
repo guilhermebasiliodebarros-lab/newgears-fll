@@ -10,7 +10,7 @@ export default function useCompetitionWorkspace({ db, user, seasonId }) {
   useEffect(() => {
     if (!active) return;
     let mounted = true;
-    const unsubscribe = subscribeCompetitionWorkspace({ db, seasonId,
+    const unsubscribe = subscribeCompetitionWorkspace({ db, seasonId,user,
       onData: (record) => { if (mounted) setSnapshot({ scope, record, ready: true, error: null }); },
       onError: (error) => { if (mounted) setSnapshot((previous) => ({ ...(previous.scope === scope ? previous : {}), scope, ready: true, error })); },
     });

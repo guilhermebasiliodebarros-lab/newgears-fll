@@ -4,8 +4,11 @@ import LogoNewGears from './LogoNewGears';
 import RoboticsFieldIllustration from './RoboticsFieldIllustration';
 import './LoginScreen.css';
 
-export default function LoginScreen({ emailAccess, username, password, onUsernameChange, onPasswordChange, onSubmit, busy, error, info, onGoogleSignIn, onPasswordRecovery, onPublicView, theme, onToggleTheme }) {
+export default function LoginScreen({ emailAccess, username, password, onUsernameChange, onPasswordChange, onSubmit, busy, error, info, onGoogleSignIn, onPasswordRecovery, onPublicView, theme, onToggleTheme,pendingEnrollment,onRequestEnrollment,onCancelEnrollment }) {
   const [showPassword, setShowPassword] = useState(false);
+  const [enrollmentName,setEnrollmentName]=useState(null);
+  const [enrollmentError,setEnrollmentError]=useState('');
+  const [enrollmentBusy,setEnrollmentBusy]=useState(false);
   return <main className="newgears-login-shell ng-entry">
     <a className="ng-entry__skip" href="#team-access">Ir para o acesso da equipe</a>
     <header className="ng-entry__header">
@@ -24,16 +27,23 @@ export default function LoginScreen({ emailAccess, username, password, onUsernam
         <p className="ng-entry__eyebrow">ÁREA DA EQUIPE</p>
         <h2 id="access-title">Bom ter você na base.</h2>
         <p className="ng-access__intro">Seu próximo desafio começa aqui. Vamos nessa?</p>
-        <form onSubmit={onSubmit} aria-busy={busy}>
+        {pendingEnrollment ? <form onSubmit={async event=>{event.preventDefault();setEnrollmentBusy(true);setEnrollmentError('');try{await onRequestEnrollment(enrollmentName??pendingEnrollment.name);}catch(issue){setEnrollmentError(issue.message);}finally{setEnrollmentBusy(false);}}}>
+          <p className="ng-access__help">Conta verificada: {pendingEnrollment.email}</p>
+          <label htmlFor="enrollment-name">Nome completo</label>
+          <input id="enrollment-name" className="newgears-login-input" value={enrollmentName??pendingEnrollment.name} onChange={event=>setEnrollmentName(event.target.value)} required minLength={3} maxLength={120} />
+          {enrollmentError&&<p role="alert" className="ng-access__error">{enrollmentError}</p>}
+          <button className="newgears-login-button" disabled={enrollmentBusy} type="submit">Solicitar acesso à equipe</button>
+          <button className="text-sm text-cyan-200 underline" type="button" onClick={onCancelEnrollment}>Trocar de conta</button>
+        </form> : <form onSubmit={onSubmit} aria-busy={busy}>
           <label htmlFor="team-username">{emailAccess ? 'Seu e-mail' : 'Seu usuário'}</label>
           <div className="ng-access__field"><UserRound size={18} aria-hidden="true" /><input id="team-username" name="username" className="newgears-login-input" type={emailAccess ? 'email' : 'text'} value={username} onChange={(event) => onUsernameChange(event.target.value)} placeholder={emailAccess ? 'seu@email.com' : 'Ex.: ana.fll'} disabled={busy} required autoComplete="username" autoCapitalize="none" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-error' : undefined} /></div>
           <label htmlFor="team-password">Sua senha</label>
           <div className="ng-access__field"><LockKeyhole size={18} aria-hidden="true" /><input id="team-password" name="password" className="newgears-login-input" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => onPasswordChange(event.target.value)} placeholder="Digite sua senha" disabled={busy} required autoComplete="current-password" aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-error' : undefined} /><button type="button" className="ng-access__reveal" disabled={busy} onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
           {error && <p id="team-login-error" className="ng-access__error" role="alert">{error}</p>}
           <button type="submit" className="newgears-login-button ng-access__submit" disabled={busy}>{busy ? <><Loader2 size={18} className="animate-spin" />Validando acesso…</> : <>Entrar na base<ArrowRight size={18} /></>}</button>
-        </form>
+        </form>}
         {info && <p className="ng-access__help" role="status">{info}</p>}
-        {emailAccess && <div className="mt-3 grid gap-2">
+        {emailAccess && !pendingEnrollment && <div className="mt-3 grid gap-2">
           <button type="button" disabled={busy} onClick={onGoogleSignIn} className="rounded-xl border border-white/20 p-3 text-sm font-semibold">Entrar com Google</button>
           <button type="button" disabled={busy} onClick={onPasswordRecovery} className="text-sm text-cyan-200 underline">Esqueci minha senha</button>
         </div>}

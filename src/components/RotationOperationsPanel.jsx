@@ -1,3 +1,4 @@
+import StudentEnrollmentQueue from './StudentEnrollmentQueue.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import StudentAccessDialog from './StudentAccessDialog';
@@ -619,6 +620,7 @@ export const StudentManagementPanel = ({
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
+      {canManage&&<StudentEnrollmentQueue students={students} />}
       <section className="relative overflow-hidden rounded-[32px] border border-white/10 bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_32%),linear-gradient(135deg,rgba(13,17,28,0.98),rgba(11,12,20,0.98))] p-5 shadow-[0_25px_70px_rgba(0,0,0,0.28)] md:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

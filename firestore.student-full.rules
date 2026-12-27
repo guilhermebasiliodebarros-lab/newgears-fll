@@ -1,0 +1,1095 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Etapa de gestao tecnica, com acesso identificado e aluno somente leitura.
+    // securityVerifiedMembers/{uid}: email (string), active (bool), role ('admin'|'student'),
+    // studentId (string, vazio para técnico). Criado pelo operador no Console após bloqueio.
+    function approved() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified==true
+        && exists(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.active == true
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.email.lower() == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.role in ['admin', 'student']
+        && exists(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.active == true
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.role
+          == get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.role
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.email.lower()
+          == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data.get('studentId','')
+          == get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.get('studentId','');
+    }
+    function verifiedCoachMembership() {
+      let v = get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data;
+      let o = get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data;
+      let email = request.auth.token.email.lower();
+      return v.active==true && o.active==true && v.role=='admin' && o.role=='admin'
+        && v.email.lower()==email && o.email.lower()==email
+        && v.get('studentId','')==o.get('studentId','');
+    }
+    function coach() {
+      return request.auth!=null && request.auth.token.email is string
+        && request.auth.token.email_verified==true && verifiedCoachMembership();
+    }
+    function studentId() {
+      return get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data.studentId;
+    }
+    function matchingStudent(id) {
+      let v=get(/databases/$(database)/documents/securityVerifiedMembers/$(request.auth.uid)).data;
+      let o=get(/databases/$(database)/documents/weeklyReportMembers/$(request.auth.uid)).data;
+      let email=request.auth.token.email.lower();
+      return v.active==true && o.active==true && v.role=='student' && o.role=='student'
+        && v.email.lower()==email && o.email.lower()==email
+        && v.studentId==id && o.studentId==id
+        && get(/databases/$(database)/documents/students/$(id)).data.get('status','active')=='active';
+    }
+    function ownActiveStudent(id) {
+      return request.auth!=null && request.auth.token.email is string
+        && request.auth.token.email_verified==true && matchingStudent(id);
+    }
+    function approvedStudent() {
+      return request.auth!=null && request.auth.token.email_verified==true && ownActiveStudent(studentId());
+    }
+    match /securityVerifiedMembers/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified==true && request.auth.token.email is string
+        && resource.data.email.lower() == request.auth.token.email.lower()
+        && resource.data.active == true;
+      allow list, write: if false;
+    }
+    match /weeklyReportMembers/{uid} {
+      allow get: if approved() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /students/{id} {
+      allow read: if coach() || ownActiveStudent(id);
+      allow write: if false;
+      match /logbook/{entry} {
+        allow read: if coach() || ownActiveStudent(id);
+        allow write: if false;
+      }
+    }
+    match /studentGearProfiles/{id} {
+      allow read: if coach() || ownActiveStudent(id);
+      allow write: if false;
+      match /{path=**} { allow read: if coach() || ownActiveStudent(id); allow write: if false; }
+    }
+    match /xpRecords/{entry} {
+      // Extrato bruto pode conter justificativas privadas. Alunos usam apenas a projecao autorizada.
+      allow read: if coach();
+      allow write: if false;
+    }
+    match /xpLossRecords/{entry} {
+      allow read: if coach();
+      allow write: if false;
+    }
+    match /weeklyReportReads/{uid}/reports/{id} {
+      allow read: if approved() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // Demais coleções do cliente: técnico aprovado, somente leitura.
+    // Não inclui ACL, credenciais administrativas, dados confidenciais da API, nem coleções novas por padrão.
+    match /{name}/{id} {
+      allow read: if name in [
+        'activityLogs','attachments','attendanceSessions','codeSnippets',
+        'competitionWorkspaces','dailyMoods','decisionMatrix','events','expertContacts','experts',
+        'finalSprintAssignments','finalSprintEvaluations','finalSprintSelectionScores','finalSprintTournamentDrafts',
+        'gearHistoryMigrations','gearPurchaseResets','giroAnswerFeedback','giroKnowledgeMaterials',
+        'leaderPenaltyRequests','missions','outreach','pitstop_records','project','prototypeIterations',
+        'publicGalleryPhotos','robotTrajectories','robotVersions','rotationApplications','rounds','score_history',
+        'strategies','studentGearRefunds','studentGearRewards','tasks','teamSeasons','weeklyReports','weeklyReportRecipients','compliments'
+      ] && coach();
+      allow write: if false;
+    }
+    match /settings/{id} {
+      allow get: if id in ['admin_profile','workspace_season','team_stats','weekly_missions','rubric_innovation','rubric_robot_design','public_showcase'] && coach();
+      allow list, write: if false;
+    }
+    // Exposição interna de diretório estritamente limitada a cinco campos.
+    function validDirectory(id, data) {
+      return data.keys().hasOnly(['id','name','specialty','station','status'])
+        && data.id==id && data.name is string && data.name.size()>0 && data.name.size()<=120
+        && data.specialty is string && data.specialty.size()<=120
+        && data.station is string && data.station.size()<=120
+        && data.status in ['active','inactive'];
+    }
+    match /securityTeamDirectory/{id} {
+      allow read: if coach() || (approved() && ownActiveStudent(studentId()) && resource.data.status=='active');
+      allow create, update: if coach() && validDirectory(id,request.resource.data);
+      allow delete: if false;
+    }
+    // Gestao tecnica: somente o perfil verificado. Alunos continuam no piloto.
+    function profileFields() {
+      return ['name','turma','specialty','username','avatarImage','status','xp','totalClasses','attendedClasses','station','submission','badges','englishChallengeUnlocked','joinedAt','schoolGrades','xpLossNotifications','badgeAchievements','badgeRevisions','archivedAt','archivedBy','reactivatedAt','rotationApplicationId','gearWorkshop','gearAppearance'];
+    }
+    match /students/{id} {
+      allow create: if coach() && request.resource.data.keys().hasOnly(profileFields())
+        && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=120
+        && request.resource.data.get('xp',0)==0 && request.resource.data.get('status','active') in ['active','inactive'];
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileFields());
+    }
+
+    match /{name}/{id} {
+      allow create, update: if name in ['tasks','events','attachments','attendanceSessions','codeSnippets','decisionMatrix','expertContacts','experts','finalSprintAssignments','finalSprintEvaluations','finalSprintSelectionScores','finalSprintTournamentDrafts','leaderPenaltyRequests','missions','outreach','pitstop_records','project','prototypeIterations','publicGalleryPhotos','robotVersions','rotationApplications','rounds','score_history','strategies','teamSeasons','compliments'] && coach();
+      allow delete: if name in ['tasks','events','attachments','codeSnippets','decisionMatrix','expertContacts','experts','missions','outreach','pitstop_records','prototypeIterations','publicGalleryPhotos','robotVersions','rounds','score_history','strategies','compliments'] && coach();
+    }
+    match /settings/{id} {
+      allow create, update: if id in ['workspace_season','team_stats','weekly_missions','rubric_innovation','rubric_robot_design','public_showcase'] && coach();
+    }
+    match /settings/admin_profile {
+      allow create: if coach() && request.resource.data.keys().hasOnly(['name','avatarImage','specialty']);
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','avatarImage','specialty']);
+    }
+    match /xpRecords/{id} {
+      allow create: if coach() && request.resource.data.amount is int && request.resource.data.studentId is string && request.resource.data.seasonId is string;
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['undoneAt','undoneBy','seasonId']);
+    }
+    match /xpLossRecords/{id} {
+      allow create: if coach() && request.resource.data.amount is int && request.resource.data.amount<0 && request.resource.data.studentId is string && request.resource.data.seasonId is string;
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['undoneAt','undoneBy','seasonId']);
+    }
+    match /activityLogs/{id} {
+      allow create: if coach();
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seasonId']);
+    }
+    match /dailyMoods/{id} {
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seasonId']);
+    }
+    match /{parent=**}/logbook/{entry} {
+      allow read: if coach();
+      allow update: if coach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seasonId']);
+    }
+    match /teamSeasons/{id}/students/{student} {
+      allow read, create, update: if coach();
+    }
+    match /teamSeasons/{id}/workspace/{item} {
+      allow read, create, update: if coach();
+    }
+    function str(v,max) { return v is string && v.size()<=max; }
+    function safeUrl(v) {
+      return str(v,1000) && (v=='' || v.matches('https://[^@\\s]+'));
+    }
+    function validPublicDisplay(d) {
+      return d.keys().hasOnly(['published','projectTitle','projectDescription','projectImpact','tournamentName','tournamentTarget','innovationUrl','socialUrl','socialLabel'])
+        && d.published is bool && str(d.projectTitle,120) && str(d.projectDescription,1200) && str(d.projectImpact,600)
+        && str(d.tournamentName,120) && str(d.tournamentTarget,40) && safeUrl(d.innovationUrl) && safeUrl(d.socialUrl) && str(d.socialLabel,60);
+    }
+    match /publicTeamDisplay/current {
+      allow get: if coach() || (resource.data.published==true && validPublicDisplay(resource.data));
+      allow create, update: if coach() && validPublicDisplay(request.resource.data);
+      allow list, delete: if false;
+    }
+    // Gestao privada, sem chave administrativa no servidor.
+    // Apenas a conta tecnica identificada pode consultar estes registros.
+    // Alunos nao leem documentos brutos de ocorrencias, fotos ou lista de emails.
+    function activeManagementSeason(season) {
+      let d = get(/databases/$(database)/documents/settings/workspace_season).data;
+      return d.activeSeasonId==season && d.managementProfile.version==1
+        && d.managementProfile.seasonId==season && d.get('transitionLock',null)==null;
+    }
+    function readableManagementSeason(season) {
+      let d = get(/databases/$(database)/documents/settings/workspace_season).data;
+      return (d.activeSeasonId==season && d.managementProfile.version==1 && d.managementProfile.seasonId==season)
+        || (exists(/databases/$(database)/documents/teamSeasons/$(season))
+          && get(/databases/$(database)/documents/teamSeasons/$(season)).data.status=='archived'
+          && get(/databases/$(database)/documents/teamSeasons/$(season)).data.managementProfile.version==1);
+    }
+    function privateSettingsFields() { return ['coachEmail','managementEmails','emailEnabled','reserves','updatedBy','updatedAt']; }
+    function validPrivateSettings(d) {
+      return str(d.get('coachEmail',''),254) && d.get('managementEmails',[]) is list && d.get('managementEmails',[]).size()<=5
+        && d.get('reserves',[]) is list && d.get('reserves',[]).size()<=30 && d.get('emailEnabled',false) is bool;
+    }
+    function validConduct(d) {
+      return d.keys().hasOnly(['email','occurrences','cases']) && str(d.email,254)
+        && d.occurrences is list && d.occurrences.size()<=200 && d.cases is list && d.cases.size()<=200;
+    }
+    match /seasonManagement/{season} {
+      allow get: if coach() && readableManagementSeason(season);
+      allow create: if coach() && activeManagementSeason(season) && request.resource.data.keys().hasOnly(privateSettingsFields())
+        && validPrivateSettings(request.resource.data);
+      allow update: if coach() && activeManagementSeason(season) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(privateSettingsFields())
+        && validPrivateSettings(request.resource.data);
+      allow list, delete: if false;
+      match /members/{id} {
+        allow read: if coach() && readableManagementSeason(season);
+        allow create, update: if coach() && activeManagementSeason(season)
+          && exists(/databases/$(database)/documents/students/$(id)) && validConduct(request.resource.data);
+        allow delete: if false;
+      }
+      match /days/{id} {
+        allow read: if coach() && readableManagementSeason(season);
+        allow update: if coach() && activeManagementSeason(season)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['help','studentName'])
+          && request.resource.data.help.keys().hasOnly(['message','at','response','answeredAt'])
+          && request.resource.data.help.message==resource.data.help.message && request.resource.data.help.at==resource.data.help.at
+          && str(request.resource.data.help.response,300) && str(request.resource.data.help.answeredAt,60);
+        allow create, delete: if false;
+      }
+      match /trainingAssessments/{id} {
+        allow read: if coach() && readableManagementSeason(season);
+        allow update: if coach() && activeManagementSeason(season)
+          && resource.data.get('presentation',null)!=null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['presentedAt','review'])
+          && str(request.resource.data.get('presentedAt',''),60)
+          && (request.resource.data.get('review',null)==null || (request.resource.data.review.keys().hasOnly(['question','explanation','decision','at'])
+            && str(request.resource.data.review.question,400) && str(request.resource.data.review.explanation,500)
+            && request.resource.data.review.decision in ['validated','retry'] && str(request.resource.data.review.at,60)));
+        allow create, delete: if false;
+        match /photos/{block} {
+          allow get: if coach() && readableManagementSeason(season) && block in ['first','second'];
+          allow list, write: if false;
+        }
+      }
+    }
+
+    // Proposed coach-only Gears grants. Never grants student wallet writes.
+    // Existing account ownership, equipment, contribution and refund history
+    // stay unchanged; a balance increment must have a new immutable receipt.
+    function gearBefore(studentId) {
+      let previous = exists(/databases/$(database)/documents/studentGearProfiles/$(studentId))
+        ? get(/databases/$(database)/documents/studentGearProfiles/$(studentId)).data : {};
+      let equipped = previous.get('equipped', {});
+      let defaults = ['skin-nebula', 'frame-none', 'accessory-none', 'title-team', 'room-base', 'bench-base', 'light-base', 'decor-base', 'animation-default'];
+      // Normalize older wallets without charging for the starter workshop.
+      return previous.keys().hasAll(['balance','earned','spent','refundCount','refundableItems','owned','equipped','rewardDay','rewardDayIndex','dayEarned','dayCounts','growthPoints','contributionCounts']) ? previous : {'balance': previous.get('balance', 40), 'earned': previous.get('earned', 40), 'spent': previous.get('spent', 0),
+           'refundCount': previous.get('refundCount', 0),
+           'refundableItems': previous.get('refundableItems', previous.get('spent', 0) > 0 ? previous.get('owned', []).removeAll(defaults) : []),
+           'owned': defaults.concat(previous.get('owned', []).removeAll(defaults)),
+           'equipped': equipped.keys().hasAny(['accessories']) ? equipped : {'skin': equipped.get('skin', 'skin-nebula'),
+             'frame': equipped.get('frame', 'frame-none'),
+             'accessory': equipped.get('accessory', 'accessory-none'),
+             'title': equipped.get('title', 'title-team'),
+             'room': equipped.get('room', 'room-base'),
+             'bench': equipped.get('bench', 'bench-base'),
+             'light': equipped.get('light', 'light-base'),
+             'decor': equipped.get('decor', 'decor-base'),
+             'animation': equipped.get('animation', 'animation-default')},
+           'rewardDay': previous.get('rewardDay', ''), 'rewardDayIndex': previous.get('rewardDayIndex', -1),
+           'dayEarned': previous.get('dayEarned', 0), 'dayCounts': previous.get('dayCounts', {}),
+           'growthPoints': previous.get('growthPoints', 0), 'contributionCounts': previous.get('contributionCounts', {})};
+    }
+
+    function grantSeason(season) {
+      let settings = get(/databases/$(database)/documents/settings/workspace_season).data;
+      return season is string && settings.get('activeSeasonId','legacy') == season
+        && settings.get('transitionLock',null)==null;
+    }
+    function grantReceipt(id, actionId, r, field) {
+      return r.keys().hasAll(['studentId',field,'seasonId','coins','reason','actorId','actorName','createdAt'])
+        && r.keys().hasOnly(['studentId',field,'seasonId','coins','reason','actorId','actorName','createdAt'])
+        && r.studentId==id && r[field]==actionId && actionId is string && actionId.size()<=160
+        && r.coins is int && r.coins>=1 && r.coins<=10000
+        && r.reason is string && r.reason.size()>=3 && r.reason.size()<=500
+        && r.actorId==request.auth.uid && str(r.actorName,120) && str(r.createdAt,60)
+        && grantSeason(r.seasonId)
+        && get(/databases/$(database)/documents/students/$(id)).data.get('status','active')=='active';
+    }
+    function grantWallet(id,d,before,r,type,actionId) {
+      return d.keys().hasAll(['studentId','balance','earned','spent','owned','equipped','rewardDay','rewardDayIndex','dayEarned','dayCounts','growthPoints','contributionCounts','updatedAt','lastAction','refundCount','refundableItems'])
+        && d.keys().hasOnly(['studentId','balance','earned','spent','owned','equipped','rewardDay','rewardDayIndex','dayEarned','dayCounts','growthPoints','contributionCounts','updatedAt','lastAction','refundCount','refundableItems'])
+        && d.studentId==id && d.balance is int && d.balance>=0 && d.balance<=9007199254740991
+        && d.earned is int && d.earned<=9007199254740991 && d.spent is int && d.spent>=0 && d.earned==d.balance+d.spent
+        && d.lastAction=={'type':type,'id':actionId,'coins':r.coins}
+        && str(d.updatedAt,60) && d.updatedAt==r.createdAt
+        && d.balance==before.balance+r.coins && d.earned==before.earned+r.coins
+        && d.spent==before.spent && d.owned==before.owned && d.equipped==before.equipped
+        && d.refundCount==before.refundCount && d.refundableItems==before.refundableItems
+        && d.rewardDay==before.rewardDay && d.rewardDayIndex==before.rewardDayIndex
+        && d.dayEarned==before.dayEarned && d.dayCounts==before.dayCounts
+        && d.growthPoints==before.growthPoints && d.contributionCounts==before.contributionCounts;
+    }
+    function taskGrantMatches(id,taskId,r) {
+      let p = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+      let t = getAfter(/databases/$(database)/documents/tasks/$(taskId)).data;
+      let people = p.get('participants',[]);
+      return p.status=='review' && t.status=='done' && p.get('gearRewardPaidAt','')==''
+        && p.gearReward==r.coins && t.gearReward==r.coins
+        && p.get('seasonId',r.seasonId)==r.seasonId && t.get('seasonId',r.seasonId)==r.seasonId
+        && t.gearRewardPaidAt==r.createdAt && t.gearRewardPaidBy==request.auth.uid
+        && t.gearRewardPaidStudentIds is list && t.gearRewardPaidStudentIds.size()<=3 && id in t.gearRewardPaidStudentIds
+        && ((people.size()>0 && people[0].id==id) || (people.size()>1 && people[1].id==id)
+          || (people.size()>2 && people[2].id==id) || (people.size()==0 && p.get('assigneeId','')==id));
+    }
+    function validateGrant(id,d,kind,actionId) {
+      let receiptPath = /databases/$(database)/documents/studentGearProfiles/$(id)/$(kind)/$(actionId);
+      let r = getAfter(receiptPath).data;
+      let manual = kind=='manualGrants';
+      return !exists(receiptPath) && grantReceipt(id,actionId,r,manual?'grantId':'taskId')
+        && (manual || taskGrantMatches(id,actionId,r))
+        && grantWallet(id,d,gearBefore(id),r,manual?'manual_grant':'task_grant',actionId);
+    }
+    match /studentGearProfiles/{id} {
+      allow create, update: if request.resource.data.lastAction.type in ['manual_grant','task_grant'] && coach()
+        && validateGrant(id,request.resource.data,request.resource.data.lastAction.type=='manual_grant'?'manualGrants':'taskGrants',request.resource.data.lastAction.id);
+      match /{kind}/{grantId} {
+        allow create: if kind in ['manualGrants','taskGrants'] && coach()
+          && validateGrant(id,getAfter(/databases/$(database)/documents/studentGearProfiles/$(id)).data,kind,grantId);
+        allow update, delete: if false;
+      }
+    }
+    function validGiroMaterial(data) {
+      return data.keys().hasOnly(['title', 'category', 'status', 'tags', 'sourceURL', 'pages', 'textLength', 'fileName', 'version', 'seasonId', 'createdAt', 'updatedAt', 'revision'])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.category in ['rubric', 'tournament', 'season', 'robot', 'project', 'general']
+        && data.status in ['draft', 'published', 'archived']
+        && data.tags is string && data.tags.size() <= 500
+        && data.sourceURL is string && data.sourceURL.size() <= 2000
+        && (data.sourceURL == '' || data.sourceURL.matches('https?://.*'))
+        && data.pages is list && data.pages.size() >= 1 && data.pages.size() <= 200
+        && data.textLength is int && data.textLength >= 20 && data.textLength <= 120000
+        && data.fileName is string && data.fileName.size() <= 220 && data.version == 1
+        && data.seasonId is string && data.createdAt is string && data.updatedAt is string
+        && data.revision is int && data.revision >= 1;
+    }
+    // Central de competição, biblioteca e planejamento: nesta etapa, apenas técnico.
+    function validCompetitionWorkspace(data) {
+      let plan = data.plan;
+      let event = plan.event;
+      return data.keys().hasOnly(['plan', 'seasonId', 'revision', 'mutationId', 'createdAt', 'updatedAt', 'updatedBy'])
+        && data.seasonId is string && data.revision is int && data.revision >= 1
+        && data.mutationId is string && data.mutationId.size() <= 100
+        && data.createdAt is string && data.updatedAt is string && data.updatedBy == request.auth.uid
+        && plan is map && plan.keys().hasOnly(['version', 'event', 'pit', 'schedule', 'criteria']) && plan.version == 1
+        && event is map && event.keys().hasOnly(['name', 'program', 'category', 'date', 'location', 'rulebookUrl', 'rulebookVersion', 'matchSeconds'])
+        && event.name is string && event.name.size() >= 3 && event.name.size() <= 120
+        && event.program is string && event.program.size() <= 100
+        && event.category is string && event.category.size() <= 80
+        && event.date is string && event.date.size() <= 10
+        && event.location is string && event.location.size() <= 180
+        && event.rulebookVersion is string && event.rulebookVersion.size() <= 80
+        && event.rulebookUrl is string && event.rulebookUrl.size() <= 1600
+        && (event.rulebookUrl == '' || event.rulebookUrl.matches('https?://.*'))
+        && (event.matchSeconds == null || (event.matchSeconds is int && event.matchSeconds >= 10 && event.matchSeconds <= 3600))
+        && plan.pit is list && plan.pit.size() <= 30
+        && plan.schedule is list && plan.schedule.size() <= 30
+        && plan.criteria is list && plan.criteria.size() <= 16;
+    }
+    match /competitionWorkspaces/{seasonId} {
+      allow read: if coach();
+      allow create: if coach() && validCompetitionWorkspace(request.resource.data)
+        && request.resource.data.seasonId == seasonId && request.resource.data.revision == 1
+        && grantSeason(seasonId);
+      allow update: if coach() && validCompetitionWorkspace(request.resource.data)
+        && request.resource.data.seasonId == resource.data.seasonId && resource.data.seasonId == seasonId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1 && grantSeason(seasonId);
+      // O fechamento da temporada reaplica o mesmo seasonId sem modificar o plano.
+      allow update: if coach() && request.resource.data == resource.data;
+      allow delete: if false;
+    }
+    // Planejador de trajetos educacionais: técnico edita na temporada ativa.
+    function validRobotTrajectory(data) {
+      let settings = data.settings;
+      return data.keys().hasOnly(['title', 'roundId', 'exitNumber', 'notes', 'settings', 'points', 'obstacles', 'seasonId', 'ownerId', 'author', 'createdAt', 'updatedAt', 'updatedBy', 'revision'])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 100
+        && data.roundId is string && data.roundId.size() <= 160
+        && data.get('exitNumber', 0) is int && data.get('exitNumber', 0) >= 0 && data.get('exitNumber', 0) <= 8
+        && data.notes is string && data.notes.size() <= 2000
+        && data.points is list && data.points.size() >= 2 && data.points.size() <= 80
+        && data.get('obstacles', []) is list && data.get('obstacles', []).size() <= 40
+        && settings is map && settings.keys().hasOnly(['width', 'height', 'robotWidth', 'robotLength', 'heading', 'map', 'robotName', 'robotVersionId', 'gripperName', 'gripperId', 'gripperLength', 'gripperWidth', 'gripperX', 'gripperY'])
+        && settings.width is number && settings.width >= 50 && settings.width <= 500
+        && settings.height is number && settings.height >= 50 && settings.height <= 500
+        && settings.robotWidth is number && settings.robotWidth >= 5 && settings.robotWidth <= 50
+        && settings.robotLength is number && settings.robotLength >= 5 && settings.robotLength <= 50
+        && settings.heading is number && settings.heading >= -180 && settings.heading <= 180
+        && settings.map in ['grid', 'bioglow']
+        && settings.get('robotName', '') is string && settings.get('robotName', '').size() <= 100
+        && settings.get('gripperName', '') is string && settings.get('gripperName', '').size() <= 100
+        && settings.get('robotVersionId', '') is string && settings.get('robotVersionId', '').size() <= 160
+        && settings.get('gripperId', '') is string && settings.get('gripperId', '').size() <= 160
+        && settings.get('gripperLength', 0) is number && settings.get('gripperLength', 0) >= 0 && settings.get('gripperLength', 0) <= 80
+        && settings.get('gripperWidth', 0) is number && settings.get('gripperWidth', 0) >= 0 && settings.get('gripperWidth', 0) <= 80
+        && settings.get('gripperX', 0) is number && settings.get('gripperX', 0) >= -100 && settings.get('gripperX', 0) <= 100
+        && settings.get('gripperY', 0) is number && settings.get('gripperY', 0) >= -100 && settings.get('gripperY', 0) <= 100
+        && data.seasonId is string && data.ownerId is string && data.author is string && data.author.size() <= 120
+        && data.createdAt is string && data.updatedAt is string && data.updatedBy == request.auth.uid
+        && data.revision is int && data.revision >= 1;
+    }
+    match /robotTrajectories/{planId} {
+      allow read: if coach();
+      allow create: if coach() && validRobotTrajectory(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid && request.resource.data.revision == 1
+        && grantSeason(request.resource.data.seasonId);
+      allow update: if coach()
+        && validRobotTrajectory(request.resource.data)
+        && request.resource.data.ownerId == resource.data.ownerId && request.resource.data.author == resource.data.author
+        && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.seasonId == resource.data.seasonId
+        && request.resource.data.revision == resource.data.revision + 1 && grantSeason(resource.data.seasonId);
+      // O encerramento reaplica seasonId nos registros; não permite mudar o plano.
+      allow update: if coach() && request.resource.data == resource.data;
+      allow delete: if coach() && grantSeason(resource.data.seasonId);
+    }
+    match /giroKnowledgeMaterials/{materialId} {
+      allow read: if coach();
+      allow create: if coach() && validGiroMaterial(request.resource.data)
+        && request.resource.data.revision == 1 && grantSeason(request.resource.data.seasonId);
+      allow update: if coach() && validGiroMaterial(request.resource.data)
+        && request.resource.data.seasonId == resource.data.seasonId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1
+        && grantSeason(resource.data.seasonId);
+      allow delete: if false;
+    }
+    // Avaliações nunca viram conhecimento automaticamente; só o técnico revisa.
+    match /giroAnswerFeedback/{feedbackId} {
+      allow read: if coach();
+      allow create: if coach()
+        && request.resource.data.keys().hasOnly(['question', 'answer', 'note', 'rating', 'sources', 'ownerId', 'seasonId', 'status', 'correction', 'createdAt', 'reviewedAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.seasonId is string && grantSeason(request.resource.data.seasonId)
+        && request.resource.data.question is string && request.resource.data.question.size() > 0 && request.resource.data.question.size() <= 4000
+        && request.resource.data.answer is string && request.resource.data.answer.size() > 0 && request.resource.data.answer.size() <= 16000
+        && request.resource.data.note is string && request.resource.data.note.size() <= 1000
+        && request.resource.data.rating in ['helpful', 'incorrect']
+        && request.resource.data.sources is list && request.resource.data.sources.size() <= 4
+        && request.resource.data.status == 'open' && request.resource.data.correction == ''
+        && request.resource.data.reviewedAt == '' && request.resource.data.createdAt is string;
+      allow update: if coach() && grantSeason(resource.data.seasonId)
+        && resource.data.status == 'open' && request.resource.data.status == 'reviewed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'correction', 'reviewedAt'])
+        && request.resource.data.correction is string && request.resource.data.correction.size() <= 4000
+        && request.resource.data.reviewedAt is string;
+      allow delete: if false;
+    }
+
+    // Student prototype. Direct access only to the student's profile, own task
+    // records and own diary, never to the mixed raw XP/discipline ledgers.
+    function safeStudentPlanning(d) {
+      return d==null || (d is map
+        && d.keys().hasOnly(['startDate','startDatePending','totalWeeks','trainingDays','pauseWeeks','participantIds','captainIds','traineeIds','reportDueDay'])
+        && str(d.get('startDate',''),10) && d.get('startDatePending',false) is bool
+        && d.get('totalWeeks',36) is int && d.get('totalWeeks',36)>=1 && d.get('totalWeeks',36)<=52
+        && d.get('trainingDays',[]) is list && d.get('trainingDays',[]).size()<=7
+        && d.get('trainingDays',[]).hasOnly([0,1,2,3,4,5,6])
+        && d.get('pauseWeeks',[]) is list && d.get('pauseWeeks',[]).size()<=52
+        && d.get('participantIds',[]) is list && d.get('participantIds',[]).size()<=60
+        && d.get('captainIds',[]) is list && d.get('captainIds',[]).size()<=60
+        && d.get('traineeIds',[]) is list && d.get('traineeIds',[]).size()<=60
+        && d.get('reportDueDay',5) in [0,1,2,3,4,5,6]);
+    }
+    function safeStudentCycle(d) {
+      return d.keys().hasOnly(['activeSeason','activeSeasonId','activeSeasonName','startedAt','planningConfig','managementProfile','transitionLock','officialCodeId','studentProjectionVersion'])
+        && d.get('activeSeason','final') in ['final','rotation'] && str(d.get('activeSeasonId','legacy'),160)
+        && str(d.get('activeSeasonName',''),120) && str(d.get('startedAt',''),60)
+        && str(d.get('officialCodeId',''),160) && d.get('studentProjectionVersion',0) in [0,1]
+        && d.get('transitionLock',null)==null
+        && safeStudentPlanning(d.get('planningConfig',null))
+        && (d.get('managementProfile',null)==null || (d.managementProfile is map
+          && d.managementProfile.keys().hasOnly(['version','seasonId','startDate','startDatePending'])
+          && d.managementProfile.version==1 && d.managementProfile.seasonId==d.activeSeasonId
+          && str(d.managementProfile.startDate,10) && d.managementProfile.get('startDatePending',false) is bool));
+    }
+    match /settings/workspace_season {
+      allow get: if approvedStudent() && safeStudentCycle(resource.data);
+    }
+    function studentName() {
+      return get(/databases/$(database)/documents/students/$(studentId())).data.name;
+    }
+    function taskBelongs(d) {
+      return d.get('createdById','')==request.auth.uid || d.get('assigneeId','')==studentId()
+        || {'id':studentId(),'name':studentName()} in d.get('participants',[]);
+    }
+    function studentTaskRead(d) {
+      return d.seasonId==get(/databases/$(database)/documents/settings/workspace_season).data.get('activeSeasonId','legacy')
+        && taskBelongs(d);
+    }
+    function validStudentTask(d) {
+      return d.text is string && d.text.size()>0 && d.text.size()<=2000
+        && str(d.seasonId,160) && d.status in ['todo','doing','review','done']
+        && d.get('participants',[]) is list && d.get('participants',[]).size()<=3
+        && d.get('gearReward',0) is int && d.get('gearReward',0)>=0 && d.get('gearReward',0)<=10000
+        && str(d.get('createdById',''),160)
+        && str(d.get('evidence',''),2000) && str(d.get('evidenceUrl',''),1000)
+        && str(d.get('feedback',''),2000) && str(d.get('dueDate',''),20)
+        && d.get('history',[]) is list && d.get('history',[]).size()<=100;
+    }
+    function validStudentTransition(d,b) {
+      let old=b.get('history',[]);
+      let next=d.get('history',[]);
+      let entry=next[next.size()-1];
+      return old is list && next is list && next.size()<=100
+        && next==(old.size()==100?old[1:100].concat([entry]):old.concat([entry]))
+        && entry.keys().hasOnly(['from','to','actor','actorId','date','feedback'])
+        && entry.from==b.status && entry.to==d.status && entry.actorId==request.auth.uid
+        && entry.actor==studentName() && str(entry.date,60) && str(entry.feedback,2000)
+        && ((b.status=='todo' && d.status=='doing') || (b.status=='doing' && d.status in ['todo','review']))
+        && d.get('completedAt',null)==null
+        && (d.status!='review' || (d.evidence.size()>=5 && (d.evidenceUrl=='' || d.evidenceUrl.matches('https?://.*'))));
+    }
+    match /tasks/{id} {
+      // Query separately by creator, assignee and exact participant, always for the active season.
+      allow get: if approvedStudent() && (!exists(/databases/$(database)/documents/tasks/$(id)) || studentTaskRead(resource.data));
+      allow list: if approvedStudent() && studentTaskRead(resource.data);
+      allow create: if approvedStudent() && validStudentTask(request.resource.data)
+        && request.resource.data.keys().hasOnly(['text','seasonId','status','createdAt','author','createdBy','createdById','participants','dueDate','tag','priority','gearReward','estimatedMinutes','completionCriteria'])
+        && request.resource.data.createdById==request.auth.uid && request.resource.data.createdBy==studentName()
+        && request.resource.data.author==studentName() && request.resource.data.status=='todo'
+        && request.resource.data.gearReward==0 && request.resource.data.participants==[{'id':studentId(),'name':studentName()}]
+        && str(request.resource.data.createdAt,60) && str(request.resource.data.tag,100) && str(request.resource.data.priority,100)
+        && str(request.resource.data.get('completionCriteria',''),320)
+        && (request.resource.data.get('estimatedMinutes',null)==null || (request.resource.data.estimatedMinutes is int && request.resource.data.estimatedMinutes>=1 && request.resource.data.estimatedMinutes<=1440))
+        && grantSeason(request.resource.data.seasonId);
+      allow update: if approvedStudent() && taskBelongs(resource.data) && grantSeason(resource.data.seasonId)
+        && validStudentTask(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','completedAt','evidence','evidenceUrl','submittedAt','history'])
+        && validStudentTransition(request.resource.data,resource.data);
+    }
+    function validDiary(id,d) {
+      return d.keys().hasOnly(['studentId','studentName','seasonId','text','linkedTaskIds','weekId','weekName','date','tags','wordCount','createdAt'])
+        && d.studentId==id && d.studentName==studentName() && d.text is string && d.text.size()>0 && d.text.size()<=10000
+        && d.linkedTaskIds is list && d.linkedTaskIds.size()<=20 && d.weekId is number
+        && str(d.weekName,120) && str(d.date,60) && d.tags is list && d.tags.size()<=20
+        && d.wordCount is int && d.wordCount>=1 && d.wordCount<=10000 && grantSeason(d.seasonId);
+    }
+    match /students/{id}/logbook/{entry} {
+      allow create: if ownActiveStudent(id) && validDiary(id,request.resource.data);
+      allow update: if ownActiveStudent(id) && validDiary(id,request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','linkedTaskIds','tags','wordCount','date','weekId','weekName','createdAt']);
+    }
+    function gearPrice(id) {
+      return {'skin-nebula': 0,
+              'skin-solar': 25,
+              'skin-emerald': 35,
+              'skin-rose': 45,
+              'skin-arctic': 65,
+              'skin-lava': 85,
+              'frame-none': 0,
+              'frame-orbit': 20,
+              'frame-hex': 40,
+              'frame-stars': 60,
+              'frame-champion': 100,
+              'accessory-none': 0,
+              'accessory-antenna': 20,
+              'accessory-visor': 45,
+              'accessory-headphones': 55,
+              'accessory-crown': 90,
+              'title-team': 0,
+              'title-code': 20,
+              'title-ideas': 30,
+              'title-voice': 40,
+              'title-teamwork': 60,
+              'accessory-goggles': 45,
+              'accessory-helmet': 65,
+              'accessory-medal': 70,
+              'room-base': 0,
+              'room-orbit': 70,
+              'room-neon': 80,
+              'room-arena': 90,
+              'bench-base': 0,
+              'bench-engineer': 45,
+              'bench-holo': 65,
+              'bench-podium': 70,
+              'light-base': 0,
+              'light-neon': 30,
+              'light-solar': 35,
+              'light-cosmic': 40,
+              'decor-base': 0,
+              'decor-tools': 35,
+              'decor-planet': 40,
+              'decor-trophy': 60,
+              'animation-default': 0,
+              'animation-stage': 50,
+              'animation-gears': 60,
+              'animation-trophy': 80,
+              'skin-bioglow': 55,
+              'skin-ocean': 50,
+              'skin-plasma': 95,
+              'skin-graphite': 80,
+              'frame-leaves': 50,
+              'frame-circuit': 75,
+              'accessory-leaf': 40,
+              'accessory-scientist': 60,
+              'accessory-pilot': 55,
+              'title-bioglow': 35,
+              'title-navigator': 45,
+              'title-explorer': 30,
+              'animation-fireflies': 85,
+              'animation-rocket': 100}.get(id, -1);
+    }
+    function gearCategory(id) {
+      return id.matches('skin-.*') ? 'skin' : id.matches('frame-.*') ? 'frame' : id.matches('accessory-.*') ? 'accessory' : id.matches('title-.*') ? 'title' : id.matches('room-.*') ? 'room' : id.matches('bench-.*') ? 'bench' : id.matches('light-.*') ? 'light' : id.matches('decor-.*') ? 'decor' : id.matches('animation-.*') ? 'animation' : '';
+    }
+    function gearEquipmentChange(data, before) {
+      let category = gearCategory(data.lastAction.id);
+      return (category == 'accessory' ? gearAccessoryChange(data, before, false)
+          : data.equipped[category] == data.lastAction.id && data.equipped.diff(before.equipped).affectedKeys().hasOnly([category]));
+    }
+    function gearAccessories(equipped) {
+      return equipped.get('accessories', equipped.get('accessory', 'accessory-none') == 'accessory-none' ? [] : [equipped.accessory]);
+    }
+    function validGearAccessories(equipped, owned) {
+      let ids = gearAccessories(equipped);
+      return ids is list && ids.size() <= 10 && ids.toSet().size() == ids.size()
+        && ids.hasOnly(['accessory-antenna', 'accessory-visor', 'accessory-headphones', 'accessory-crown', 'accessory-goggles', 'accessory-helmet', 'accessory-medal', 'accessory-leaf', 'accessory-scientist', 'accessory-pilot'])
+        && owned.hasAll(ids)
+        && equipped.accessory == (ids.size() > 0 ? ids[ids.size() - 1] : 'accessory-none')
+        && (equipped.keys().hasAny(['accessories']) ? ids.size() >= 2 : ids.size() <= 1);
+    }
+    function gearAccessoryChange(data, before, remove) {
+      let ids = gearAccessories(before.equipped);
+      let id = data.lastAction.id;
+      let expected = id == 'accessory-none' ? []
+        : (remove || (data.lastAction.type == 'equip' && id in ids)) ? ids.removeAll([id]) : ids.concat([id]);
+      return gearAccessories(data.equipped) == expected
+        && data.equipped.diff(before.equipped).affectedKeys().hasOnly(['accessory', 'accessories']);
+    }
+    function gearSameDaily(data, before) {
+      return data.rewardDay == before.rewardDay && data.rewardDayIndex == before.rewardDayIndex
+        && data.dayEarned == before.dayEarned && data.dayCounts == before.dayCounts;
+    }
+    function gearSameGrowth(data, before) {
+      return data.growthPoints == before.get('growthPoints', 0)
+        && data.contributionCounts == before.get('contributionCounts', {});
+    }
+    function gearRefundReceiptId(studentId, count) {
+      return studentId + '__' + (count == 1 ? '1' : count == 2 ? '2' : '3');
+    }
+    function gearInitialEquipment() {
+      return {'skin': 'skin-nebula', 'frame': 'frame-none', 'accessory': 'accessory-none', 'title': 'title-team', 'room': 'room-base', 'bench': 'bench-base', 'light': 'light-base', 'decor': 'decor-base', 'animation': 'animation-default'};
+    }
+    function validStudentRefund(id,d) {
+      let b=resource.data;
+      let item=d.lastAction.id;
+      let price=gearPrice(item);
+      let category=gearCategory(item);
+      let receiptId=gearRefundReceiptId(id,d.refundCount);
+      let r=getAfter(/databases/$(database)/documents/studentGearRefunds/$(receiptId)).data;
+      return d.diff(b).affectedKeys().hasOnly(['balance','spent','owned','equipped','refundableItems','refundCount','lastAction','updatedAt'])
+        && b.refundCount is int && b.refundCount>=0 && b.refundCount<3
+        && d.refundCount==b.refundCount+1 && price>0 && item in b.owned && item in b.refundableItems
+        && d.lastAction=={'type':'refund','id':item,'coins':price}
+        && d.balance==b.balance+price && d.spent==b.spent-price && d.spent>=0
+        && d.owned==b.owned.removeAll([item]) && d.refundableItems==b.refundableItems.removeAll([item])
+        && (category=='accessory' ? gearAccessoryChange(d,b,true) && validGearAccessories(d.equipped,d.owned)
+          : d.equipped[category]==(b.equipped[category]==item?gearInitialEquipment()[category]:b.equipped[category])
+            && d.equipped.diff(b.equipped).affectedKeys().hasOnly([category]))
+        && !exists(/databases/$(database)/documents/studentGearRefunds/$(receiptId))
+        && r.studentId==id && r.itemId==item && r.number==d.refundCount && r.coins==price
+        && str(d.updatedAt,60) && d.updatedAt==r.createdAt;
+    }
+    function validGearProfile(studentId) {
+      let d=request.resource.data;
+      let b=gearBefore(studentId);
+      let action=d.lastAction;
+      let price=gearPrice(action.id);
+      return d.keys().hasOnly(['studentId','balance','earned','spent','owned','equipped','rewardDay','rewardDayIndex','dayEarned','dayCounts','growthPoints','contributionCounts','updatedAt','lastAction','refundCount','refundableItems'])
+        && d.studentId==studentId && d.balance is int && d.balance>=0
+        && d.earned is int && d.earned==b.earned && d.spent is int && d.spent>=0 && d.earned==d.balance+d.spent
+        && action.keys().hasOnly(['type','id','coins']) && price>=0 && str(d.updatedAt,60)
+        && d.equipped.keys().hasOnly(['skin','frame','accessory','accessories','title','room','bench','light','decor','animation'])
+        && validGearAccessories(d.equipped,d.owned) && gearSameDaily(d,b) && gearSameGrowth(d,b)
+        && ((action.type=='purchase' && price>0 && !(action.id in b.owned)
+           && d.refundCount==b.refundCount && d.refundableItems==b.refundableItems.concat([action.id])
+           && action.coins==price && d.balance==b.balance-price && d.spent==b.spent+price
+           && d.owned==b.owned.concat([action.id]) && gearEquipmentChange(d,b))
+          || (action.type=='equip' && action.id in b.owned && action.coins==0
+           && d.refundCount==b.refundCount && d.refundableItems==b.refundableItems
+           && d.balance==b.balance && d.spent==b.spent && d.owned==b.owned && gearEquipmentChange(d,b))
+          );
+    }
+    function refundReceiptMatches(id,r) {
+      let before=gearBefore(id);
+      let after=getAfter(/databases/$(database)/documents/studentGearProfiles/$(id)).data;
+      return r.number==before.refundCount+1 && r.number==after.refundCount
+        && after.lastAction=={'type':'refund','id':r.itemId,'coins':r.coins}
+        && after.balance==before.balance+r.coins && after.updatedAt==r.createdAt;
+    }
+    match /studentGearProfiles/{id} {
+      allow create, update: if request.resource.data.lastAction.type in ['purchase','equip']
+        && ownActiveStudent(id) && validGearProfile(id)
+        && getAfter(/databases/$(database)/documents/students/$(id)).data.gearAppearance==request.resource.data.equipped;
+      allow update: if request.resource.data.lastAction.type=='refund' && ownActiveStudent(id)
+        && validStudentRefund(id,request.resource.data)
+        && getAfter(/databases/$(database)/documents/students/$(id)).data.gearAppearance==request.resource.data.equipped;
+    }
+    match /students/{id} {
+      allow update: if ownActiveStudent(id)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gearAppearance'])
+        && request.resource.data.gearAppearance==getAfter(/databases/$(database)/documents/studentGearProfiles/$(id)).data.equipped;
+    }
+    match /studentGearRefunds/{receiptId} {
+      allow get: if approvedStudent() && receiptId.matches(studentId()+'__[1-3]')
+        && (!exists(/databases/$(database)/documents/studentGearRefunds/$(receiptId)) || resource.data.studentId==studentId());
+      allow list: if approvedStudent() && resource.data.studentId==studentId();
+      allow create: if ownActiveStudent(request.resource.data.studentId)
+        && request.resource.data.keys().hasOnly(['studentId','itemId','coins','number','createdAt'])
+        && request.resource.data.number in [1,2,3]
+        && receiptId==gearRefundReceiptId(request.resource.data.studentId,request.resource.data.number)
+        && str(request.resource.data.createdAt,60)
+        && refundReceiptMatches(request.resource.data.studentId,request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Owner-readable XP ledger is a redacted projection, never raw xpRecords.
+    function projectionStage(season) {
+      let w=get(/databases/$(database)/documents/settings/workspace_season).data;
+      return w.get('studentProjectionVersion',0)==1 && w.get('activeSeasonId','legacy')==season && w.get('transitionLock',null)==null;
+    }
+    function validXpStatement(id,entryId,d) {
+      let r=getAfter(/databases/$(database)/documents/xpRecords/$(entryId)).data;
+      return d.keys().hasOnly(['studentId','seasonId','amount','source','sourceLabel','createdAt','undone','reason'])
+        && d.studentId==id && r.studentId==id && d.seasonId==r.seasonId
+        && d.amount==r.amount && d.amount is int && d.source==r.source && d.sourceLabel==r.get('sourceLabel',r.source)
+        && d.createdAt==r.createdAt && d.undone==(r.get('undoneAt',null)!=null)
+        && d.reason==(r.amount>0 || r.get('notifyStudent',false)==true ? r.get('reason','') : '')
+        && str(d.source,80) && str(d.sourceLabel,200) && str(d.createdAt,60) && str(d.reason,2000)
+        && projectionStage(d.seasonId);
+    }
+    match /students/{id}/xpStatements/{entryId} {
+      allow read: if coach() || ownActiveStudent(id);
+      allow create, update: if coach() && validXpStatement(id,entryId,request.resource.data);
+      allow delete: if false;
+    }
+
+    // Private daily and assessment records use the verified student's own id.
+    // The time-window rule uses Firestore request.time, not the browser clock.
+    function localBrt() { return request.time-duration.value(3,'h'); }
+    function two(n) { return (n<10?'0':'')+string(n); }
+    function dayKey(t) { return string(t.year())+'-'+two(t.month())+'-'+two(t.day()); }
+    function parseDay(s) {
+      let parts=s.split('-');
+      return timestamp.date(int(parts[0]),int(parts[1]),int(parts[2]));
+    }
+    function studentManagementDay(season,d,id) {
+      let w=get(/databases/$(database)/documents/settings/workspace_season).data;
+      let profile=w.managementProfile;
+      return projectionStage(season) && profile.version==1 && profile.seasonId==season
+        && profile.get('startDatePending',false)==false && profile.startDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && localBrt().date()>=parseDay(profile.startDate)
+        && d.studentId==studentId() && d.studentName==studentName()
+        && d.date==dayKey(localBrt()) && id==d.date+'__'+d.studentId;
+    }
+    function sameStudentDayId(id) {
+      return id.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}__'+studentId()) && studentId().matches('[A-Za-z0-9_-]{1,160}');
+    }
+    function validHelp(d) { return d is map && d.keys().hasOnly(['message','at'])
+      && d.message is string && d.message.size()>=3 && d.message.size()<=300 && str(d.at,60); }
+    function validClosing(d) { return d is map && d.keys().hasOnly(['delivered','learned','next','at'])
+      && d.delivered is string && d.delivered.size()>=3 && d.delivered.size()<=300
+      && d.learned is string && d.learned.size()>=3 && d.learned.size()<=300
+      && d.next is string && d.next.size()>=3 && d.next.size()<=300 && str(d.at,60); }
+    function validDaily(d,b) {
+      return d.keys().hasOnly(['studentId','studentName','date','help','closing'])
+        && (d.get('help',null)==b.get('help',null) || (validHelp(d.help) && (b.get('help',null)==null || b.help.get('answeredAt','')!='')))
+        && (d.get('closing',null)==b.get('closing',null) || validClosing(d.closing))
+        && (d.get('help',null)!=null || d.get('closing',null)!=null);
+    }
+    match /seasonManagement/{season}/days/{id} {
+      allow get: if approvedStudent() && projectionStage(season) && sameStudentDayId(id);
+      allow create: if approvedStudent() && studentManagementDay(season,request.resource.data,id) && validDaily(request.resource.data,{});
+      allow update: if approvedStudent() && studentManagementDay(season,request.resource.data,id)
+        && request.resource.data.date==resource.data.date && request.resource.data.studentId==resource.data.studentId
+        && validDaily(request.resource.data,resource.data);
+    }
+    function scheduledTraining() {
+      let w=get(/databases/$(database)/documents/settings/workspace_season).data;
+      let p=w.planningConfig;
+      let day=localBrt().date();
+      let offset=int((day.toMillis()-parseDay(w.managementProfile.startDate).toMillis()) / 604800000);
+      let week=dayKey(parseDay(w.managementProfile.startDate)+duration.value(offset*7,'d'));
+      return localBrt().dayOfWeek()%7 in p.trainingDays && offset>=0
+        && offset < p.get('totalWeeks',36)+p.get('pauseWeeks',[]).size() && !(week in p.get('pauseWeeks',[]));
+    }
+    function minutesBrt() { return localBrt().hours()*60+localBrt().minutes(); }
+    function evidenceWindow(block) {
+      let m=minutesBrt();
+      return (block=='first' && m>=435 && m<540) || (block=='second' && m>=570 && m<660);
+    }
+    function validEvidence(e) {
+      return e is map && e.keys().hasOnly(['id','activity','text','source','at'])
+        && e.id is string && e.id.matches('[A-Za-z0-9_-]{1,160}')
+        && e.activity in ['research','practical'] && e.text is string && e.text.size()>=12 && e.text.size()<=500
+        && str(e.source,500) && (e.activity!='research' || e.source.size()>=4) && str(e.at,60);
+    }
+    function validPhoto(p) {
+      return p.keys().hasOnly(['photo']) && p.photo is string && p.photo.size()>=35 && p.photo.size()<=180000
+        && p.photo.matches('data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+={0,2}');
+    }
+    function validEvidenceChange(season,id,d,b,block) {
+      let photoPath=/databases/$(database)/documents/seasonManagement/$(season)/trainingAssessments/$(id)/photos/$(block);
+      return evidenceWindow(block) && !(block in b.get('evidence',{}))
+        && d.evidence.diff(b.get('evidence',{})).affectedKeys().hasOnly([block]) && validEvidence(d.evidence[block])
+        && !exists(photoPath) && validPhoto(getAfter(photoPath).data)
+        && d.get('presentation',null)==b.get('presentation',null);
+    }
+    function validPresentation(d,b) {
+      let p=d.presentation;
+      return minutesBrt()>=660 && minutesBrt()<680 && b.get('presentation',null)==null
+        && b.evidence.keys().hasAll(['first','second']) && d.evidence==b.evidence
+        && p.keys().hasOnly(['id','delivered','learned','next','at']) && p.id is string && p.id.matches('[A-Za-z0-9_-]{1,160}')
+        && validClosing({'delivered':p.delivered,'learned':p.learned,'next':p.next,'at':p.at});
+    }
+    function validAssessment(season,id,d,b) {
+      return d.keys().hasOnly(['date','studentId','studentName','evidence','presentation','review','presentedAt'])
+        && d.evidence is map && d.evidence.keys().hasOnly(['first','second'])
+        && d.get('review',null)==b.get('review',null) && d.get('presentedAt',null)==b.get('presentedAt',null)
+        && (validEvidenceChange(season,id,d,b,'first') || validEvidenceChange(season,id,d,b,'second') || validPresentation(d,b));
+    }
+    match /seasonManagement/{season}/trainingAssessments/{id} {
+      allow get: if approvedStudent() && projectionStage(season) && sameStudentDayId(id);
+      allow create: if approvedStudent() && studentManagementDay(season,request.resource.data,id) && scheduledTraining()
+        && validAssessment(season,id,request.resource.data,{});
+      allow update: if approvedStudent() && studentManagementDay(season,request.resource.data,id) && scheduledTraining()
+        && validAssessment(season,id,request.resource.data,resource.data);
+      match /photos/{block} {
+        allow get: if approvedStudent() && projectionStage(season) && sameStudentDayId(id) && block in ['first','second'];
+        allow create: if approvedStudent() && projectionStage(season) && sameStudentDayId(id)
+          && block in ['first','second'] && evidenceWindow(block) && validPhoto(request.resource.data)
+          && id==dayKey(localBrt())+'__'+studentId() && scheduledTraining()
+          && validEvidence(getAfter(/databases/$(database)/documents/seasonManagement/$(season)/trainingAssessments/$(id)).data.evidence[block])
+          && (!exists(/databases/$(database)/documents/seasonManagement/$(season)/trainingAssessments/$(id))
+              || !(block in get(/databases/$(database)/documents/seasonManagement/$(season)/trainingAssessments/$(id)).data.evidence));
+        allow update, delete: if false;
+      }
+    }
+    // Recipients see only their coach-produced projection, not private staff
+    // notes, replacement decisions, recipient addresses or mail jobs.
+    function validStudentConductView(d) {
+      return d.keys().hasOnly(['occurrences','cases','pendingIds'])
+        && d.occurrences is list && d.occurrences.size()<=200
+        && d.cases is list && d.cases.size()<=200
+        && d.pendingIds is list && d.pendingIds.size()<=200;
+    }
+    match /seasonManagement/{season}/studentConduct/{id} {
+      allow get: if coach() || (ownActiveStudent(id) && projectionStage(season));
+      allow create, update: if coach() && projectionStage(season) && validStudentConductView(request.resource.data);
+      allow list, delete: if false;
+      match /responses/{occurrenceId} {
+        allow read: if coach() || (ownActiveStudent(id) && projectionStage(season));
+        allow create, update: if ownActiveStudent(id) && projectionStage(season)
+          && occurrenceId in get(/databases/$(database)/documents/seasonManagement/$(season)/studentConduct/$(id)).data.pendingIds
+          && request.resource.data.keys().hasOnly(['text','by','byId','at']) && request.resource.data.by==studentName() && request.resource.data.byId==request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size()>=3 && request.resource.data.text.size()<=350
+          && str(request.resource.data.at,60);
+        allow delete: if false;
+      }
+    }
+
+    // Verified outsiders may submit one access request. Only the verified coach
+    // can bind a selected active roster id; no client can create an admin role.
+    function enrollmentStage() {
+      let w=get(/databases/$(database)/documents/settings/workspace_season).data;
+      return w.get('studentProjectionVersion',0)==1 && w.get('transitionLock',null)==null;
+    }
+    function verifiedApplicant(uid) {
+      return request.auth!=null && request.auth.uid==uid && request.auth.token.email_verified==true
+        && request.auth.token.email is string;
+    }
+    function validEnrollmentMembership(uid,d) {
+      let r=getAfter(/databases/$(database)/documents/studentEnrollmentRequests/$(uid)).data;
+      let b=getAfter(/databases/$(database)/documents/studentEnrollmentBindings/$(d.studentId)).data;
+      let student=get(/databases/$(database)/documents/students/$(d.studentId)).data;
+      return d.keys().hasOnly(['email','active','role','studentId','name'])
+        && d.role=='student' && d.active==true && d.email==r.email && d.studentId==r.studentId
+        && student.status=='active' && d.name==student.name
+        && r.status=='approved' && r.approvedBy==request.auth.uid && r.approvedAt==request.time
+        && b.uid==uid && b.email==d.email && b.studentId==d.studentId && b.approvedAt==request.time
+        && get(/databases/$(database)/documents/studentEnrollmentRequests/$(uid)).data.status=='pending'
+        && enrollmentStage();
+    }
+    function validEnrollmentApproval(uid,d) {
+      let v=getAfter(/databases/$(database)/documents/securityVerifiedMembers/$(uid)).data;
+      let o=getAfter(/databases/$(database)/documents/weeklyReportMembers/$(uid)).data;
+      let b=getAfter(/databases/$(database)/documents/studentEnrollmentBindings/$(d.studentId)).data;
+      return d.diff(resource.data).affectedKeys().hasOnly(['status','studentId','approvedBy','approvedAt'])
+        && resource.data.status=='pending' && d.status=='approved' && d.approvedAt==request.time && d.approvedBy==request.auth.uid
+        && b.uid==uid && b.email==d.email && b.studentId==d.studentId && b.approvedAt==request.time
+        && v==o && v.role=='student' && v.active==true && v.studentId==d.studentId && v.email==d.email
+        && enrollmentStage();
+    }
+    match /studentEnrollmentRequests/{uid} {
+      allow get: if verifiedApplicant(uid)||coach();
+      allow list: if coach();
+      allow create: if verifiedApplicant(uid) && enrollmentStage()
+        && !exists(/databases/$(database)/documents/securityVerifiedMembers/$(uid))
+        && !exists(/databases/$(database)/documents/weeklyReportMembers/$(uid))
+        && request.resource.data.keys().hasOnly(['uid','email','name','status','createdAt'])
+        && request.resource.data.uid==uid && request.resource.data.email==request.auth.token.email.lower()
+        && request.resource.data.name is string && request.resource.data.name.size()>=3 && request.resource.data.name.size()<=120
+        && request.resource.data.status=='pending' && request.resource.data.createdAt==request.time;
+      allow update: if coach() && validEnrollmentApproval(uid,request.resource.data);
+      allow delete: if false;
+    }
+    match /studentEnrollmentBindings/{id} {
+      allow get: if coach();
+      allow list: if coach();
+      allow create: if coach() && enrollmentStage()
+        && request.resource.data.keys().hasOnly(['uid','email','studentId','approvedBy','approvedAt'])
+        && request.resource.data.studentId==id && request.resource.data.approvedBy==request.auth.uid && request.resource.data.approvedAt==request.time
+        && getAfter(/databases/$(database)/documents/studentEnrollmentRequests/$(request.resource.data.uid)).data.studentId==id
+        && getAfter(/databases/$(database)/documents/studentEnrollmentRequests/$(request.resource.data.uid)).data.approvedAt==request.time
+        && getAfter(/databases/$(database)/documents/securityVerifiedMembers/$(request.resource.data.uid)).data.studentId==id
+        && getAfter(/databases/$(database)/documents/weeklyReportMembers/$(request.resource.data.uid)).data.studentId==id;
+      allow update, delete: if false;
+    }
+    match /securityVerifiedMembers/{uid} {
+      allow create: if coach() && validEnrollmentMembership(uid,request.resource.data);
+    }
+    match /weeklyReportMembers/{uid} {
+      allow create: if coach() && validEnrollmentMembership(uid,request.resource.data);
+    }
+
+    // Free compact report mode: single private report per student/season/week.
+    // Attachments are stored separately and bounded below Firestore's 1 MiB limit.
+    function reportOwner(r) {
+      return approvedStudent() && r.userId==request.auth.uid && r.studentId==studentId();
+    }
+    function validReportFileMeta(d) {
+      return (d.fileRevision==0 && d.fileSize==0 && d.fileName=='' && d.fileType=='' && d.fileExtension=='')
+        || (d.fileRevision is int && d.fileRevision>=1 && d.fileSize is int && d.fileSize>=1 && d.fileSize<=524288
+          && d.fileName is string && d.fileName.size()>0 && d.fileName.size()<=240
+          && ((d.fileExtension=='pdf' && d.fileType=='application/pdf')
+            || (d.fileExtension=='doc' && d.fileType=='application/msword')
+            || (d.fileExtension=='docx' && d.fileType=='application/vnd.openxmlformats-officedocument.wordprocessingml.document')));
+    }
+    function validReportDate(d) {
+      let day=parseDay(d.reportDate);
+      let monday=day-duration.value(day.dayOfWeek()-1,'d');
+      let w=get(/databases/$(database)/documents/settings/workspace_season).data;
+      return d.weekStart==dayKey(monday) && day<=localBrt().date()
+        && day>=parseDay(w.managementProfile.startDate);
+    }
+    function validFreeReport(id,d) {
+      return d.keys().hasOnly(['title','description','week','reportDate','weekStart','linkedTaskIds','userId','studentId','studentName','studentEmail','createdAt','updatedAt','revision','emailStatus','seasonId','storageMode','status','fileName','fileExtension','fileType','fileSize','fileRevision'])
+        && d.storageMode=='firestore-small' && d.emailStatus=='not_configured' && d.status in ['active','withdrawn']
+        && id==d.seasonId+'__'+d.userId+'__'+d.weekStart && projectionStage(d.seasonId)
+        && d.reportDate is string && d.reportDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && validReportDate(d)
+        && d.title is string && d.title.size()>=1 && d.title.size()<=160
+        && d.week is string && d.week.size()>=1 && d.week.size()<=80
+        && str(d.description,4000) && d.linkedTaskIds is list && d.linkedTaskIds.size()<=20
+        && str(d.createdAt,60) && str(d.updatedAt,60) && d.revision is int && d.revision>=1
+        && validReportFileMeta(d) && (d.description.size()>0 || d.fileRevision>0);
+    }
+    function matchingReportDocument(id,d) {
+      let f=getAfter(/databases/$(database)/documents/weeklyReportDocuments/$(id)).data;
+      return f.userId==d.userId && f.studentId==d.studentId && f.fileRevision==d.fileRevision;
+    }
+    match /weeklyReports/{id} {
+      allow get: if approvedStudent() && ((!exists(/databases/$(database)/documents/weeklyReports/$(id))
+        && id.matches('[A-Za-z0-9_-]+__'+request.auth.uid+'__[0-9]{4}-[0-9]{2}-[0-9]{2}')) || reportOwner(resource.data));
+      allow list: if reportOwner(resource.data);
+      allow create: if reportOwner(request.resource.data) && request.resource.data.studentEmail==request.auth.token.email.lower()
+        && request.resource.data.studentName==studentName() && validFreeReport(id,request.resource.data)
+        && request.resource.data.revision==1 && request.resource.data.status=='active'
+        && request.resource.data.fileRevision in [0,1]
+        && (request.resource.data.fileRevision==0 || matchingReportDocument(id,request.resource.data));
+      allow update: if (coach() || reportOwner(resource.data)) && resource.data.storageMode=='firestore-small'
+        && validFreeReport(id,request.resource.data) && resource.data.status=='active'
+        && request.resource.data.revision==resource.data.revision+1
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','description','week','reportDate','linkedTaskIds','updatedAt','revision','status','fileName','fileExtension','fileType','fileSize','fileRevision'])
+        && ((request.resource.data.status=='withdrawn' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','revision']))
+          || (request.resource.data.status=='active' && ((request.resource.data.fileRevision==resource.data.fileRevision
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['fileName','fileExtension','fileType','fileSize']))
+            || (request.resource.data.fileRevision==resource.data.fileRevision+1 && matchingReportDocument(id,request.resource.data)))));
+    }
+    function validReportDocument(id,d) {
+      let r=getAfter(/databases/$(database)/documents/weeklyReports/$(id)).data;
+      return r.storageMode=='firestore-small' && r.status=='active' && projectionStage(r.seasonId)
+        && d.keys().hasOnly(['data','userId','studentId','fileRevision']) && d.userId==r.userId && d.studentId==r.studentId
+        && d.fileRevision==r.fileRevision && d.fileRevision>=1
+        && d.data is string && d.data.size()<=699052 && d.data.size()==int((r.fileSize+2) / 3)*4;
+    }
+    match /weeklyReportDocuments/{id} {
+      allow get: if coach() || (reportOwner(resource.data) && get(/databases/$(database)/documents/weeklyReports/$(id)).data.status=='active');
+      allow create: if (coach() || reportOwner(request.resource.data)) && request.resource.data.fileRevision==1 && validReportDocument(id,request.resource.data);
+      allow update: if (coach() || reportOwner(resource.data)) && request.resource.data.fileRevision==resource.data.fileRevision+1
+        && request.resource.data.userId==resource.data.userId && request.resource.data.studentId==resource.data.studentId && validReportDocument(id,request.resource.data);
+      allow list, delete: if false;
+    }
+    match /weeklyReportReads/{uid}/reports/{id} {
+      allow create: if request.auth!=null && request.auth.uid==uid
+        && (coach() || reportOwner(get(/databases/$(database)/documents/weeklyReports/$(id)).data))
+        && request.resource.data.keys().hasOnly(['readAt']) && request.resource.data.readAt==request.time;
+    }
+
+    // A completed, owner-authored diary entry earns the fixed contribution
+    // reward exactly once. No client-supplied XP or arbitrary minting.
+    function validDiaryReward(id,receiptId,r) {
+      let source=get(/databases/$(database)/documents/students/$(id)/logbook/$(r.sourceId)).data;
+      let dayIndex=int((request.time.toMillis()-10800000) / 86400000);
+      return r.keys().hasOnly(['studentId','type','sourceId','sourcePath','day','dayIndex','coins','growthPoints','createdAt'])
+        && r.studentId==id && r.type=='logbook' && r.sourceId is string && r.sourceId.matches('[^/]+')
+        && receiptId==id+'__logbook__'+r.sourceId && r.sourcePath=='students/'+id+'/logbook/'+r.sourceId
+        && r.coins==5 && r.growthPoints==5 && r.dayIndex==dayIndex && r.day==dayKey(localBrt())
+        && str(r.createdAt,60) && source.studentId==id && source.text is string && source.text.size()>0
+        && projectionStage(source.seasonId);
+    }
+    function validDiaryWallet(id,d) {
+      let b=gearBefore(id);
+      let receiptId=d.lastAction.id;
+      let path=/databases/$(database)/documents/studentGearRewards/$(receiptId);
+      let r=getAfter(path).data;
+      let same=b.rewardDayIndex==r.dayIndex;
+      let counts=same?b.dayCounts:{};
+      return !exists(path) && validDiaryReward(id,receiptId,r)
+        && d.keys().hasOnly(['studentId','balance','earned','spent','owned','equipped','rewardDay','rewardDayIndex','dayEarned','dayCounts','growthPoints','contributionCounts','updatedAt','lastAction','refundCount','refundableItems'])
+        && d.studentId==id && d.lastAction=={'type':'reward','id':receiptId,'coins':5}
+        && d.balance==b.balance+5 && d.earned==b.earned+5 && d.spent==b.spent
+        && d.owned==b.owned && d.equipped==b.equipped && d.refundCount==b.refundCount && d.refundableItems==b.refundableItems
+        && d.rewardDay==r.day && d.rewardDayIndex==r.dayIndex && d.dayEarned==(same?b.dayEarned:0)+5
+        && d.dayCounts.diff(counts).affectedKeys().hasOnly(['logbook']) && d.dayCounts.logbook==counts.get('logbook',0)+1
+        && d.growthPoints==b.growthPoints+5 && d.contributionCounts.diff(b.contributionCounts).affectedKeys().hasOnly(['logbook'])
+        && d.contributionCounts.logbook==b.contributionCounts.get('logbook',0)+1 && d.updatedAt==r.createdAt;
+    }
+    match /studentGearProfiles/{id} {
+      allow create, update: if request.resource.data.lastAction.type=='reward' && ownActiveStudent(id) && validDiaryWallet(id,request.resource.data);
+    }
+    match /studentGearRewards/{receiptId} {
+      allow get: if approvedStudent() && receiptId.matches(studentId()+'__logbook__[^/]+')
+        && (!exists(/databases/$(database)/documents/studentGearRewards/$(receiptId)) || resource.data.studentId==studentId());
+      allow list: if approvedStudent() && resource.data.studentId==studentId();
+      allow create: if ownActiveStudent(request.resource.data.studentId)
+        && validDiaryReward(request.resource.data.studentId,receiptId,request.resource.data)
+        && getAfter(/databases/$(database)/documents/studentGearProfiles/$(request.resource.data.studentId)).data.lastAction=={'type':'reward','id':receiptId,'coins':5}
+        && getAfter(/databases/$(database)/documents/studentGearProfiles/$(request.resource.data.studentId)).data.balance==gearBefore(request.resource.data.studentId).balance+5;
+      allow update, delete: if false;
+    }
+
+    match /weeklyReportExemptions/{season}/weeks/{week}/members/{id} {
+      allow read: if coach();
+      allow create, update: if coach() && projectionStage(season) && week.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && parseDay(week).dayOfWeek()==1
+        && exists(/databases/$(database)/documents/students/$(id))
+        && request.resource.data.keys().hasOnly(['exempt','reason','updatedBy','updatedAt'])
+        && request.resource.data.exempt is bool && str(request.resource.data.reason,300)
+        && (request.resource.data.exempt?request.resource.data.reason.size()>=3:request.resource.data.reason=='')
+        && request.resource.data.updatedBy==request.auth.uid && request.resource.data.updatedAt==request.time;
+      allow delete: if false;
+    }
+
+    function validStudentAgendaEvent(season,d) {
+      return d.keys().hasOnly(['seasonId','active','title','date','time','type','priority','status','location','description','author'])
+        && d.seasonId==season && d.active is bool && str(d.title,200) && str(d.date,10)
+        && str(d.time,5) && str(d.type,80) && str(d.priority,40) && str(d.status,50)
+        && str(d.location,300) && str(d.description,3000) && d.author=='Equipe';
+    }
+    match /studentAgenda/{season}/events/{id} {
+      allow read: if coach() || (approvedStudent() && projectionStage(season) && resource.data.active==true);
+      allow create, update: if coach() && projectionStage(season) && validStudentAgendaEvent(season,request.resource.data);
+      allow delete: if false;
+    }
+    match /studentCompetition/{season} {
+      allow get: if coach() || (approvedStudent() && projectionStage(season));
+      allow create, update: if coach() && projectionStage(season)
+        && request.resource.data.seasonId==season && validCompetitionWorkspace(request.resource.data)
+        && request.resource.data==getAfter(/databases/$(database)/documents/competitionWorkspaces/$(season)).data;
+      allow list, delete: if false;
+    }
+
+    match /studentStageControl/{season} {
+      allow get: if coach();
+      allow create, update: if coach()
+        && request.resource.data.keys().hasOnly(['version','seasonId','activatedBy','activatedAt','confirmedStudentId'])
+        && request.resource.data.version==1 && request.resource.data.seasonId==season
+        && request.resource.data.activatedBy==request.auth.uid && request.resource.data.activatedAt==request.time
+        && get(/databases/$(database)/documents/students/$(request.resource.data.confirmedStudentId)).data.status=='active'
+        && getAfter(/databases/$(database)/documents/settings/workspace_season).data.activeSeasonId==season
+        && getAfter(/databases/$(database)/documents/settings/workspace_season).data.studentProjectionVersion==1;
+      allow list, delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

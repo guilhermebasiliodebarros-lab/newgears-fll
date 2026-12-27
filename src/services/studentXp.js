@@ -1,6 +1,7 @@
 import { collection, deleteField, doc, runTransaction } from 'firebase/firestore';
 import { assertActiveSeason } from './teamProcesses.js';
 import { TASK_XP } from '../utils/seasonXp.js';
+import { writeStudentXpProjection } from './studentXpProjection.js';
 import { calculateSchoolReportXp, getSchoolStageRecord, normalizeSchoolGrades, parseSchoolGrade, SCHOOL_REPORT_STAGE_CONFIG, SCHOOL_REPORT_SUBJECTS } from '../utils/schoolReport.js';
 
 const adapter = { collection, deleteField, doc, runTransaction };
@@ -38,7 +39,7 @@ async function mutateXp(options, change) {
   const recordRef = options.operationId ? store.doc(db, 'xpRecords', options.operationId) : store.doc(store.collection(db, 'xpRecords'));
   const studentRef = store.doc(db, 'students', studentId);
   return store.runTransaction(db, async (transaction) => {
-    await assertActiveSeason(transaction, db, seasonId, store);
+    const workspace = await assertActiveSeason(transaction, db, seasonId, store);
     const [snapshot, record] = await Promise.all([transaction.get(studentRef), transaction.get(recordRef)]);
     if (!snapshot.exists()) throw Error('O integrante não foi encontrado.');
     const student = snapshot.data();
@@ -54,6 +55,7 @@ async function mutateXp(options, change) {
     const entry = ledger(student, amount, { ...options, ...result.options }, now);
     transaction.update(studentRef, data);
     transaction.set(recordRef, { ...entry, ...result.record });
+    writeStudentXpProjection({transaction,store,db,workspace,recordId:recordRef.id,entry:{ ...entry, ...result.record }});
     if (entry.notifyStudent && amount < 0) {
       const notice = { id: recordRef.id, amount, reason: entry.reason, date: now, createdAt: now };
       transaction.update(studentRef, { xpLossNotifications: [...notifications(student.xpLossNotifications), notice] });
@@ -79,7 +81,7 @@ export async function undoStudentXp({ db, user, studentId, seasonId, recordId, a
   seasonId ||= 'legacy';
   requireAdmin(user);
   return store.runTransaction(db, async (transaction) => {
-    await assertActiveSeason(transaction, db, seasonId, store);
+    const workspace = await assertActiveSeason(transaction, db, seasonId, store);
     const originalRef = store.doc(db, 'xpRecords', recordId);
     const studentRef = store.doc(db, 'students', studentId);
     const [original, snapshot] = await Promise.all([transaction.get(originalRef), transaction.get(studentRef)]);
@@ -100,7 +102,10 @@ export async function undoStudentXp({ db, user, studentId, seasonId, recordId, a
     if (entry.approvedSubmission && sameValue(student.submission, entry.approvedSubmission)) data.submission = entry.previousSubmission || null;
     transaction.update(studentRef, data);
     transaction.update(originalRef, { undoneAt: now, undoneBy: actor || user.name || 'Técnico' });
-    transaction.set(store.doc(db, 'xpRecords', `${recordId}__undo`), ledger(student, amount, { studentId, seasonId, user, actor, source: 'undo', mode: 'undo', reason: `Desfazer: ${entry.sourceLabel || entry.source}`, metadata: { referenceRecordId: recordId } }, now));
+    const undoEntry=ledger(student, amount, { studentId, seasonId, user, actor, source: 'undo', mode: 'undo', reason: `Desfazer: ${entry.sourceLabel || entry.source}`, metadata: { referenceRecordId: recordId } }, now);
+    transaction.set(store.doc(db, 'xpRecords', `${recordId}__undo`), undoEntry);
+    writeStudentXpProjection({transaction,store,db,workspace,recordId,entry:{...entry,undoneAt:now}});
+    writeStudentXpProjection({transaction,store,db,workspace,recordId:`${recordId}__undo`,entry:undoEntry});
     if (entry.notifyStudent && entry.amount < 0) transaction.update(store.doc(db, 'xpLossRecords', recordId), { undoneAt: now, undoneBy: actor || user.name || 'Técnico' });
     return { student: { ...student, ...data, id: studentId }, duplicate: false };
   });
@@ -151,7 +156,7 @@ export async function reviewLeaderPenalty({ db, user, seasonId, id, approved, ac
   seasonId ||= 'legacy';
   requireAdmin(user);
   return store.runTransaction(db, async (transaction) => {
-    await assertActiveSeason(transaction, db, seasonId, store);
+    const workspace = await assertActiveSeason(transaction, db, seasonId, store);
     const ref = store.doc(db, 'leaderPenaltyRequests', id); const request = (await transaction.get(ref)).data();
     if (!request || (request.seasonId && request.seasonId !== seasonId)) throw Error('Solicitação não encontrada nesta temporada.');
     if ((request.status || 'pending') !== 'pending') throw Error('Esta solicitação já foi revisada.');
@@ -166,6 +171,7 @@ export async function reviewLeaderPenalty({ db, user, seasonId, id, approved, ac
     const data = { xp: safeXp(safeXp(student.xp) + amount), xpLossNotifications: [...notifications(student.xpLossNotifications), { id: noticeId, amount, reason, date: now, createdAt: now }] };
     transaction.update(studentRef, data);
     transaction.set(store.doc(db, 'xpRecords', noticeId), entry);
+    writeStudentXpProjection({transaction,store,db,workspace,recordId:noticeId,entry});
     transaction.set(store.doc(db, 'xpLossRecords', noticeId), { ...entry, noticeId, date: now, leaderPenaltyRequestId: id, requestedByLeaderId: request.requestedByLeaderId || '', requestedByLeaderName: request.requestedByLeaderName || '', leaderWeekId: request.leaderWeekId || '', leaderWeekName: request.leaderWeekName || '' });
     return { student: { ...student, ...data, id: request.studentId }, amount };
   });
