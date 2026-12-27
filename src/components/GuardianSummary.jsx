@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {BookOpen,ClipboardCheck,CalendarDays,Lightbulb,Target,CheckCircle2,AlertCircle,ShieldCheck,ChartNoAxesCombined,Clock3} from 'lucide-react';
-import {addCalendarDays,showDay} from '../utils/seasonManagement';
+import {addCalendarDays,showDay,teamDay} from '../utils/seasonManagement';
 import {decodeGuardianWeek,FAMILY_WEEK_DAYS,FAMILY_CONDUCT,weekMetrics,guardianWeekList} from '../utils/guardianWeekly';
 import './GuardianPortal.css';
 export function portalTime(value){
@@ -18,6 +18,9 @@ function Metric({title,value,detail,rate,icon:Icon}){
 function WeeklyDashboard({summary,rows,selected,setSelected}){
  const current=rows.find(row=>row.week===selected)||rows[0];
  const m=weekMetrics(current),recorded=m.attended+m.absent+m.excused;
+ let publishedDay=summary.periodEnd;
+ try{const timestamp=typeof summary.updatedAt?.toDate==='function'?summary.updatedAt.toDate():new Date(summary.updatedAt||Date.now());if(Number.isFinite(timestamp.getTime()))publishedDay=teamDay(timestamp);}catch{}
+ const unfinished=addCalendarDays(current.week,6)>=publishedDay;
  const isCurrent=summary.periodStart===current.week&&summary.periodEnd===addCalendarDays(current.week,6);
  return <div className="guardian-week-dashboard">
   <aside className="guardian-week-list" aria-label="Semanas publicadas">
@@ -28,7 +31,7 @@ function WeeklyDashboard({summary,rows,selected,setSelected}){
    <div className="guardian-trend"><h3>Entregas ao longo das semanas</h3><p>Percentual dos treinos com registro de entrega confirmado.</p>{rows.slice(0,6).reverse().map(row=>{let rate=weekMetrics(row).submissionRate;return <div className="guardian-trend__row" key={row.week}><span>{showDay(row.week).slice(0,5)}</span><div className="guardian-meter" aria-hidden="true"><span style={{width:(rate??0)+'%'}}/></div><strong>{percentage(rate)}</strong></div>;})}</div>
   </aside>
   <div className="guardian-week-detail">
-   <div className="guardian-week-detail__header"><div><p className="guardian-kicker">SEMANA SELECIONADA</p><h3>{periodLabel(current.week)}</h3><p>Indicadores dos registros revisados pelo técnico.</p></div><span className="guardian-tag">Semana encerrada</span></div>
+   <div className="guardian-week-detail__header"><div><p className="guardian-kicker">SEMANA SELECIONADA</p><h3>{periodLabel(current.week)}</h3><p>Indicadores dos registros revisados pelo técnico.</p></div><span className="guardian-tag">{unfinished?"Semana em andamento na publicação":"Semana encerrada"}</span></div>
    <div className="guardian-week-metrics">
     <Metric title="Tarefas concluídas" value={pair(current.tasksDone,current.tasksTotal)} rate={m.taskRate} detail={m.pendingTasks===null?'Sem contagem publicada':m.pendingTasks===0?'Nenhuma tarefa pendente':m.pendingTasks+' ainda não concluída(s)'} icon={ClipboardCheck}/>
     <Metric title="Frequência" value={percentage(m.attendanceRate)} rate={m.attendanceRate} detail={recorded?m.attended+' presença(s) · '+m.absent+' falta(s) · '+m.excused+' justificada(s)':'Sem chamadas confirmadas'} icon={CalendarDays}/>
@@ -42,9 +45,9 @@ function WeeklyDashboard({summary,rows,selected,setSelected}){
       <li><span>Apresentações para refazer</span><strong>{m.reviewed?m.retry:'Não informado'}</strong></li>
       <li><span>Aguardando avaliação do técnico</span><strong>{m.attended-m.unknown?m.awaiting:"Não informado"}</strong></li>
      </ul>{m.unknown>0&&<p>{m.unknown} treino(s) ainda sem conferência da entrega.</p>}<p>Uma revisão pendente não é uma falha do aluno.</p></article>
-    <article className="guardian-followup__conduct"><div><ShieldCheck size={20}/><h3>Convivência e compromisso</h3></div><strong className={'guardian-status '+(current.conduct==='y'?'guardian-status--warn':'guardian-status--neutral')}>{FAMILY_CONDUCT[current.conduct]}</strong><p>{current.conduct==='y'?'Houve ocorrência confirmada pelo técnico nesta semana. Converse com o aluno e com a equipe sobre o combinado de recuperação.':current.conduct==='n'?'Nenhuma ocorrência confirmada na semana selecionada.':'O técnico ainda não publicou uma sinalização desta semana.'}</p><p>Os motivos e detalhes das ocorrências não ficam disponíveis neste link.</p></article>
+    <article className="guardian-followup__conduct"><div><ShieldCheck size={20}/><h3>Convivência e compromisso</h3></div><strong className={'guardian-status '+(current.conduct==='y'?'guardian-status--warn':'guardian-status--neutral')}>{FAMILY_CONDUCT[current.conduct]}</strong><p>{current.conduct==='y'?'Houve ocorrência confirmada pelo técnico nesta semana. Converse com o aluno e com a equipe sobre o combinado de recuperação.':current.conduct==='n'?'Nenhuma ocorrência confirmada até a atualização publicada desta semana.':'O técnico ainda não publicou uma sinalização desta semana.'}</p><p>Os motivos e detalhes das ocorrências não ficam disponíveis neste link.</p></article>
    </div>
-   <section className="guardian-day-section"><header><h3><Clock3 size={18}/> Dia a dia dos treinos</h3><p>Confira a entrega e o retorno de cada dia registrado.</p></header><div className="guardian-day-grid">{[...current.days].map((code,i)=><article key={i} className={'guardian-day guardian-day--'+statusTone[code]}><small>{weekdays[i]}</small><strong>{showDay(addCalendarDays(current.week,i)).slice(0,5)}</strong><p>{FAMILY_WEEK_DAYS[code]}</p></article>)}</div></section>
+   <section className="guardian-day-section"><header><h3><Clock3 size={18}/> Dia a dia dos treinos</h3><p>Confira a entrega e o retorno de cada dia registrado. Dias ainda não realizados ficam sem chamada.</p></header><div className="guardian-day-grid">{[...current.days].map((code,i)=><article key={i} className={'guardian-day guardian-day--'+statusTone[code]}><small>{weekdays[i]}</small><strong>{showDay(addCalendarDays(current.week,i)).slice(0,5)}</strong><p>{FAMILY_WEEK_DAYS[code]}</p></article>)}</div></section>
    {isCurrent?<Notes summary={summary}/>:<section><p className="guardian-summary__muted">Feedback da última publicação ({showDay(summary.periodStart)} a {showDay(summary.periodEnd)}), não da semana selecionada:</p><Notes summary={summary}/></section>}
   </div>
  </div>;

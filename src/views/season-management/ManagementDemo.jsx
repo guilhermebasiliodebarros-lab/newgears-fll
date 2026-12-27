@@ -243,8 +243,10 @@ function DemoSkills({model,save,technical,student,seasonId,onNavigate}){
 }
 
 function DemoGuardian({model,save,seasonId,demoStore,setModel}){
-  const [readDemo]=useState(()=>demoStore.client(true,'',setModel));
   const ref=useRef({model,save});ref.current={model,save};
+  const [readDemo]=useState(()=>({...demoStore.client(true,'',setModel),
+    readWeek:async({studentId,week,through})=>Object.values(ref.current.model.trainingAssessments||{}).filter(r=>r.studentId===studentId&&r.date>=week&&r.date<=through)
+  }));
   const [store]=useState(()=>({
     load:async({studentId})=>ref.current.model.guardianPortalDemo?.[studentId]||null,
     publish:async({studentId,record,expectedRevision})=>{

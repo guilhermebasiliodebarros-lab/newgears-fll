@@ -9,7 +9,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const asse
   await page.getByRole('button',{name:'Prévia do que será compartilhado'}).click();
   await page.getByText('Aprendeu a calibrar sensores.',{exact:true}).last().waitFor();
   await page.getByRole('button',{name:'Criar portal e publicar resumo'}).click();
-  await page.getByText('Resumo publicado. Nenhuma mensagem foi enviada.').waitFor();
+  await page.getByText(/Resumo publicado.*Nenhuma mensagem foi enviada/).waitFor();
   await page.getByLabel('E-mail autorizado',{exact:true}).fill('familia@example.invalid');
   await page.getByRole('button',{name:'Autorizar acesso',exact:true}).click();
   await page.getByText('familia@example.invalid',{exact:true}).waitFor();

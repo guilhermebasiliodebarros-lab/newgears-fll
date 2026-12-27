@@ -1,13 +1,8 @@
-import {doc,getDocFromServer,runTransaction,serverTimestamp,Timestamp} from 'firebase/firestore';
-import {validateGuardianSummary,validPortalId} from '../utils/guardianPortal.js';
-import {createFamilyCredentials,familyAccessDigest,validFamilyDigest} from '../utils/guardianCapability.js';
+import {doc,getDocFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
+import {validateGuardianSummary,validPortalId,minimalGuardianSummary} from '../utils/guardianPortal.js';
+import {createFamilyCredentials,familyAccessDigest,validFamilyDigest,validFamilySecret} from '../utils/guardianCapability.js';
 const adapter={doc,getDoc:getDocFromServer,runTransaction,serverTimestamp};
 const ref=(store,db,name,id)=>store.doc(db,name,id);
-function minimalRecord(value){
- const record=validateGuardianSummary(value);
- if(!/^[^\s@/]{1,40}$/.test(record.displayName))throw Error('Use apenas o primeiro nome ou apelido, sem espaços.');
- return record;
-}
 const validate=(user,id)=>{if(user?.type!=='admin'||!validPortalId(id))throw Error('Ação exclusiva do técnico.');};
 export async function readFamilySummary({db,secret,store=adapter}){
  const digest=await familyAccessDigest(secret);
@@ -20,21 +15,27 @@ export const guardianCapabilityStore={
  async load({db,user,id,store=adapter}){
   validate(user,id);
   const snapshot=await store.getDoc(ref(store,db,'guardianFamilyAccess',id));
-  return snapshot.exists()?snapshot.data():null;
+  if(!snapshot.exists())return null;
+  const access=snapshot.data();
+  // The recoverable token lives only in this coach-only document. Refuse to
+  // display a token whose digest does not match the stored capability index.
+  if(access.secret!=null&&(!validFamilySecret(access.secret)||await familyAccessDigest(access.secret)!==access.digest))throw Error('Link familiar inconsistente. Gere outro de forma autorizada.');
+  return access;
  },
- async issue({db,user,id,expectedRevision,store=adapter}){
+ async issue({db,user,id,expectedRevision,replaceExisting=false,store=adapter}){
   validate(user,id);
   const {secret}=createFamilyCredentials(),digest=await familyAccessDigest(secret);
-  const expiresAt=Timestamp.fromMillis(Date.now()+29*86400000);
+  const expiresAt=null; // Season-bound; authorization still checks live roster and season.
   await store.runTransaction(db,async tx=>{
    const [summary,old,index,existing]=await Promise.all([
     tx.get(ref(store,db,'guardianPortals',id)),tx.get(ref(store,db,'guardianFamilyAccess',id)),
     tx.get(ref(store,db,'guardianFamilyIndex',digest)),tx.get(ref(store,db,'guardianFamilySummaries',digest))]);
+   if(old.exists()&&old.data().active&&!replaceExisting)throw Error('Este integrante já possui um link ativo.');
    if(index.exists()||existing.exists())throw Error('Gere outro link.');
    if(!summary.exists()||summary.data().revision!==expectedRevision)throw Error('Publique e reabra o resumo antes de gerar o link.');
    const stamp=store.serverTimestamp();
-   const record={...minimalRecord(summary.data()),revision:1,updatedAt:stamp};
-   tx.set(ref(store,db,'guardianFamilyAccess',id),{digest,active:true,expiresAt,updatedAt:stamp});
+   const record={...minimalGuardianSummary(summary.data()),revision:1,updatedAt:stamp};
+   tx.set(ref(store,db,'guardianFamilyAccess',id),{digest,secret,active:true,expiresAt,updatedAt:stamp});
    tx.set(ref(store,db,'guardianFamilyIndex',digest),{portalId:id});
    tx.set(ref(store,db,'guardianFamilySummaries',digest),record);
   });
@@ -46,8 +47,8 @@ export const guardianCapabilityStore={
    const [summary,access,before]=await Promise.all([tx.get(ref(store,db,'guardianPortals',id)),tx.get(ref(store,db,'guardianFamilyAccess',id)),tx.get(ref(store,db,'guardianFamilySummaries',digest))]);
    if(!summary.exists()||summary.data().revision!==expectedRevision||!access.exists()||access.data().digest!==digest||!access.data().active||!before.exists())throw Error('Consulta alterada. Reabra antes de atualizar.');
    const stamp=store.serverTimestamp();
-   tx.set(ref(store,db,'guardianFamilyAccess',id),{...access.data(),expiresAt:Timestamp.fromMillis(Date.now()+29*86400000),updatedAt:stamp});
-   tx.set(ref(store,db,'guardianFamilySummaries',digest),{...minimalRecord(summary.data()),revision:before.data().revision+1,updatedAt:stamp});
+   tx.set(ref(store,db,'guardianFamilyAccess',id),{...access.data(),expiresAt:null,updatedAt:stamp});
+   tx.set(ref(store,db,'guardianFamilySummaries',digest),{...minimalGuardianSummary(summary.data()),revision:before.data().revision+1,updatedAt:stamp});
   });
  },
  async revoke({db,user,id,digest,store=adapter}){

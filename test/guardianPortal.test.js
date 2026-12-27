@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {guardianSourceCounts,emptyGuardianSummary,validateGuardianSummary,validGuardianEmail,guardianPortalLink} from '../src/utils/guardianPortal.js';
 import {guardianPortalStore,readGuardianPortal} from '../src/services/guardianPortal.js';
-import {blankGuardianWeek,encodeGuardianWeek,decodeGuardianWeek,replaceGuardianWeek,validateGuardianWeeks,guardianWeekList,suggestGuardianWeek,weekMetrics,isCompletedWeek} from '../src/utils/guardianWeekly.js';
+import {blankGuardianWeek,encodeGuardianWeek,decodeGuardianWeek,replaceGuardianWeek,validateGuardianWeeks,guardianWeekList,suggestGuardianWeek,weekMetrics,isCompletedWeek,isPublishableWeek} from '../src/utils/guardianWeekly.js';
 import {addCalendarDays} from '../src/utils/seasonManagement.js';
 import {memoryStore} from './teamProcesses.test.js';
 export async function runGuardianPortalTests(){
@@ -25,6 +25,12 @@ export async function runGuardianPortalTests(){
  assert.equal(weekMetrics(week).awaiting,1);assert.equal(weekMetrics(week).missing,1);
  const failedSource=suggestGuardianWeek({week:monday,studentId:'a',seasonId,sessions:[{seasonId,date:monday,presentIds:['a']}],attendanceReady:true});
  assert.equal(failedSource.days,'p------');assert.equal(weekMetrics(failedSource).submissionRate,null);assert.equal(failedSource.conduct,'u');
+ assert.equal(isPublishableWeek(monday,'2027-02-09','2027-02-08'),true);
+ assert.equal(isPublishableWeek('2027-02-15','2027-02-09','2027-02-08'),false);
+ const partial=suggestGuardianWeek({week:monday,today:'2027-02-09',todaySubmissionClosed:false,studentId:'a',seasonId,attendanceReady:true,assessmentsReady:true,conductReady:true,
+  sessions:[{seasonId,date:monday,presentIds:['a']},{seasonId,date:'2027-02-09',presentIds:['a']},{seasonId,date:'2027-02-10',presentIds:['a']}],
+  records:[{studentId:'a',date:monday,presentation:{},review:{decision:'validated'}}],occurrences:[{date:'2027-02-10',status:'confirmed'}]});
+ assert.equal(partial.days,'vp-----');assert.equal(partial.conduct,'n');assert.equal(weekMetrics(partial).submissionRate,100);assert.equal(weekMetrics(partial).missing,0);
  const packed=encodeGuardianWeek({...week,tasksDone:2,tasksTotal:3});
  assert.equal(packed,'2027-02-08|2|3|vsmja--|y');assert.ok(!packed.includes('PRIVATE'));
  assert.deepEqual(decodeGuardianWeek(packed),{...week,tasksDone:2,tasksTotal:3});

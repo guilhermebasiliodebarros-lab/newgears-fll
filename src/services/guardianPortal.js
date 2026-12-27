@@ -1,12 +1,14 @@
 import {doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {assertActiveSeason} from './teamProcesses.js';
-import {normalizedEmail,validGuardianEmail,validPortalId,validateGuardianSummary} from '../utils/guardianPortal.js';
+import {normalizedEmail,validGuardianEmail,validPortalId,validateGuardianSummary,minimalGuardianSummary} from '../utils/guardianPortal.js';
 const adapter={doc,collection,getDoc:getDocFromServer,getDocs:getDocsFromServer,runTransaction,serverTimestamp};
 const idValid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(id);
 const coach=user=>{if(user?.type!=='admin')throw Error('Apenas o técnico pode gerenciar o portal.');};
 const pointer=(store,db,student,season)=>store.doc(db,'guardianPortalLinks',student,'seasons',season);
 const registry=(store,db,id)=>store.doc(db,'guardianPortalRegistry',id);
 const projection=(store,db,id)=>store.doc(db,'guardianPortals',id);
+const familyAccess=(store,db,id)=>store.doc(db,'guardianFamilyAccess',id);
+const familyProjection=(store,db,digest)=>store.doc(db,'guardianFamilySummaries',digest);
 const grantRef=(store,db,id,email)=>store.doc(db,'guardianPortalRegistry',id,'grants',email);
 export async function readGuardianPortal({db,id,store=adapter}){
  if(!validPortalId(id))throw Error('Link inválido.');
@@ -39,9 +41,25 @@ export const guardianPortalStore={
    if(previous&&(!data||data.studentId!==studentId||data.seasonId!==seasonId||!before))throw Error('Cadastro incompleto; não atualize este link.');
    if(!previous&&(data||before))throw Error('Identificador já utilizado. Tente novamente.');
    if((before?.revision||0)!==expectedRevision)throw Error('Resumo atualizado em outro dispositivo. Reabra antes de salvar.');
+   // An explicit, reviewed coach publication also refreshes the same family
+   // link atomically. Never copy internal student documents into its summary.
+   const ar=familyAccess(store,db,id);
+   const activeAccess=previous&&data.active?(await tx.get(ar)).data():null;
+   let fr, familyBefore, familyClean;
+   if(activeAccess?.active){
+    if(!/^[a-f0-9]{64}$/.test(activeAccess.digest))throw Error('Link familiar inconsistente.');
+    fr=familyProjection(store,db,activeAccess.digest);
+    familyBefore=(await tx.get(fr)).data();
+    if(!familyBefore)throw Error('Link familiar sem resumo. Confira ou substitua antes de salvar.');
+    familyClean=minimalGuardianSummary(clean);
+   }
    const stamp=store.serverTimestamp();
    if(!previous){tx.set(ptr,{portalId:id});tx.set(reg,{studentId,seasonId,active:true,createdAt:stamp,updatedAt:stamp});}
    tx.set(pr,{...clean,revision:expectedRevision+1,updatedAt:stamp});
+   if(familyClean){
+    tx.set(ar,{...activeAccess,expiresAt:null,updatedAt:stamp});
+    tx.set(fr,{...familyClean,revision:familyBefore.revision+1,updatedAt:stamp});
+   }
    return id;
   });
  },

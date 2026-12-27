@@ -19,7 +19,7 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  assert.equal((await assertSucceeds(read())).learning,old.summary.learning);
  assert.equal((await read()).studentId,undefined);assert.deepEqual((await read()).weeks,old.summary.weeks);
  const persisted=await guardianCapabilityStore.load(opts);
- assert.equal(persisted.digest,digest);assert.equal(persisted.secret,undefined);assert.notEqual(digest,issued.secret);
+ assert.equal(persisted.digest,digest);assert.equal(persisted.secret,issued.secret);assert.equal(persisted.expiresAt,null);assert.notEqual(digest,issued.secret);
  assert.equal((await getDoc(doc(coach.db,'guardianFamilyIndex',digest))).data().secret,undefined);
  assert.equal((await getDoc(projection(coach.db))).data().secret,undefined);
  await assertFails(getDoc(projection(visitor.db,issued.secret)));
@@ -30,6 +30,10 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertFails(getDocs(collection(visitor.db,'guardianFamilySummaries')));
  await assertFails(getDoc(doc(visitor.db,'guardianFamilyIndex',digest)));
  await assertFails(getDoc(doc(visitor.db,'guardianFamilyAccess',id)));
+ await assertFails(getDoc(doc(a.db,'guardianFamilyAccess',id)));
+ await assertFails(getDocs(collection(visitor.db,'guardianFamilyAccess')));
+ await assertFails(updateDoc(doc(a.db,'guardianFamilyAccess',id),{secret:wrong,updatedAt:serverTimestamp()}));
+ await assert.rejects(guardianCapabilityStore.issue({...opts,expectedRevision:old.summary.revision}),/já possui um link ativo/);
  await assertFails(getDoc(doc(visitor.db,'students','a')));
  await assertFails(getDoc(doc(visitor.db,'guardianPortals',id)));
  await assertFails(updateDoc(projection(visitor.db),{learning:'Forged',updatedAt:serverTimestamp(),revision:2}));
@@ -45,22 +49,24 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertSucceeds(setDoc(doc(coach.db,'settings','workspace_season'),workspace));
  const year=Array.from({length:52},(_,i)=>encodeGuardianWeek(blankGuardianWeek(addCalendarDays('2027-01-04',i*7))));
  await assertSucceeds(guardianPortalStore.publish({...opts,studentId:'a',seasonId,record:{...old.summary,weeks:year,learning:'New reviewed summary'},expectedRevision:old.summary.revision}));
- assert.equal((await read()).learning,old.summary.learning);
- await assertSucceeds(guardianCapabilityStore.update({...opts,digest,expectedRevision:old.summary.revision+1}));
+ // Publishing the coach-approved summary immediately updates the existing URL.
+ assert.equal((await guardianCapabilityStore.load(opts)).secret,issued.secret);
+ assert.equal((await guardianCapabilityStore.load(opts)).expiresAt,null);
  assert.equal((await read()).learning,'New reviewed summary');assert.equal(guardianWeekList((await read()).weeks).length,52);
- await assertSucceeds(guardianCapabilityStore.revoke({...opts,digest}));
- await assertFails(read());await assertSucceeds(read(peer));
- const next=await assertSucceeds(guardianCapabilityStore.issue({...opts,expectedRevision:old.summary.revision+1}));
+ const next=await assertSucceeds(guardianCapabilityStore.issue({...opts,expectedRevision:old.summary.revision+1,replaceExisting:true}));
+ assert.notEqual(next.secret,issued.secret);
+ await assertSucceeds(read(peer));
  await assertFails(read());await assertSucceeds(read(next));
  await expireAccess(id);
  await assertFails(read(next));
  const nextDigest=await familyAccessDigest(next.secret);
  await assertSucceeds(guardianCapabilityStore.update({...opts,digest:nextDigest,expectedRevision:old.summary.revision+1}));
  await assertSucceeds(read(next));
+ assert.equal((await guardianCapabilityStore.load(opts)).expiresAt,null);
  await assertSucceeds(guardianCapabilityStore.revoke({...opts,digest:nextDigest}));
  await assert.rejects(guardianCapabilityStore.update({...opts,digest:nextDigest,expectedRevision:old.summary.revision+1}));
  await assertFails(read(next));
  await assertSucceeds(read(peer));
  await assertSucceeds(guardianPortalStore.setActive({...opts,studentId:'a',seasonId,active:false}));
- console.log('PASS family capability: unauthenticated exact digest, wrong/missing secret, no list/private metadata/writes, peer isolation, update, revoke, rotate, expiry and active roster/season');
+ console.log('PASS family capability: unauthenticated exact digest, wrong/missing secret, no list/private metadata/writes, peer isolation, automatic publish, recoverable coach-only secret, season-bound access, legacy expiry migration, revoke, rotate and active roster/season');
 }

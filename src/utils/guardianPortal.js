@@ -24,6 +24,11 @@ export function validateGuardianSummary(value){
  if(value.weeks!==undefined)out.weeks=serializeGuardianWeeks(value.weeks);
  return out;
 }
+export function minimalGuardianSummary(value){
+ const record=validateGuardianSummary(value);
+ if(!/^[^\s@/]{1,40}$/.test(record.displayName))throw Error('Use apenas o primeiro nome ou apelido, sem espaços.');
+ return record;
+}
 export function guardianSourceCounts({student,seasonId,periodStart,periodEnd,tasks,tasksReady,sessions,attendanceReady}){
  const ownDate=value=>{const date=localDateOf(value);return !!date&&date>=periodStart&&date<=periodEnd;};
  const scoped=item=>item?.seasonId===seasonId;
