@@ -37,7 +37,7 @@ const groups = [
 const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition','weekly_summary']);
 const demoMorning = Date.parse(DEMO_DAY + 'T12:10:00Z');
 
-export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', embedded = false, tokenForCoach }) {
+export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', embedded = false, tokenForCoach, publicPreview = false }) {
   const [theme, toggleTheme] = useVisualTheme();
   const [store] = useState(createDemoStore);
   const [model, setModel] = useState(() => store.snapshot());
@@ -105,8 +105,8 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
         <button type="button" key={id} aria-current={id === page ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={17} />{id === 'xp' && !technical ? 'Meu XP' : label}{id === 'outbox' && model.inbox.length > 0 && <span className="smg-nav-count">{model.inbox.length}</span>}</button>)}</div>;
     })}</nav>
     <section className="smg-demo-main" aria-label="Prévia da equipe">
-      {['overview', 'discipline', 'settings', 'xp'].includes(page) && <DemoManagementArea key={scope + '/' + page} {...{ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach }} navigate={navigate} openWork={openWork} newTask={() => { navigate('kanban'); setCreating(true); }} />}
-      {page === 'outbox' && technical && <div className="smg"><div className="smg-panel smg-trial"><div><h3><Mail size={19} /> Testar a confirmação de uma ocorrência</h3><p>Use o cadastro fictício de um aluno e receba o aviso no seu e-mail.</p></div><ActionButton primary onClick={() => navigate('discipline')}>Abrir Convivência</ActionButton></div><MailTestPanel tokenForCoach={tokenForCoach} /><DemoInbox mail={model.inbox} /></div>}
+      {['overview', 'discipline', 'settings', 'xp'].includes(page) && <DemoManagementArea key={scope + '/' + page} {...{ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, publicPreview }} navigate={navigate} openWork={openWork} newTask={() => { navigate('kanban'); setCreating(true); }} />}
+      {page === 'outbox' && technical && <div className="smg"><div className="smg-panel smg-trial"><div><h3><Mail size={19} /> Testar a confirmação de uma ocorrência</h3><p>{publicPreview ? "Use um aluno fictício para simular avisos, sem enviar mensagens reais." : "Use o cadastro fictício de um aluno e receba o aviso no seu e-mail."}</p></div><ActionButton primary onClick={() => navigate('discipline')}>Abrir Convivência</ActionButton></div>{publicPreview ? <p className="smg-notebox">Esta é uma prévia fictícia. Nenhum e-mail real será enviado.</p> : <MailTestPanel tokenForCoach={tokenForCoach} />}<DemoInbox mail={model.inbox} /></div>}
       {page === 'transition' && technical && <DemoTransition model={model} currentSeasonName={currentSeasonName} onSave={(next) => setModel(store.save(next))} openToday={() => navigate('overview')} />}
       {page === 'kanban' && <DemoKanban key={scope + openTask} store={taskStore} selected={openTask} creating={creating} onFocusHandled={() => setCreating(false)} {...{ model, technical, student, save }} />}
       {page === 'logbook' && <DemoLogbook key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
@@ -135,12 +135,12 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   </div></div>;
 }
 
-function DemoManagementArea({ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, navigate, openWork, newTask }) {
+function DemoManagementArea({ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, publicPreview, navigate, openWork, newTask }) {
   const [api] = useState(() => store.client(technical, technical ? '' : student?.id, setModel));
   if (page === 'xp') return <SeasonXp {...{ api, technical, student, season }} store={taskStore} user={technical ? { type: 'admin', name: 'Técnico de teste' } : null} />;
-  if (page === 'discipline') return <ManagementConduct preview={technical ? { tokenForCoach } : null} api={api} students={model.students} date={DEMO_DAY} {...{ student, technical, season }} onNavigate={navigate} />;
+  if (page === 'discipline') return <ManagementConduct preview={technical && !publicPreview ? { tokenForCoach } : null} api={api} students={model.students} date={DEMO_DAY} {...{ student, technical, season }} onNavigate={navigate} />;
   if (page === 'settings') return technical && <ManagementDirectory api={api} students={model.students} onNavigate={navigate} demo />;
-  return <ManagementToday api={api} date={DEMO_DAY} now={demoMorning} preview students={model.students} tasks={model.tasks} events={model.events} attendance={model.attendance} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
+  return <ManagementToday api={api} date={DEMO_DAY} now={demoMorning} preview students={model.students} tasks={model.tasks} events={model.events} attendance={model.attendance} attendanceSessions={technical && !model.activated ? [{ date: "2027-02-01", presentIds: ["leo"] }, { date: "2027-02-08", presentIds: ["leo"] }, { date: "2027-02-15", presentIds: ["leo"] }] : []} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
 }
 
 function previousCompetition(legacy) {

@@ -52,7 +52,7 @@ async function checkPreviewLayout(browser, base) {
             }
             assert.ok(queueBox.y + queueBox.height < priorityBox.y);
             await schedule.getByRole('button', { name: 'Ver orientações' }).click();
-            await schedule.getByText('Separe as evidências reais, organize os materiais', { exact: false }).waitFor();
+            await schedule.getByText('Registre a terceira foto do resultado real, organize os materiais', { exact: false }).waitFor();
             await schedule.getByRole('button', { name: 'Recolher orientações' }).click();
           }
         }
@@ -184,13 +184,20 @@ async function checkAssessmentFlow(page, role) {
   await panel.getByText('Repeti o teste em outra distância e anotei as leituras.').waitFor();
   assert.equal(await panel.getByRole('button', { name: 'Enviar resumo' }).count(), 0);
   await clock.selectOption({ label: '10h50 · envio do resumo' });
-  await panel.getByLabel('O que você fez na prática?').fill('Simulei duas distâncias na bancada.');
-  await panel.getByLabel('O que você descobriu e como conferiu?').fill('O valor muda nos dois testes.');
-  await panel.getByLabel('O que vai testar ou fazer a seguir?').fill('Repetir o teste com outra iluminação.');
+  assert.equal(await panel.getByRole('button', { name: 'Enviar resumo' }).count(), 0);
+  await panel.getByLabel('Atividade', { exact: true }).selectOption('practical');
+  await panel.getByLabel('O que você está fazendo e o que já encontrou?').fill('Foto do resultado e tabela final das duas medições.');
+  await panel.getByLabel('Foto do trabalho em andamento').setInputFiles(image);
+  await panel.getByRole('button', { name: 'Registrar evidência' }).click();
+  await panel.getByText('3 de 3 evidências registradas',{exact:false}).waitFor();
+  await panel.getByLabel('Qual era a sua missão e o que você fez na prática?').fill('Simulei duas distâncias na bancada.');
+  await panel.getByLabel('O que você descobriu, qual foi o resultado e como conferiu?').fill('O valor muda nos dois testes.');
+  await panel.getByLabel('O que não funcionou ou precisa melhorar? O que vai testar a seguir?').fill('Repetir o teste com outra iluminação.');
   await panel.getByRole('button', { name: 'Enviar resumo' }).click();
   await panel.getByText('Resumo enviado às 10:50.').waitFor();
   await role('technical');
   await clock.selectOption({ label: '10h50 · envio do resumo' });
+  await panel.getByText('Leo Santos · 2 semanas com pendências',{exact:true}).waitFor();
   const today = panel.getByRole('region', { name: 'Apresentações de hoje' });
   await today.getByText('Ana Costa · Resumo enviado').click();
   await today.getByRole('button', { name: 'Ver foto', exact: true }).first().click();

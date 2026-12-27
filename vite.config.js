@@ -27,7 +27,8 @@ export default defineConfig({
   define: { __GIRO_VOICE_WASM_URL__: JSON.stringify(voiceWasmURL), 'import.meta.env.VITE_APP_BUILD': JSON.stringify(new Date().toISOString()) },
   optimizeDeps: { include: ['@huggingface/transformers'] },
   worker: { format: 'es' },
-  base: "./",
+  // Pages serves the SPA at the site root, including nested workspace URLs.
+  base: "/",
   build: {
     assetsDir: releaseAssetDir,
     rollupOptions: {

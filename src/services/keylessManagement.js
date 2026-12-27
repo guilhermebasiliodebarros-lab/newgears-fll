@@ -26,7 +26,7 @@ export function keylessCoachStore(db, season, store = firebaseStore, { studentSt
   }
   const isDoc = p => p === root || p === 'settings/workspace_season' || p === 'teamSeasons/' + season
     || /^students\/[\w-]+$/.test(p)
-    || (p.startsWith(root + '/') && /^(members\/[\w-]+|days\/[\w-]+|trainingAssessments\/[\w-]+(\/photos\/(first|second))?)$/.test(p.slice(root.length + 1)));
+    || (p.startsWith(root + '/') && /^(members\/[\w-]+|days\/[\w-]+|trainingAssessments\/[\w-]+(\/photos\/(first|second|result))?)$/.test(p.slice(root.length + 1)));
   const isCollection = p => p === 'students' || [root+'/members', root+'/days', root+'/trainingAssessments', 'xpRecords'].includes(p);
   const checkDoc = path => { if(!isDoc(path)) throw new Error('Consulta privada indisponível.'); return store.doc(db,path); };
   const readList = async (path, filters=[]) => {
@@ -70,7 +70,7 @@ export function keylessCoachStore(db, season, store = firebaseStore, { studentSt
             return record;
           },
           set(path, record, merge=false) {
-            if(!isDoc(path)||path==='teamSeasons/'+season||path.endsWith('/photos/first')||path.endsWith('/photos/second')) throw new Error('Alteração privada indisponível.');
+            if(!isDoc(path)||path==='teamSeasons/'+season||path.endsWith('/photos/first')||path.endsWith('/photos/second')||path.endsWith('/photos/result')) throw new Error('Alteração privada indisponível.');
             writes.push({ref: checkDoc(path),data:cleanRecord(record),merge});
             if(studentStage&&memberPath(path)){
               const view=JSON.parse(JSON.stringify(memberConductView(record,false)));

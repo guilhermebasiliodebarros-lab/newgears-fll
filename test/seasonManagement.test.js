@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { handleManagementRequest } from '../server/management/api.js';
+import { trainingConsistency } from '../src/utils/trainingAssessment.js';
 import { activeManagementProfile, nextManagementProfile, occurrenceWindow, teamDay } from '../src/utils/seasonManagement.js';
 
 const date = '2027-02-17';
@@ -73,6 +74,7 @@ export async function runSeasonManagementTests() {
   assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], date).nextExpiry, '2027-02-18');
   assert.equal(occurrenceWindow([{ id: 'old', status: 'confirmed', date: '2027-02-04', time: '07:30' }], '2027-02-18').count, 0);
   await checkTrainingAssessments();
+  checkTrainingConsistency();
 
   const store = inMemoryStore(initialState());
   const requests = [];
@@ -207,6 +209,11 @@ async function checkTrainingAssessments() {
   assert.equal((await call({ ...checkpoint, block: 'second', id: 'receipt-2', activity: 'practical', source: '' }, { as: student, clock: clock('13:15') })).status, 200);
   assert.equal((await call(presentation, { as: student, clock: clock('13:39') })).status, 409);
   assert.equal((await call(presentation, { as: student, clock: clock('14:00') })).status, 409);
+  assert.equal((await call(presentation, { as: student, clock: clock('13:50') })).status, 409);
+  const resultEvidence = { ...checkpoint, block: 'result', activity: 'practical', source: '', id: 'receipt-3' };
+  assert.equal((await call(resultEvidence, { as: student, clock: clock('13:39') })).status, 409);
+  assert.equal((await call(resultEvidence, { as: student, clock: clock('14:00') })).status, 409);
+  assert.equal((await call(resultEvidence, { as: student, clock: clock('13:45') })).status, 200);
   assert.equal((await call(presentation, { as: student, clock: clock('13:50') })).status, 200);
   assert.equal((await call({ action: 'training-presented', date, studentId: 'ana' }, { clock: clock('13:55') })).status, 409);
   assert.equal((await call(review, { clock: clock('13:55') })).status, 409);
@@ -217,9 +224,11 @@ async function checkTrainingAssessments() {
   assert.equal((await call(review, { as: student, clock: nextMonday })).status, 403);
   const teamQueue = await call(null, { get: section, clock: nextMonday });
   assert.equal(teamQueue.data.previous.length, 1);
+  assert.equal(teamQueue.data.consistencyRecords.length, 1);
   assert.equal((await call(review, { clock: nextMonday })).status, 200);
   const reviewed = await call(null, { as: student, get: section, clock: nextMonday });
   assert.equal(reviewed.data.previous[0].review.decision, 'validated');
+  assert.equal('consistencyRecords' in reviewed.data, false);
   assert.equal((await call(null, { as: other, get: section, clock: nextMonday })).data.previous.length, 0);
   const evidence = { section: 'training-photo', date, block: 'first', studentId: 'ana' };
   assert.equal((await call(null, { as: other, get: evidence })).status, 403);
@@ -229,4 +238,23 @@ async function checkTrainingAssessments() {
   store.items[workspacePath].managementProfile = pending;
   assert.deepEqual(activeManagementProfile(store.items[workspacePath]), pending);
   assert.equal((await call(checkpoint, { as: student, clock: clock('11:15') })).status, 409);
+}
+
+function checkTrainingConsistency() {
+  const base = { studentId: 'ana', today: '2027-02-22', startDate: '2027-02-01' };
+  const sessions = [
+    { date: '2027-02-01', presentIds: ['ana'] },
+    { date: '2027-02-08', entries: { ana: { status: 'late' } } },
+    { date: '2027-02-15', entries: { ana: { status: 'present' } } },
+    { date: '2027-02-17', entries: { ana: { status: 'excused', note: 'Justificada' } } },
+    { date: '2027-02-22', presentIds: ['ana'] }, // current week excluded
+  ];
+  const evaluate = (records, activeSessions=sessions) => trainingConsistency({ ...base, sessions:activeSessions, records });
+  assert.equal(evaluate([]).streak, 3);
+  assert.equal(evaluate([{ date:'2027-02-01',studentId:'ana',presentation:{id:'submitted'} }]).streak, 2);
+  assert.equal(evaluate([{ date:'2027-02-15',studentId:'ana',presentation:{id:'waiting'} }]).streak, 0);
+  assert.equal(evaluate([{ date:'2027-02-15',studentId:'ana',presentation:{id:'retry'},review:{decision:'retry'} }]).streak, 3);
+  assert.equal(evaluate([], [{date:'2027-02-15',entries:{ana:{status:'excused'}}}]).streak, 0);
+  assert.equal(evaluate([], []).streak, 0);
+  assert.deepEqual(evaluate([]).weeks.at(-1).pending, ['2027-02-15']);
 }

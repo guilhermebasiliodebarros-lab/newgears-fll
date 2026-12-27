@@ -1,5 +1,5 @@
 import { dailyContent, emptyMemberManagement, managementEmail, managementEmailList, memberConductView, occurrenceEmail, occurrenceRecipients, occurrenceWindow, teamDay, updateConduct } from '../../utils/seasonManagement';
-import { assessmentKey, assessmentPeriod, onAssessmentDay, TRAINING_COACH_ACTIONS, TRAINING_STUDENT_ACTIONS, updateTrainingAssessment } from '../../utils/trainingAssessment';
+import { assessmentKey, assessmentPeriod, recentAssessmentPeriod, onAssessmentDay, TRAINING_COACH_ACTIONS, TRAINING_STUDENT_ACTIONS, updateTrainingAssessment } from '../../utils/trainingAssessment';
 import { validDate } from '../../utils/teamProcesses';
 import { xpRanking, xpStatement } from '../../utils/seasonXp';
 import { browserStorage, createBrowserStorage } from '../../utils/browserStorage';
@@ -106,6 +106,7 @@ export function createDemoStore() {
         const records = Object.values(state.trainingAssessments).filter((item) => technical || item.studentId === studentId);
         return { now, today, scheduled: onAssessmentDay(today, DEMO_SEASON.startDate, assessmentPlanning), week: period.start, end: period.end,
           current: records.filter((item) => item.date === today),
+          ...(technical ? { consistencyRecords: records.filter(item => { const range = recentAssessmentPeriod(today, DEMO_SEASON.startDate); return item.date >= range.from && item.date <= range.through; }) } : {}),
           previous: records.filter((item) => period.dates.includes(item.date) && item.presentation) };
       }
       if (query.section === 'xp') {

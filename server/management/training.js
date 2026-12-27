@@ -1,6 +1,6 @@
 import { validDate } from '../../src/utils/teamProcesses.js';
 import { isManagementId, ManagementError } from '../../src/utils/seasonManagement.js';
-import { assessmentKey, assessmentPeriod, onAssessmentDay, TRAINING_EVIDENCE_WINDOWS, updateTrainingAssessment } from '../../src/utils/trainingAssessment.js';
+import { assessmentKey, assessmentPeriod, recentAssessmentPeriod, onAssessmentDay, TRAINING_EVIDENCE_WINDOWS, updateTrainingAssessment } from '../../src/utils/trainingAssessment.js';
 
 const recordPath = (root, date, id) => root + '/trainingAssessments/' + assessmentKey(date, id);
 
@@ -26,11 +26,13 @@ export async function readTrainingAssessment({ target, store, technical, user, t
   const scheduled = onAssessmentDay(today, profile.startDate, workspace?.planningConfig);
   const response = { today, now, scheduled, week: period.start, end: period.end };
   if (technical) {
-    const [current, previous] = await Promise.all([
+    const recent = recentAssessmentPeriod(today, profile.startDate);
+    const [current, previous, consistencyRecords] = await Promise.all([
       scheduled ? store.assessments(root, today, today) : [],
       profile.startDate && period.dates.length ? store.assessments(root, period.dates[0], period.end) : [],
+      recent.from <= recent.through ? store.assessments(root, recent.from, recent.through) : [],
     ]);
-    return { ...response, current, previous: previous.filter((record) => record.presentation) };
+    return { ...response, current, consistencyRecords, previous: previous.filter((record) => record.presentation) };
   }
 
   const id = selectStudent(technical, user, target.get('studentId'));

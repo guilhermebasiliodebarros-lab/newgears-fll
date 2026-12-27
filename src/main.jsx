@@ -5,11 +5,16 @@ import ScreenRecovery, { BrowserStorageNotice } from './components/ScreenRecover
 import './index.css' // <--- ESSA LINHA É QUE FAZ O DESIGN FUNCIONAR!
 import './components/WorkspaceDesign.css'
 
+// Public preview contains only simulated session data. Production mail-test
+// actions stay available only from the authenticated technician workspace.
+const publicPreview = /^\/previa-2027\/?$/.test(window.location.pathname);
+const ManagementDemo = React.lazy(() => import('./views/season-management/ManagementDemo.jsx'));
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserStorageNotice />
     <ScreenRecovery>
-      <App />
+      {publicPreview ? <React.Suspense fallback={<p role="status">Abrindo a prévia fictícia…</p>}><ManagementDemo publicPreview /></React.Suspense> : <App />}
     </ScreenRecovery>
   </React.StrictMode>,
 )

@@ -7508,6 +7508,7 @@ const handleFileSelect = (e) => {
     <ManagementLive key={trainingScope + '/' + section} section={section} profile={managementProfile} seasons={teamSeasons} name={activeTeamSeasonName} date={managementDate} now={workspaceNow}
       technical={isAdmin && currentUser?.type === 'admin'} user={currentUser} db={db} authenticated={managementCanUsePrivate && (isAdmin || currentUser?.type === 'student')} student={viewAsStudent} students={allStudents} tasks={tasks} events={events} tokenForCoach={tokenForCoach}
       attendance={attendanceSessions.find((session) => session.date === managementDate)}
+      attendanceSessions={isAdmin && currentUser?.type === 'admin' ? attendanceSessions.filter(session => session.seasonId === activeTeamSeasonId) : []}
       isTrainingDay={effectivePlanning.trainingDays.includes(new Date(managementDate + 'T12:00:00Z').getUTCDay()) && rotationSchedule.some((week) => managementDate >= week.startDate && managementDate <= week.endDate)}
       onNavigate={(id) => id === 'attendance' ? setModal({ type: 'attendance' }) : navigateWorkspace(id)}
       onNewTask={() => { setTaskComposerRequest((value) => value + 1); navigateWorkspace('kanban'); }} onOpenTask={openLinkedTask} />

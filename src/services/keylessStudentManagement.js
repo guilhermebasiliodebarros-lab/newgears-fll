@@ -17,7 +17,7 @@ export function keylessStudentStore(db,season,id,store=firebaseStore){
     if(!p.startsWith(root+'/'))return false;
     const [kind,key,child,block,...extra]=p.slice(root.length+1).split('/');
     return extra.length===0 && ['days','trainingAssessments'].includes(kind) && key?.endsWith('__'+id) && dateId.test(key.slice(0,-id.length-2))
-      && (!child || (kind==='trainingAssessments'&&child==='photos'&&['first','second'].includes(block)));
+      && (!child || (kind==='trainingAssessments'&&child==='photos'&&['first','second','result'].includes(block)));
   };
   const ref=p=>{if(!ownPath(p))throw Error('Consulta privada indisponível.');return store.doc(db,p);};
   return {

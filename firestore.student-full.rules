@@ -268,7 +268,7 @@ service cloud.firestore {
             && request.resource.data.review.decision in ['validated','retry'] && str(request.resource.data.review.at,60)));
         allow create, delete: if false;
         match /photos/{block} {
-          allow get: if coach() && readableManagementSeason(season) && block in ['first','second'];
+          allow get: if coach() && readableManagementSeason(season) && block in ['first','second','result'];
           allow list, write: if false;
         }
       }
@@ -826,7 +826,7 @@ service cloud.firestore {
     function minutesBrt() { return localBrt().hours()*60+localBrt().minutes(); }
     function evidenceWindow(block) {
       let m=minutesBrt();
-      return (block=='first' && m>=435 && m<540) || (block=='second' && m>=570 && m<660);
+      return (block=='first' && m>=435 && m<540) || (block=='second' && m>=570 && m<640) || (block=='result' && m>=640 && m<660);
     }
     function validEvidence(e) {
       return e is map && e.keys().hasOnly(['id','activity','text','source','at'])
@@ -848,15 +848,19 @@ service cloud.firestore {
     function validPresentation(d,b) {
       let p=d.presentation;
       return minutesBrt()>=640 && minutesBrt()<660 && b.get('presentation',null)==null
-        && b.evidence.keys().hasAll(['first','second']) && d.evidence==b.evidence
+        && b.evidence.keys().hasAll(['first','second','result']) && d.evidence==b.evidence
         && p.keys().hasOnly(['id','delivered','learned','next','at']) && p.id is string && p.id.matches('[A-Za-z0-9_-]{1,160}')
-        && validClosing({'delivered':p.delivered,'learned':p.learned,'next':p.next,'at':p.at});
+        && validClosing({'delivered':p.delivered,'learned':p.learned,'next':p.next,'at':p.at})
+        && p.delivered.size()>=12 && p.learned.size()>=12 && p.next.size()>=12;
     }
     function validAssessment(season,id,d,b) {
+      let m=minutesBrt();
+      let block=m<540?'first':m<640?'second':'result';
       return d.keys().hasOnly(['date','studentId','studentName','evidence','presentation','review','presentedAt'])
-        && d.evidence is map && d.evidence.keys().hasOnly(['first','second'])
+        && d.evidence is map && d.evidence.keys().hasOnly(['first','second','result'])
         && d.get('review',null)==b.get('review',null) && d.get('presentedAt',null)==b.get('presentedAt',null)
-        && (validEvidenceChange(season,id,d,b,'first') || validEvidenceChange(season,id,d,b,'second') || validPresentation(d,b));
+        && (d.get('presentation',null)!=b.get('presentation',null)
+          ? validPresentation(d,b) : validEvidenceChange(season,id,d,b,block));
     }
     match /seasonManagement/{season}/trainingAssessments/{id} {
       allow get: if approvedStudent() && projectionStage(season) && sameStudentDayId(id);
@@ -865,9 +869,9 @@ service cloud.firestore {
       allow update: if approvedStudent() && studentManagementDay(season,request.resource.data,id) && scheduledTraining()
         && validAssessment(season,id,request.resource.data,resource.data);
       match /photos/{block} {
-        allow get: if approvedStudent() && projectionStage(season) && sameStudentDayId(id) && block in ['first','second'];
+        allow get: if approvedStudent() && projectionStage(season) && sameStudentDayId(id) && block in ['first','second','result'];
         allow create: if approvedStudent() && projectionStage(season) && sameStudentDayId(id)
-          && block in ['first','second'] && evidenceWindow(block) && validPhoto(request.resource.data)
+          && block in ['first','second','result'] && evidenceWindow(block) && validPhoto(request.resource.data)
           && id==dayKey(localBrt())+'__'+studentId() && scheduledTraining()
           && validEvidence(getAfter(/databases/$(database)/documents/seasonManagement/$(season)/trainingAssessments/$(id)).data.evidence[block])
           && (!exists(/databases/$(database)/documents/seasonManagement/$(season)/trainingAssessments/$(id))

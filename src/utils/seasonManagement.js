@@ -5,7 +5,7 @@ export const OCCURRENCE_DAYS = 14;
 export const OCCURRENCE_LIMIT = 3;
 export const TEAM_TIME_ZONE = 'America/Sao_Paulo';
 
-export const TRAINING_SUBMISSION = { start: '10:40', end: '11:00', title: 'Organização e envio para avaliação', detail: 'Separe as evidências reais, organize os materiais e envie o resumo do trabalho até às 11h. O técnico lê antes da apresentação.' };
+export const TRAINING_SUBMISSION = { start: '10:40', end: '11:00', title: 'Organização e envio para avaliação', detail: 'Registre a terceira foto do resultado real, organize os materiais e envie o resumo do trabalho até às 11h. O técnico lê antes da apresentação.' };
 export const TRAINING_PRESENTATION = { start: '11:00', end: '11:20', title: 'Avaliação final do treino', detail: 'Explique ao técnico, com suas próprias palavras, o trabalho e as evidências de hoje. O técnico confere a explicação e registra a avaliação e o XP no mesmo dia.' };
 
 export const TRAINING_BLOCKS = [

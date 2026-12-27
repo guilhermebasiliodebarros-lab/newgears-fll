@@ -193,7 +193,7 @@ try{
  console.log('PASS daily help/coach response/weekly closing and isolated conduct/manifestation');
  // Training uses actual server time. Create a fixture for the other completed block if in a work window.
  const time=trainingTime(new Date());
- const block=time>='07:15'&&time<'09:00'?'first':time>='09:30'&&time<'11:00'?'second':null;
+ const block=time>='07:15'&&time<'09:00'?'first':time>='09:30'&&time<'10:40'?'second':time>='10:40'&&time<'11:00'?'result':null;
  const evidence={id:'fake-evidence',action:'training-evidence',date:today,block:block||'first',activity:'practical',text:'Fake description of prototype testing',source:'',photo:'data:image/jpeg;base64,/9j/AAAAAA=='};
  if(block){
    await studentClient.write(evidence);
@@ -216,6 +216,12 @@ try{
  await timedStudent.write({...evidence,id:'second-fake',block:'second'});
  fakeNow=await simulateClock(today,'10:50');
  const presentation={action:'training-submit',date:today,id:'fake-presentation',delivered:'Fake results',learned:'Fake learning',next:'Fake next step'};
+ await assert.rejects(timedStudent.write(presentation),/três evidências/);
+ // Attempt direct document write without the mandatory result photo: Firestore must reject independently of UI.
+ await assertFails(updateDoc(doc(b.db,'seasonManagement',seasonId,'trainingAssessments',today+'__b'),{presentation:{id:'direct-bypass',delivered:'Fake results',learned:'Fake learning',next:'Fake next step',at:fakeNow.toISOString()}}));
+ await timedStudent.write({...evidence,id:'result-fake',block:'result'});
+ assert.equal((await timedCoach.read({section:'training-photo',date:today,studentId:'b',block:'result'})).photo,evidence.photo);
+ await assertFails(getDoc(doc(a.db,'seasonManagement',seasonId,'trainingAssessments',today+'__b','photos','result')));
  const delivered=await timedStudent.write(presentation);assert.equal(delivered.assessment.presentation.id,'fake-presentation');
  assert.equal((await timedStudent.write(presentation)).assessment.presentation.id,'fake-presentation');
  await assert.rejects(timedCoach.write({action:'training-presented',studentId:'b',date:today}),/11h/);
@@ -227,7 +233,7 @@ try{
  fakeNow=await simulateClock(addCalendarDays(today,7),'08:00');
  assert.equal((await timedStudent.read({section:'training-assessment'})).previous.find(record=>record.studentId==='b').review.decision,'validated');
  await restoreClock();
- console.log('PASS both training blocks, submission, idempotency and coach review with deterministic emulator clock');
+ console.log('PASS three training blocks, submission, idempotency and coach review with deterministic emulator clock');
  // Verified applicant never grants their own role; technical approval binds a selected roster profile.
  await assert.rejects(loadSecuritySession(outside.db,outside.account));
  assert.equal(await requestStudentEnrollment({db:outside.db,account:outside.account,name:'Fake applicant'}),'pending');

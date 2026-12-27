@@ -15,7 +15,7 @@ const statusLabels = { todo: 'A fazer', doing: 'Em andamento', review: 'Em revis
 const noSession = { records: [] };
 const trainingClock = new Intl.DateTimeFormat('pt-BR', { timeZone: TEAM_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function ManagementToday({ api, season, date, now, preview = false, technical, student, students = [], tasks = [], events = [], attendance, isTrainingDay = true, onOpenTask, onNavigate, onNewTask }) {
+export function ManagementToday({ api, season, date, now, preview = false, technical, student, students = [], tasks = [], events = [], attendance, attendanceSessions = [], isTrainingDay = true, onOpenTask, onNavigate, onNewTask }) {
   const progress = !technical && student ? xpProgress(student.xp) : null;
   const pending = briefingTasks(tasks, { student, technical, students, today: date });
   const prioritiesList = technical ? pending.filter((task) => task.status !== 'review' && (!task.block || task.block.resolvedAt)) : pending;
@@ -24,7 +24,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const records = (daily.data || noSession).records;
   const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? trainingClock.format(now) : '';
   const schedule = <TrainingSchedule {...{ time, preview, technical }} />;
-  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview, onNavigate }} startDate={season.startDate} />;
+  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview, onNavigate, attendanceSessions }} startDate={season.startDate} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel smg-today-priorities" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
     <h3><Wrench size={19} /> {technical ? 'Missões do treino · sugestões' : 'Minhas missões do treino'}</h3>
