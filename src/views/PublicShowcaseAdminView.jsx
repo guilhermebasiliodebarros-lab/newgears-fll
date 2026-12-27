@@ -71,6 +71,7 @@ export default function PublicShowcaseAdminView({
   robotVersions,
   attachments,
   onSaveSettings,
+  onPublishSafeDisplay,
   onAddPhoto,
   onTogglePhoto,
   onToggleFeatured,
@@ -80,6 +81,19 @@ export default function PublicShowcaseAdminView({
   onOpenTvMode,
 }) {
   const [settingsChanges, setSettingsChanges] = useState({});
+  const [safeDraft,setSafeDraft]=useState({projectTitle:'',projectDescription:'',projectImpact:''});
+  const [safeStatus,setSafeStatus]=useState('');
+  const [safeBusy,setSafeBusy]=useState(false);
+  const publishSafe = async (published) => {
+    setSafeStatus(''); setSafeBusy(true);
+    try {
+      await onPublishSafeDisplay({...draftSettings,...safeDraft},published);
+      setSafeStatus(published?'Vitrine pública de texto atualizada.':'Vitrine pública recolhida.');
+    } catch(error) {
+      setSafeStatus(error.message||'Não foi possível atualizar a vitrine.');
+    } finally { setSafeBusy(false); }
+  };
+
   const draftSettings = { ...resolvePublicShowcaseSettings(settings), ...settingsChanges };
   const [uploadDraft, setUploadDraft] = useState({ title: '', detail: '', date: getToday(), file: null });
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -237,6 +251,14 @@ export default function PublicShowcaseAdminView({
 
   return (
     <div className="space-y-5">
+      {onPublishSafeDisplay && <section className="mb-4 rounded-xl border border-cyan-300/20 p-4">
+        <h3 className="font-bold">Vitrine pública segura</h3>
+        <p className="text-sm text-slate-400">Só publique texto e links aprovados pela escola. Não inclua nomes, notas, contatos ou imagens de alunos.</p>
+        {Object.entries({projectTitle:'Título do projeto',projectDescription:'Descrição aprovada',projectImpact:'Impacto aprovado'}).map(([key,label])=><label key={key} className="mt-2 block text-sm">{label}<textarea className="w-full rounded-lg bg-black/20 p-2" value={safeDraft[key]} onChange={e=>setSafeDraft(previous=>({...previous,[key]:e.target.value}))}/></label>)}
+        <div className="mt-2 flex gap-3"><button type="button" disabled={safeBusy} className="rounded-lg bg-cyan-700 px-4 py-2" onClick={()=>publishSafe(true)}>Publicar texto aprovado</button><button type="button" disabled={safeBusy} className="rounded-lg border px-4 py-2" onClick={()=>publishSafe(false)}>Recolher texto</button></div>
+        {safeStatus&&<p role="status" className="text-sm">{safeStatus}</p>}
+      </section>}
+
       <section className="newgears-major-panel border border-white/10 bg-[#121722] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.24)] md:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">

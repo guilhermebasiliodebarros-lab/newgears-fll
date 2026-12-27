@@ -1,3 +1,4 @@
+import { makePublicDisplay, toPublicViewProps } from './utils/publicDisplay';
 import { loadSecuritySession } from './services/securitySession';
 import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -1035,6 +1036,7 @@ function App() {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('view') || '';
   };
+  const [publishedDisplay, setPublishedDisplay] = useState(null);
   const [isPublicMode, setIsPublicMode] = useState(() => getStandaloneView() === 'public');
   const [focusedReportId, setFocusedReportId] = useState(() => new URLSearchParams(window.location.search).get('report') || '');
   const [requestedAdminTab, setAdminTabValue] = useState(initialWorkspaceTab);
@@ -1207,6 +1209,15 @@ function App() {
   const dashboardNeedsRobotData = isAdmin
     ? adminTab === 'overview' && adminPanelState.dashboard && (adminPanelState.prep || adminPanelState.judge || adminPanelState.stats)
     : studentTab === 'overview' && studentPanelState.dashboard && (studentPanelState.prep || studentPanelState.judge || studentPanelState.stats);
+  useEffect(() => {
+    if (!db || (!isPublicMode && !isPublicTvMode)) return undefined;
+    setPublishedDisplay(null);
+    return onSnapshot(doc(db,'publicTeamDisplay','current'), snap => setPublishedDisplay(snap.exists() ? snap.data() : null), () => setPublishedDisplay(null));
+  }, [isPublicMode,isPublicTvMode]);
+  const publishSafeDisplay = async (draft,published=true) => {
+    if (!currentUser || currentUser.type!=='admin') throw new Error('Apenas o técnico publica a vitrine.');
+    await setDoc(doc(db,'publicTeamDisplay','current'),makePublicDisplay(draft,published));
+  };
   const shouldLoadStrategyWorkspaceData =
     isTvOnlyView
     || isPublicMode
@@ -7469,15 +7480,7 @@ const handleFileSelect = (e) => {
   if (isPublicTvMode) {
       return (
           <Suspense fallback={<LazyPanelFallback label="Carregando a equipe…" />}><PublicTvModeView
-              students={students}
-              adminProfile={adminProfile}
-              projectSummary={projectSummary}
-              outreachEvents={outreachEvents}
-              galleryPhotos={galleryPhotos}
-              robotVersions={robotVersions}
-              attachments={attachments}
-              teamSeasonStats={teamSeasonStats}
-              showcaseSettings={showcaseSettings}
+              {...toPublicViewProps(publishedDisplay)}
               visualTheme={visualTheme}
               onToggleTheme={toggleVisualTheme}
               onExit={closePublicTvMode}
@@ -7488,14 +7491,7 @@ const handleFileSelect = (e) => {
   if (isPublicMode) {
       return (
           <Suspense fallback={<LazyPanelFallback label="Carregando a equipe…" />}><PublicTeamView
-              students={students}
-              adminProfile={adminProfile}
-              projectSummary={projectSummary}
-              outreachEvents={outreachEvents}
-              galleryPhotos={galleryPhotos}
-              robotVersions={robotVersions}
-              attachments={attachments}
-              showcaseSettings={showcaseSettings}
+              {...toPublicViewProps(publishedDisplay)}
               visualTheme={visualTheme}
               onBackToLogin={closePublicMode}
               onOpenTvMode={openPublicTvMode}
@@ -8150,6 +8146,7 @@ const handleFileSelect = (e) => {
                         robotVersions={robotVersions}
                         attachments={attachments}
                         onSaveSettings={handleSaveShowcaseSettings}
+                        onPublishSafeDisplay={publishSafeDisplay}
                         onAddPhoto={handleAddGalleryPhoto}
                         onTogglePhoto={handleToggleGalleryPhoto}
                         onToggleFeatured={handleToggleFeaturedGalleryPhoto}

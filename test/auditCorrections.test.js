@@ -1,3 +1,4 @@
+import { makePublicDisplay, toPublicViewProps } from '../src/utils/publicDisplay.js';
 import { resolveSecuritySession } from '../src/utils/securitySession.js';
 import assert from 'node:assert/strict';
 import { memoryStore } from './teamProcesses.test.js';
@@ -124,6 +125,12 @@ export async function runAuditCorrectionsTests() {
   assert.throws(() => validateInlineFile({ type: 'image/jpeg', size: 11 * 1024 * 1024 }), /10 MB/);
   assert.throws(() => validateInlineFile({ type: 'application/pdf', size: 600 * 1024 }, { allowPdf: true }), /500 KB/);
   assert.equal(validateInlineFile({ type: 'image/png', size: 1000 }), 'image');
+  const safeDisplay = makePublicDisplay({ projectTitle:'A', students:[{password:'fake'}], socialUrl:'https://user:secret@example.invalid' });
+  assert.equal(safeDisplay.socialUrl,'');
+  assert.equal('students' in safeDisplay,false);
+  assert.equal(toPublicViewProps(safeDisplay).projectSummary.title,'A');
+  assert.deepEqual(toPublicViewProps(safeDisplay).students,[]);
+  assert.deepEqual(toPublicViewProps({...safeDisplay,published:false}).projectSummary,{});
   const verified = { email: 'coach@example.invalid', active: true, role: 'admin', studentId: '' };
   const legacy = { ...verified, name: 'Técnico fictício' };
   const auth = { uid: 'coach', email: verified.email, emailVerified: true };
