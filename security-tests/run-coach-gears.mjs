@@ -10,7 +10,7 @@ import {changeTaskStage} from '../src/services/taskWorkflow.js';
 import {gearProfile} from '../src/utils/gearShop.js';
 if(!process.env.FIRESTORE_EMULATOR_HOST) throw Error('Somente emulador.');
 const [host,port]=process.env.FIRESTORE_EMULATOR_HOST.split(':');
-const env=await initializeTestEnvironment({projectId:'demo-newgears-security',firestore:{host,port:Number(port),rules:fs.readFileSync('firestore.coach-operations.rules','utf8')}});
+const env=await initializeTestEnvironment({projectId:'demo-newgears-security',firestore:{host,port:Number(port),rules:fs.readFileSync(process.env.NEWGEARS_TEST_RULES || 'firestore.coach-operations.rules','utf8')}});
 const seasonId='fake-cycle';
 const store={doc,runTransaction};
 const user={type:'admin',uid:'coach',name:'Fake Coach'};

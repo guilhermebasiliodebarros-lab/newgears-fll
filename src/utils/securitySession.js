@@ -3,7 +3,7 @@
 export function resolveSecuritySession(account, verified, original) {
   const normalize = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
   const email = normalize(account?.email);
-  if (!account?.uid || !email || !verified || !original || verified.active !== true || original.active !== true
+  if (!account?.uid || account.emailVerified !== true || !email || !verified || !original || verified.active !== true || original.active !== true
     || normalize(verified.email) !== email || normalize(original.email) !== email
     || !['admin', 'student'].includes(verified.role)
     || original.role !== verified.role

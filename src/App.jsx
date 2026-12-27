@@ -1,5 +1,6 @@
 import { makePublicDisplay, toPublicViewProps } from './utils/publicDisplay';
 import { loadSecuritySession } from './services/securitySession';
+import { subscribeStudentTasks } from './services/secureStudentTasks';
 import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, setDoc, collectionGroup, orderBy, limit, writeBatch, runTransaction } from "firebase/firestore";
@@ -972,14 +973,24 @@ function App() {
     if (!FIREBASE_AUTH_ENABLED) return undefined;
     let generation = 0;
     let mounted = true;
+    let validatedUid = null;
     const unsubscribe = onAuthStateChanged(auth, async (account) => {
       const attempt = ++generation;
       setCurrentUser(null); setIsAdmin(false); setViewAsStudent(null);
+      // Never let a second account inherit the first account's React state.
+      // Firestore uses a memory cache; a fresh page also discards that cache.
+      if (validatedUid && account?.uid !== validatedUid) {
+        browserStorage.removeItem('roboquest_user');
+        browserStorage.removeItem('roboquest_last_activity');
+        window.location.reload();
+        return;
+      }
       if (!account) { setLoginBusy(false); return; }
       setLoginBusy(true);
       try {
         const { user } = await loadSecuritySession(db, account);
         if (!mounted || attempt !== generation || auth.currentUser?.uid !== user.uid) return;
+        validatedUid = user.uid;
         const student = user.role === 'student' ? { id: user.studentId, name: user.name, email: user.email } : null;
         const session = { type: user.role, uid: user.uid, name: user.name, email: user.email, studentId: user.studentId, ...(student ? { data: student } : {}) };
         setCurrentUser(session); setIsAdmin(user.role === 'admin'); setViewAsStudent(student);
@@ -2306,7 +2317,15 @@ function App() {
         if (disposed) return;
         if (!snap.exists()) { if (!snap.metadata.fromCache) applyStudentRecords([], snap.metadata); return; }
         own = normalizeStudentRecord({ ...snap.data(), id: snap.id }); publish(snap.metadata);
-      }, error => { if (!disposed) reportClientIssue(error, { area: 'student-profile' }); });
+      }, error => {
+        if (disposed) return;
+        reportClientIssue(error, { area: 'student-profile' });
+        if (error.code==='permission-denied') {
+          own=null; peers=[]; setStudents([]); setViewAsStudent(null); setCurrentUser(null);
+          setLoginError('Seu acesso à equipe não está ativo. Procure o técnico.');
+          void signOut(auth).catch(()=>{});
+        }
+      });
       unsubStudents = () => { disposed = true; stopPeers(); stopOwn(); };
     } else {
       unsubStudents = createListener("students", (records,metadata) => {
@@ -2318,18 +2337,18 @@ function App() {
       }, normalizeStudentRecord);
     }
 
-    const unsubXpLossRecords = currentUser?.type ? createListener("xpLossRecords", setXpLossRecords) : () => {};
-    const unsubLeaderPenaltyRequests = currentUser?.type ? createListener("leaderPenaltyRequests", setLeaderPenaltyRequests) : () => {};
-    const unsubGalleryPhotos = createListener("publicGalleryPhotos", setGalleryPhotos);
+    const unsubXpLossRecords = !studentSession && currentUser?.type ? createListener("xpLossRecords", setXpLossRecords) : () => {};
+    const unsubLeaderPenaltyRequests = !studentSession && currentUser?.type ? createListener("leaderPenaltyRequests", setLeaderPenaltyRequests) : () => {};
+    const unsubGalleryPhotos = studentSession ? () => {} : createListener("publicGalleryPhotos", setGalleryPhotos);
     
 
     // Listeners para as Rubricas
-    const unsubInnovationRubric = onSnapshot(doc(db, "settings", "rubric_innovation"), (docSnap) => {
+    const unsubInnovationRubric = studentSession ? () => {} : onSnapshot(doc(db, "settings", "rubric_innovation"), (docSnap) => {
         if (docSnap.exists()) {
             setInnovationRubric(normalizeRubricValues(docSnap.data(), DEFAULT_INNOVATION_RUBRIC));
         }
     });
-    const unsubRobotDesignRubric = onSnapshot(doc(db, "settings", "rubric_robot_design"), (docSnap) => {
+    const unsubRobotDesignRubric = studentSession ? () => {} : onSnapshot(doc(db, "settings", "rubric_robot_design"), (docSnap) => {
         if (docSnap.exists()) {
             setRobotDesignRubric(normalizeRubricValues(docSnap.data(), DEFAULT_ROBOT_DESIGN_RUBRIC));
         }
@@ -2341,7 +2360,7 @@ function App() {
         }
     });
 
-    const unsubTeamStats = onSnapshot(doc(db, "settings", "team_stats"), (docSnap) => {
+    const unsubTeamStats = studentSession ? () => {} : onSnapshot(doc(db, "settings", "team_stats"), (docSnap) => {
         if (!docSnap.exists()) {
             setTeamSeasonStats({ successfulWeekIds: [], successfulWeeks: 0 });
             return;
@@ -2357,7 +2376,7 @@ function App() {
         });
     });
 
-    const unsubPublicShowcase = onSnapshot(doc(db, "settings", "public_showcase"), (docSnap) => {
+    const unsubPublicShowcase = studentSession ? () => {} : onSnapshot(doc(db, "settings", "public_showcase"), (docSnap) => {
         setShowcaseSettings(resolvePublicShowcaseSettings(docSnap.exists() ? docSnap.data() : {}));
     });
 
@@ -2420,10 +2439,17 @@ function App() {
       });
     };
 
-    const unsubscribeTasks = listenToSeasonCollection('tasks', setTasks, normalizeTaskRecord);
-    const unsubscribeEvents = listenToSeasonCollection('events', setEvents, normalizeEventRecord);
-    const unsubscribeAttendance = listenToSeasonCollection('attendanceSessions', setAttendanceSessions);
-    const unsubscribeRotations = listenToSeasonCollection('rotationApplications', setRotationApplications);
+    const studentSession = FIREBASE_AUTH_ENABLED && currentUser?.type==='student';
+    const unsubscribeTasks = studentSession
+      ? (seasonLifecycleReady && activeTeamSeasonId ? subscribeStudentTasks({
+        db,seasonId:activeTeamSeasonId,user:currentUser,
+        onData:records=>setTasks(records.map(normalizeTaskRecord)),
+        onError:error=>reportClientIssue(error,{area:'student-task-scope'}),
+      }) : () => {})
+      : listenToSeasonCollection('tasks', setTasks, normalizeTaskRecord);
+    const unsubscribeEvents = studentSession ? () => {} : listenToSeasonCollection('events', setEvents, normalizeEventRecord);
+    const unsubscribeAttendance = studentSession ? () => {} : listenToSeasonCollection('attendanceSessions', setAttendanceSessions);
+    const unsubscribeRotations = studentSession ? () => {} : listenToSeasonCollection('rotationApplications', setRotationApplications);
     return () => {
       unsubscribeTasks();
       unsubscribeEvents();

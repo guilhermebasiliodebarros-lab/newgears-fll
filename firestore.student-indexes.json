@@ -1,0 +1,5 @@
+{"indexes":[
+ {"collectionGroup":"tasks","queryScope":"COLLECTION","fields":[{"fieldPath":"seasonId","order":"ASCENDING"},{"fieldPath":"participants","arrayConfig":"CONTAINS"}]},
+ {"collectionGroup":"tasks","queryScope":"COLLECTION","fields":[{"fieldPath":"seasonId","order":"ASCENDING"},{"fieldPath":"createdById","order":"ASCENDING"}]},
+ {"collectionGroup":"tasks","queryScope":"COLLECTION","fields":[{"fieldPath":"seasonId","order":"ASCENDING"},{"fieldPath":"assigneeId","order":"ASCENDING"}]}
+],"fieldOverrides":[]}

@@ -88,7 +88,7 @@ export default function SeasonXp({ api, technical, student, season, user, db, st
         </section>
         {technical && resource.data && <Statement records={resource.data.records} service={service} refresh={resource.refresh} />}
       </div>}
-      {!technical && resource.data && <Statement records={resource.data.records} />}
+      {!technical && resource.data && (resource.data.statementReady===false ? <p className="smg-notebox">Seu saldo está disponível. O extrato detalhado ainda precisa ser habilitado pelo técnico.</p> : <Statement records={resource.data.records} />)}
     </div>
   </section>;
 }

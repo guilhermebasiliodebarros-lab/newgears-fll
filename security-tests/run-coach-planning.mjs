@@ -13,7 +13,7 @@ import {saveGiroMaterial} from '../src/services/giroKnowledge.js';
 import {saveGiroFeedback,reviewGiroFeedback} from '../src/services/giroFeedback.js';
 if(!process.env.FIRESTORE_EMULATOR_HOST) throw Error('Somente emulador.');
 const [host,port]=process.env.FIRESTORE_EMULATOR_HOST.split(':');
-const env=await initializeTestEnvironment({projectId:'demo-newgears-security',firestore:{host,port:Number(port),rules:fs.readFileSync('firestore.coach-operations.rules','utf8')}});
+const env=await initializeTestEnvironment({projectId:'demo-newgears-security',firestore:{host,port:Number(port),rules:fs.readFileSync(process.env.NEWGEARS_TEST_RULES || 'firestore.coach-operations.rules','utf8')}});
 const seasonId='fake-cycle', user={type:'admin',uid:'coach',name:'Fake Coach'}, store={doc,collection,runTransaction};
 try {
  await env.clearFirestore();
