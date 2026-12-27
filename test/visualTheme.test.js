@@ -13,7 +13,7 @@ export function runVisualThemeTests(){
  assert.equal(nextVisualTheme('dark'),'light');
  assert.equal(nextVisualTheme('light'),'dark');
  // Resolve the actual shared tokens, rather than duplicating color values.
- const tokens=block=>Object.fromEntries([...block.matchAll(/--ng-([\w-]+):\s*(#[0-9a-f]{6});/gi)].map(m=>[m[1],m[2]]));
+ const tokens=block=>Object.fromEntries([...block.matchAll(/--ng-([\w-]+):\s*(#[0-9a-f]{6}|transparent);/gi)].map(m=>[m[1],m[2]]));
  const dark=tokens([...css.matchAll(/:root\s*\{([^}]+)\}/g)].map(m=>m[1]).join(';'));
  const light={...dark,...tokens(css.match(/html\[data-newgears-theme='light'\]\s*\{([^}]+)\}/)[1])};
  for(const palette of [dark,light]){
@@ -22,11 +22,17 @@ export function runVisualThemeTests(){
        assert.ok(contrast(palette[color],palette[background])>=4.5,color+' on '+background+' meets WCAG AA');
      }
    }
-   assert.ok(contrast(palette['primary-ink'],palette.primary)>=4.5,'primary button contrast');
-   assert.ok(contrast(palette['logo-start'],palette.surface)>=4.5,'logo contrast');
+   assert.ok(contrast(palette['primary-ink'],palette.primary)>=4.5,'accent text contrast');
+   assert.ok(contrast(palette['action-ink']||palette['primary-ink'],palette.action||palette.primary)>=4.5,'primary button contrast');
+   assert.ok(contrast(palette['action-border']||palette.primary,palette.surface)>=3,'primary button outline contrast');
+   const logoBacking=palette['logo-backdrop'];
+   for(const background of ['canvas','surface','surface-raised','field']){
+     assert.ok(contrast(palette['logo-start'],logoBacking && logoBacking!=='transparent'?logoBacking:palette[background])>=4.5,'logo contrast');
+   }
    assert.equal(palette['logo-start'],palette['logo-end'],'monochrome identity');
  }
  assert.equal(light.primary,light['brand-navy']);
+ assert.equal(light['logo-start'],dark['logo-start'],'same uniform logo in both modes');
  const management=readFileSync(new URL('../src/views/season-management/management.css',import.meta.url),'utf8');
  const competition=readFileSync(new URL('../src/views/CompetitionHubView.css',import.meta.url),'utf8');
  assert.match(management,/--smg-accent:\s*var\(--ng-primary\)/);
