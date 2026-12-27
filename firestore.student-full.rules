@@ -174,7 +174,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Consulta familiar por capacidade: segredo+codigo nunca são gravados.
+    // Consulta familiar por capacidade: segredo do link nunca é gravado.
     // Apenas get de digest exato; nenhum identificador de aluno na projeção.
     function familyDigest(id) { return id is string && id.matches('[a-f0-9]{64}'); }
     function familyPortalId(id) {

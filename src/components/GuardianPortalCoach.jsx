@@ -12,7 +12,7 @@ export default function GuardianPortalCoach({db,user,seasonId,students=[],today=
  const roster=user?.type==='admin'?students.filter(item=>item?.id&&item.status!=='inactive'):[];
  const student=roster.find(item=>item.id===selected)||roster[0];
  if(user?.type!=='admin')return null;
- return <section className="ng-panel guardian-coach" aria-label="Família e gestão"><header className="ng-section-header"><div><p className="ng-eyebrow"><ShieldCheck size={16}/>Acesso individual autorizado</p><h2>Família e gestão</h2><p>Publique um resumo por aluno. Famílias podem consultar sem cadastro, por link e código; gestão ou responsáveis que preferirem podem receber acesso por e-mail verificado.</p></div></header>
+ return <section className="ng-panel guardian-coach" aria-label="Família e gestão"><header className="ng-section-header"><div><p className="ng-eyebrow"><ShieldCheck size={16}/>Acesso individual autorizado</p><h2>Família e gestão</h2><p>Publique um resumo por aluno. Famílias podem consultar por link individual, sem cadastro ou código. A gestão também pode receber acesso por e-mail verificado.</p></div></header>
  {roster.length?<><label>Escolher integrante<select value={student.id} onChange={event=>{if(!window.confirm('Trocar integrante? Alterações não salvas serão descartadas.'))return;setSelected(event.target.value);}}>{roster.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label><CoachEditor key={seasonId+'/'+student.id} {...{db,user,student,seasonId,today,tasks,tasksReady,sessions,attendanceReady,store,demo}}/></>:<p className="ng-status-note">Selecione a equipe primeiro. Nenhum portal foi criado.</p>}
  </section>;
 }

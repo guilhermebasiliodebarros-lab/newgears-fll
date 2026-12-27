@@ -10,13 +10,19 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertSucceeds(guardianPortalStore.setActive({...opts,studentId:'a',seasonId,active:true}));
  const issued=await assertSucceeds(guardianCapabilityStore.issue({...opts,expectedRevision:old.summary.revision}));
  const peer=await assertSucceeds(guardianCapabilityStore.issue({...opts,id:peerId,expectedRevision:1}));
- const digest=await familyAccessDigest(issued.secret,issued.code);
- const wrong=await familyAccessDigest(issued.secret,peer.code);
+ const digest=await familyAccessDigest(issued.secret);
+ const wrong=await familyAccessDigest('0'.repeat(64));
  const read=(credentials=issued)=>readFamilySummary({db:visitor.db,...credentials});
  const projection=(db,d=digest)=>doc(db,'guardianFamilySummaries',d);
  assert.equal((await assertSucceeds(read())).learning,old.summary.learning);
  assert.equal((await read()).studentId,undefined);
- await assert.rejects(read({secret:issued.secret,code:''}));
+ const persisted=await guardianCapabilityStore.load(opts);
+ assert.equal(persisted.digest,digest);assert.equal(persisted.secret,undefined);assert.notEqual(digest,issued.secret);
+ assert.equal((await getDoc(doc(coach.db,'guardianFamilyIndex',digest))).data().secret,undefined);
+ assert.equal((await getDoc(projection(coach.db))).data().secret,undefined);
+ await assertFails(getDoc(projection(visitor.db,issued.secret)));
+ await assert.rejects(read({secret:''}));
+ await assert.rejects(read({secret:'a'.repeat(40)}));
  await assertFails(getDoc(projection(visitor.db,wrong)));
  await assertFails(getDoc(projection(visitor.db,'0'.repeat(64))));
  await assertFails(getDocs(collection(visitor.db,'guardianFamilySummaries')));
@@ -27,6 +33,7 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertFails(updateDoc(projection(visitor.db),{learning:'Forged',updatedAt:serverTimestamp(),revision:2}));
  await assertFails(updateDoc(projection(a.db),{learning:'Forged',updatedAt:serverTimestamp(),revision:2}));
  await assertFails(setDoc(projection(coach.db),{...old.summary,studentId:'a',revision:2,updatedAt:serverTimestamp()}));
+ await assertFails(setDoc(projection(coach.db),{...old.summary,displayName:'Fake Surname',revision:2,updatedAt:serverTimestamp()}));
  await assertSucceeds(updateDoc(doc(coach.db,'students','a'),{status:'inactive'}));
  await assertFails(read());
  await assertSucceeds(updateDoc(doc(coach.db,'students','a'),{status:'active'}));
@@ -44,7 +51,7 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertFails(read());await assertSucceeds(read(next));
  await expireAccess(id);
  await assertFails(read(next));
- const nextDigest=await familyAccessDigest(next.secret,next.code);
+ const nextDigest=await familyAccessDigest(next.secret);
  await assertSucceeds(guardianCapabilityStore.update({...opts,digest:nextDigest,expectedRevision:old.summary.revision+1}));
  await assertSucceeds(read(next));
  await assertSucceeds(guardianCapabilityStore.revoke({...opts,digest:nextDigest}));
@@ -52,5 +59,5 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertFails(read(next));
  await assertSucceeds(read(peer));
  await assertSucceeds(guardianPortalStore.setActive({...opts,studentId:'a',seasonId,active:false}));
- console.log('PASS family capability: unauthenticated exact digest, wrong/missing code, no list/private metadata/writes, peer isolation, update, revoke, rotate, expiry and active roster/season');
+ console.log('PASS family capability: unauthenticated exact digest, wrong/missing secret, no list/private metadata/writes, peer isolation, update, revoke, rotate, expiry and active roster/season');
 }

@@ -9,8 +9,8 @@ function minimalRecord(value){
  return record;
 }
 const validate=(user,id)=>{if(user?.type!=='admin'||!validPortalId(id))throw Error('Ação exclusiva do técnico.');};
-export async function readFamilySummary({db,secret,code,store=adapter}){
- const digest=await familyAccessDigest(secret,code);
+export async function readFamilySummary({db,secret,store=adapter}){
+ const digest=await familyAccessDigest(secret);
  const snapshot=await store.getDoc(ref(store,db,'guardianFamilySummaries',digest));
  if(!snapshot.exists())throw Error('Consulta indisponível.');
  const data=snapshot.data();
@@ -24,7 +24,7 @@ export const guardianCapabilityStore={
  },
  async issue({db,user,id,expectedRevision,store=adapter}){
   validate(user,id);
-  const {secret,code}=createFamilyCredentials(),digest=await familyAccessDigest(secret,code);
+  const {secret}=createFamilyCredentials(),digest=await familyAccessDigest(secret);
   const expiresAt=Timestamp.fromMillis(Date.now()+29*86400000);
   await store.runTransaction(db,async tx=>{
    const [summary,old,index,existing]=await Promise.all([
@@ -38,7 +38,7 @@ export const guardianCapabilityStore={
    tx.set(ref(store,db,'guardianFamilyIndex',digest),{portalId:id});
    tx.set(ref(store,db,'guardianFamilySummaries',digest),record);
   });
-  return {secret,code,expiresAt};
+  return {secret,expiresAt};
  },
  async update({db,user,id,digest,expectedRevision,store=adapter}){
   validate(user,id);if(!validFamilyDigest(digest))throw Error('Link inválido.');
