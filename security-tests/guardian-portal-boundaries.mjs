@@ -1,0 +1,61 @@
+// Uses only fake Auth/Firestore identities created by the local demo runner.
+import assert from 'node:assert/strict';
+import {doc,collection,getDoc,getDocs,setDoc,updateDoc,serverTimestamp} from 'firebase/firestore';
+import {guardianPortalStore,readGuardianPortal} from '../src/services/guardianPortal.js';
+import {emptyGuardianSummary} from '../src/utils/guardianPortal.js';
+export async function testGuardianPortalBoundaries({coach,a,b,c,outside,unverified,management,coachUser,seasonId,assertSucceeds,assertFails}){
+ if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8182'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('Local demo emulators only.');
+ const id='12345678-1234-4123-8123-123456789abc',peerId='12345678-1234-4123-8123-123456789abd';
+ const opts={db:coach.db,user:{...coachUser,type:'admin'},studentId:'a',seasonId};
+ const record={...emptyGuardianSummary({name:'Fake A'},'2027-02-10'),learning:'Fake A individual learning',tasksDone:1,tasksTotal:2};
+ assert.equal(await assertSucceeds(guardianPortalStore.publish({...opts,record,newId:()=>id})),id);
+ assert.equal(await assertSucceeds(guardianPortalStore.publish({...opts,studentId:'b',record:{...record,learning:'Fake B individual learning'},newId:()=>peerId})),peerId);
+ const ref=(who,portalId=id)=>doc(who.db,'guardianPortals',portalId);
+ await assertFails(getDoc(ref(outside)));
+ await assertFails(getDoc(ref(a)));
+ await assertFails(getDoc(ref(management)));
+ await assertSucceeds(guardianPortalStore.grant({...opts,id,email:outside.email.toUpperCase(),role:'family',active:true}));
+ await assertSucceeds(guardianPortalStore.grant({...opts,id,email:unverified.email,role:'family',active:true}));
+ await assertFails(getDoc(ref(unverified)));
+ const visible=await assertSucceeds(readGuardianPortal({db:outside.db,id}));
+ assert.equal(visible.learning,record.learning);assert.equal(visible.studentId,undefined);assert.equal(visible.userId,undefined);
+ await assertFails(getDoc(ref(outside,peerId)));
+ await assertFails(getDocs(collection(outside.db,'guardianPortals')));
+ await assertFails(getDocs(collection(outside.db,'guardianPortalRegistry',id,'grants')));
+ await assertFails(getDoc(doc(outside.db,'guardianPortalRegistry',id,'grants',outside.email)));
+ await assertFails(getDoc(doc(outside.db,'guardianPortalLinks','a','seasons',seasonId)));
+ await assertFails(getDoc(doc(outside.db,'students','a')));
+ await assertFails(updateDoc(ref(outside),{learning:'Forged summary',updatedAt:serverTimestamp(),revision:2}));
+ await assertFails(setDoc(doc(outside.db,'guardianPortalRegistry',peerId,'grants',outside.email),{active:true,role:'family',updatedAt:serverTimestamp()}));
+ await assert.rejects(readGuardianPortal({db:outside.db,id:'invalid-token'}),/Link inválido/);
+ await assert.rejects(guardianPortalStore.grant({...opts,id,email:'bad/path@example.invalid',role:'family',active:true}));
+ // Active roster and current season are checked on every read, not just when a grant was created.
+ await assertSucceeds(updateDoc(doc(coach.db,'students','a'),{status:'inactive'}));
+ await assertFails(getDoc(ref(outside)));
+ await assertSucceeds(updateDoc(doc(coach.db,'students','a'),{status:'active'}));
+ await assertSucceeds(getDoc(ref(outside)));
+ const activeWorkspace=(await getDoc(doc(coach.db,'settings','workspace_season'))).data();
+ await assertSucceeds(updateDoc(doc(coach.db,'settings','workspace_season'),{activeSeasonId:'fake-next'}));
+ await assertFails(getDoc(ref(outside)));
+ await assertSucceeds(setDoc(doc(coach.db,'settings','workspace_season'),activeWorkspace));
+ await assertSucceeds(getDoc(ref(outside)));
+ await assertSucceeds(guardianPortalStore.grant({...opts,id,email:management.email,role:'management',active:true}));
+ await assertSucceeds(getDoc(ref(management)));
+ await assertFails(getDoc(ref(management,peerId)));
+ await assertSucceeds(guardianPortalStore.grant({...opts,studentId:'b',id:peerId,email:management.email,role:'management',active:true}));
+ await assertSucceeds(getDoc(ref(management,peerId)));
+ const packageData=await assertSucceeds(guardianPortalStore.load(opts));
+ assert.equal(packageData.id,id);
+ assert.equal(packageData.grants.length,3);
+ // No fields outside the approved projection, even from an authorized coach.
+ await assertFails(setDoc(ref(coach),{...record,studentId:'a',revision:2,updatedAt:serverTimestamp()}));
+ await assert.rejects(guardianPortalStore.publish({...opts,studentId:'c',record}));
+ await assertSucceeds(guardianPortalStore.publish({...opts,record:{...record,nextStep:'Fake next practice'},expectedRevision:1}));
+ assert.equal((await readGuardianPortal({db:outside.db,id})).nextStep,'Fake next practice');
+ await assertSucceeds(guardianPortalStore.grant({...opts,id,email:outside.email,role:'family',active:false}));
+ await assertFails(getDoc(ref(outside)));
+ await assertSucceeds(guardianPortalStore.setActive({...opts,id,active:false}));
+ await assertFails(getDoc(ref(management)));
+ await assertSucceeds(getDoc(ref(management,peerId)));
+ console.log('PASS private guardian portal: verified email grants, individual scope, coach-only projection, peer/list/writes denied, management explicit linking and revocation');
+}

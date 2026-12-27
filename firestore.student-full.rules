@@ -89,6 +89,91 @@ service cloud.firestore {
       allow read: if approved() && request.auth.uid == uid;
       allow write: if false;
     }
+    // Portais privados: mapeamento e concessões são exclusivos do técnico.
+    // O visitante lê apenas o resumo minimizado do link, nunca o cadastro.
+    function guardianPortalId(id) {
+      return id is string && id.matches('[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}');
+    }
+    function validPortalRegistry(d) {
+      return d.keys().hasOnly(['studentId','seasonId','active','createdAt','updatedAt'])
+        && d.studentId is string && d.studentId.size()>0 && d.studentId.size()<=120
+        && d.seasonId is string && d.seasonId.size()>0 && d.seasonId.size()<=120
+        && d.active is bool && d.createdAt is timestamp && d.updatedAt==request.time;
+    }
+    function guardianPortalRosterActive(d) {
+      return grantSeason(d.seasonId)
+        && get(/databases/$(database)/documents/students/$(d.studentId)).data.get('status','active')=='active';
+    }
+    function validGuardianEmailId(email) {
+      return email is string && email.size()<=254 && email==email.lower()
+        && email.matches('[^@/\\s]{1,80}@[^@/\\s.]+(\\.[^@/\\s.]+)+');
+    }
+    function validPortalGrant(d) {
+      return d.keys().hasOnly(['role','active','updatedAt']) && d.role in ['family','management']
+        && d.active is bool && d.updatedAt==request.time;
+    }
+    function portalPair(part,total) {
+      return (part==null && total==null) || (part is int && total is int && part>=0 && total>=part && total<=1000);
+    }
+    function portalDate(date) { return date is string && date.matches('\\d{4}-\\d{2}-\\d{2}'); }
+    function portalText(value,max) { return value is string && value.size()<=max; }
+    function validPortalSummary(d) {
+      return d.keys().hasOnly(['displayName','periodStart','periodEnd','tasksDone','tasksTotal','attendancePresent','attendanceTotal','learning','development','assessment','nextStep','revision','updatedAt'])
+        && portalText(d.displayName,80) && d.displayName.size()>0
+        && portalDate(d.periodStart) && portalDate(d.periodEnd) && d.periodStart<=d.periodEnd
+        && portalPair(d.tasksDone,d.tasksTotal) && portalPair(d.attendancePresent,d.attendanceTotal)
+        && portalText(d.learning,500) && portalText(d.development,500) && portalText(d.assessment,500) && portalText(d.nextStep,500)
+        && d.revision is int && d.revision>=1 && d.updatedAt==request.time;
+    }
+    function guardianPortalAccess(id) {
+      let r=get(/databases/$(database)/documents/guardianPortalRegistry/$(id)).data;
+      let email=request.auth.token.email.lower();
+      let grant=get(/databases/$(database)/documents/guardianPortalRegistry/$(id)/grants/$(email)).data;
+      return request.auth.token.email_verified==true && validGuardianEmailId(email)
+        && r.active==true && guardianPortalRosterActive(r)
+        && grant.active==true && grant.role in ['family','management'];
+    }
+    match /guardianPortalLinks/{student}/seasons/{season} {
+      allow get: if coach();
+      allow list: if false;
+      allow create: if coach() && request.resource.data.keys().hasOnly(['portalId'])
+        && guardianPortalId(request.resource.data.portalId)
+        && getAfter(/databases/$(database)/documents/guardianPortalRegistry/$(request.resource.data.portalId)).data.studentId==student
+        && getAfter(/databases/$(database)/documents/guardianPortalRegistry/$(request.resource.data.portalId)).data.seasonId==season;
+      allow update,delete: if false;
+    }
+    match /guardianPortalRegistry/{id} {
+      allow get: if coach();
+      allow list: if false;
+      allow create: if coach() && guardianPortalId(id) && validPortalRegistry(request.resource.data)
+        && request.resource.data.active==true && request.resource.data.createdAt==request.time
+        && guardianPortalRosterActive(request.resource.data)
+        && getAfter(/databases/$(database)/documents/guardianPortalLinks/$(request.resource.data.studentId)/seasons/$(request.resource.data.seasonId)).data.portalId==id;
+      allow update: if coach() && validPortalRegistry(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active','updatedAt'])
+        && (!request.resource.data.active || guardianPortalRosterActive(request.resource.data));
+      allow delete: if false;
+      match /grants/{email} {
+        allow get,list: if coach();
+        allow create,update: if coach() && validGuardianEmailId(email) && validPortalGrant(request.resource.data)
+          && (!request.resource.data.active || (get(/databases/$(database)/documents/guardianPortalRegistry/$(id)).data.active==true
+          && guardianPortalRosterActive(get(/databases/$(database)/documents/guardianPortalRegistry/$(id)).data)));
+        allow delete: if false;
+      }
+    }
+    match /guardianPortals/{id} {
+      allow get: if coach();
+      allow get: if request.auth!=null && request.auth.token.email is string && guardianPortalAccess(id);
+      allow list: if false;
+      allow create: if coach() && guardianPortalId(id) && validPortalSummary(request.resource.data)
+        && request.resource.data.revision==1
+        && guardianPortalRosterActive(getAfter(/databases/$(database)/documents/guardianPortalRegistry/$(id)).data);
+      allow update: if coach() && validPortalSummary(request.resource.data)
+        && request.resource.data.revision==resource.data.revision+1
+        && guardianPortalRosterActive(get(/databases/$(database)/documents/guardianPortalRegistry/$(id)).data);
+      allow delete: if false;
+    }
+
     // Private individual learning record; never list or expose through a shared directory.
     function validSkillLevel(value) {
       return value in ['unobserved','learning','confident','sharing'];

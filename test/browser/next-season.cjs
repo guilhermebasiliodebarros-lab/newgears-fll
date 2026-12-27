@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 async function checkPreviewLayout(browser, base) {
-  const technicalTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Alunos', 'Treino', 'XP da equipe', 'Convivência', 'Competição', 'Oficina', 'Desenvolvimento', 'Resumo semanal', 'Avisos e suplentes', 'Caixa de teste', 'Testar virada'];
+  const technicalTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Alunos', 'Treino', 'XP da equipe', 'Convivência', 'Competição', 'Oficina', 'Desenvolvimento', 'Resumo semanal', 'Avisos e suplentes', 'Família e gestão', 'Caixa de teste', 'Testar virada'];
   const studentTabs = ['Hoje', 'Kanban', 'Diário', 'Agenda', 'Treino', 'Meu XP', 'Convivência', 'Competição', 'Oficina', 'Desenvolvimento'];
   for (const width of [320, 390, 768, 1280]) {
     const context = await browser.newContext({ viewport: { width, height: 860 }, reducedMotion: 'reduce' });

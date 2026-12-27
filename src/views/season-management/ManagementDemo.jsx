@@ -24,6 +24,7 @@ import TeamInventory from '../../components/TeamInventory';
 import { emptyInventory, updateInventory } from '../../utils/teamInventory';
 import { reviseDecisionList } from '../../utils/engineeringDecisions';
 import TeamSkills from '../../components/TeamSkills';
+import GuardianPortalCoach from '../../components/GuardianPortalCoach';
 import { appendSkillHistory, emptySkills } from '../../utils/teamSkills';
 import { newCompetitionPlan } from '../../utils/competition';
 import { DialogSurface } from '../../components/InterfacePrimitives';
@@ -32,9 +33,9 @@ import './management.css';
 const groups = [
   ['Rotina da equipe', [['overview', 'Hoje', House], ['kanban', 'Kanban', Columns3], ['logbook', 'Diário', BookOpen], ['agenda', 'Agenda', CalendarDays], ['students', 'Alunos', Users]]],
   ['Acompanhamento', [['training', 'Treino', Timer], ['xp', 'XP da equipe', Zap], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy], ['engineering', 'Oficina', FlaskConical], ['skills', 'Desenvolvimento', Users], ['weekly_summary','Resumo semanal',CalendarDays]]],
-  ['Gestão', [['settings', 'Avisos e suplentes', Settings2], ['outbox', 'Caixa de teste', Mail], ['transition', 'Testar virada', Archive]]],
+  ['Gestão', [['settings', 'Avisos e suplentes', Settings2], ['guardian_portal','Família e gestão',Users], ['outbox', 'Caixa de teste', Mail], ['transition', 'Testar virada', Archive]]],
 ];
-const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition','weekly_summary']);
+const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition','weekly_summary','guardian_portal']);
 const demoMorning = Date.parse(DEMO_DAY + 'T12:10:00Z');
 
 export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', embedded = false, tokenForCoach, publicPreview = false }) {
@@ -121,6 +122,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       {page === 'weekly_reports' && <section className="smg-panel"><h2>Relatórios semanais</h2><p>A simulação não consulta nem envia relatórios reais. No painel da equipe, os relatórios publicados ficam disponíveis para vincular ao radar.</p><ActionButton onClick={()=>navigate('competition')}>Voltar à competição</ActionButton></section>}
       {page === 'weekly_summary' && technical && <WeeklyCoachSummary user={{type:'admin'}} seasonId={season.id} today={DEMO_DAY} tasks={demoTasks} tasksReady diary={demoDiary} diaryReady reportsReady={false} onNavigate={navigate} showReportsNavigation={false}/> }
       {page === 'engineering' && <DemoEngineering model={model} save={save} technical={technical} seasonId={season.id} onNavigate={navigate}/>}
+      {page === 'guardian_portal' && technical && <DemoGuardian model={model} save={save} seasonId={season.id}/> }
       {page === 'skills' && <DemoSkills key={scope} model={model} save={save} technical={technical} student={student} seasonId={season.id} onNavigate={navigate}/>}
       {page === 'feedback' && !technical && <TaskFeedback tasks={model.tasks} students={model.students} student={student} onOpenTask={openWork} />}
       {technical && ['rotation', 'attendance'].includes(page) && <section className="smg-panel"><h2>{page === 'rotation' ? 'Rodízio' : 'Chamada'}</h2>
@@ -238,4 +240,23 @@ function DemoSkills({model,save,technical,student,seasonId,onNavigate}){
     }
   }));
   return <><p className="smg-callout">Simulação com alunos fictícios. Nenhum dado real de desenvolvimento é acessado.</p><TeamSkills store={store} user={technical?{type:'admin'}:{type:'student',studentId:student?.id}} seasonId={seasonId} students={model.students} student={student} onNavigate={onNavigate}/></>;
+}
+
+function DemoGuardian({model,save,seasonId}){
+  const ref=useRef({model,save});ref.current={model,save};
+  const [store]=useState(()=>({
+    load:async({studentId})=>ref.current.model.guardianPortalDemo?.[studentId]||null,
+    publish:async({studentId,record,expectedRevision})=>{
+      const existing=ref.current.model.guardianPortalDemo?.[studentId];
+      if((existing?.summary.revision||0)!==expectedRevision)throw Error('Resumo fictício mudou.');
+      const value={id:existing?.id||crypto.randomUUID(),active:existing?.active??true,grants:existing?.grants||[],summary:{...record,revision:expectedRevision+1,updatedAt:new Date().toISOString()}};
+      ref.current.save({...ref.current.model,guardianPortalDemo:{...ref.current.model.guardianPortalDemo,[studentId]:value}});return value.id;
+    },
+    grant:async({studentId,email,role,active})=>{
+      const current=ref.current.model.guardianPortalDemo[studentId];const grant={email,role,active};
+      ref.current.save({...ref.current.model,guardianPortalDemo:{...ref.current.model.guardianPortalDemo,[studentId]:{...current,grants:[...current.grants.filter(item=>item.email!==email),grant]}}});
+    },
+    setActive:async({studentId,active})=>ref.current.save({...ref.current.model,guardianPortalDemo:{...ref.current.model.guardianPortalDemo,[studentId]:{...ref.current.model.guardianPortalDemo[studentId],active}}})
+  }));
+  return <><p className="smg-callout">Acompanhamento fictício, sem autenticação ou envio de e-mail. Use endereços inventados, não dados pessoais reais.</p><GuardianPortalCoach demo store={store} students={model.students} user={{type:'admin'}} seasonId={seasonId} today={DEMO_DAY}/></>;
 }

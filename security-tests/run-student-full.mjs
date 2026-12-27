@@ -1,3 +1,4 @@
+import {testGuardianPortalBoundaries} from './guardian-portal-boundaries.mjs';
 import fs from 'node:fs';
 import {testTeamSkillsBoundaries} from './team-skills-boundaries.mjs';
 import path from 'node:path';
@@ -95,6 +96,8 @@ try{
  });
  console.log('PASS fake accounts and fixtures created');
  const coachUser=(await loadSecuritySession(coach.db,coach.account)).user;
+ const managementPortal=await identity('guardian-management');
+ await testGuardianPortalBoundaries({coach,a,b,c,outside,unverified,management:managementPortal,coachUser,seasonId,assertSucceeds,assertFails});
  assert.equal((await pendingStudentEnrollments({db:coach.db,account:coach.account})).enabled,false);
  await assert.rejects(requestStudentEnrollment({db:outside.db,account:outside.account,name:'Fake applicant'}));
  await activateStudentStage({db:coach.db,account:coach.account,confirmedStudentId:'a'});

@@ -89,6 +89,7 @@ import { reportClientIssue, setDiagnosticsContext } from './services/clientDiagn
 import { activeManagementProfile, MANAGEMENT_VERSION, teamDay } from './utils/seasonManagement';
 const AgendaView = lazy(() => import('./views/AgendaView'));
 const TrainingHubView = lazy(() => import('./views/TrainingHubView'));
+const GuardianPortalCoach = lazy(() => import('./components/GuardianPortalCoach'));
 const ManagementDemo = lazy(() => import('./views/season-management/ManagementDemo'));
 const ManagementLive = lazy(() => import('./views/season-management/ManagementLive'));
 const CompetitionWorkspaceView = lazy(() => import('./views/CompetitionWorkspaceView'));
@@ -1137,6 +1138,7 @@ function App() {
   const [isSavingPlanning, setIsSavingPlanning] = useState(false);
   const [tasks, setTasks] = useState([]);
   const [tasksReadySeason, setTasksReadySeason] = useState('');
+  const [attendanceReadySeason,setAttendanceReadySeason]=useState('');
 
 
   const [finalSprintAssignmentsRetry, setFinalSprintAssignmentsRetry] = useState(0);
@@ -2530,7 +2532,7 @@ function App() {
 
   useEffect(() => {
     if (!db || (FIREBASE_AUTH_ENABLED && !currentUser?.type) || isPublicMode || isPublicTvMode) return undefined;
-    setTasksReadySeason('');
+    setTasksReadySeason('');setAttendanceReadySeason('');
     const listenToSeasonCollection = (collectionName, setter, normalize = (record) => record) => {
       const source = collection(db, collectionName);
       const sourceQuery = !['attendanceSessions', 'rotationApplications'].includes(collectionName) && seasonLifecycleReady && activeTeamSeasonId
@@ -2538,10 +2540,12 @@ function App() {
         : source;
       return onSnapshot(sourceQuery, {includeMetadataChanges:true}, (snapshot) => {
         if(collectionName==='tasks')setTasksReadySeason(!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites&&seasonLifecycleReady&&activeTeamSeasonId?activeTeamSeasonId:'');
+        if(collectionName==='attendanceSessions')setAttendanceReadySeason(!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites&&seasonLifecycleReady&&activeTeamSeasonId?activeTeamSeasonId:'');
         setter(snapshot.docs.map((docSnap) => normalize({ ...docSnap.data(), id: docSnap.id })).filter((record) => !seasonLifecycleReady || !record.seasonId || record.seasonId === activeTeamSeasonId));
       }, (error) => {
         console.error(`Não foi possível carregar ${collectionName} da temporada:`, error);
         if(collectionName==='tasks')setTasksReadySeason('');
+        if(collectionName==='attendanceSessions')setAttendanceReadySeason('');
         showNotification('Não foi possível carregar os dados da temporada ativa.', 'error');
       });
     };
@@ -4787,6 +4791,7 @@ const handleDeleteRound = async (id) => {
       { id: 'overview', label: managementActive ? 'Hoje' : 'Visão geral', icon: <LayoutDashboard size={16} />, description: managementActive ? 'Programação, chamada, prioridades e fechamento do treino.' : 'Resumo da equipe, indicadores e preparação para o torneio.' },
       ...(currentUser?.type === 'admin' ? [{ id: 'preview_next_season', label: 'Testar próxima temporada', icon: <Flag size={16} />, description: 'Prévia com dados fictícios para técnico e aluno.' }] : []),
       ...(currentUser?.type === 'admin' && managementActive ? [{ id: 'management_contacts', label: 'Avisos e suplentes', icon: <Mail size={16} />, description: 'Endereços de avisos e integrantes em formação para uma vaga.' }] : []),
+      ...(managementActive && currentUser?.type==='admin' ? [{id:'guardian_portal',label:'Família e gestão',icon:<Users size={16}/>,description:'Resumo individual e autorizações privadas por e-mail.'}] : []),
       trainingWorkspaceTab,
       competitionWorkspaceTab,
       ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab] : []),
@@ -8075,6 +8080,7 @@ const handleFileSelect = (e) => {
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringEvidenceArchive robotVersions={robotVersions} attachments={attachments} seasonId={activeTeamSeasonId} isAdmin onOpenRobot={openRobotModal} onOpenAttachment={openAttachmentModal} onOpenRobotEdit={openRobotModal} onOpenAttachmentEdit={openAttachmentModal} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringDecisions key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} robotVersions={robotVersions} attachments={attachments} />}
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <TeamInventory key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} />}
+          {managementActive && isAdmin && adminTab==='guardian_portal' && currentUser?.type==='admin' && <Suspense fallback={<LazyPanelFallback label="Abrindo portal de acompanhamento…"/>}><GuardianPortalCoach db={db} user={currentUser} students={students} seasonId={activeTeamSeasonId} today={managementDate} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} sessions={attendanceSessions} attendanceReady={attendanceReadySeason===activeTeamSeasonId}/></Suspense>}
           {managementActive && isAdmin && adminTab==='weekly_summary' && currentUser?.type==='admin' && <WeeklyCoachSummary key={activeTeamSeasonId} user={currentUser} seasonId={activeTeamSeasonId} today={managementDate} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} diary={logbookEntries} diaryReady={logbookReadySeason===activeTeamSeasonId} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.reportsServerReady} onNavigate={navigateWorkspace} />}
           {managementActive && adminTab === 'skills' && currentUser?.type === 'admin' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} students={students} onNavigate={navigateWorkspace}/>}
           <div className="mb-6" hidden={adminTab !== 'overview'}>

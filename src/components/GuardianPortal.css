@@ -1,0 +1,21 @@
+.guardian-portal{min-height:100vh;padding:clamp(16px,4vw,48px);max-width:1000px;margin:auto;display:flex;flex-direction:column;gap:18px;color:var(--ng-text)}
+.guardian-portal p,.guardian-coach p,.guardian-summary p{color:var(--ng-muted);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.guardian-portal h1{font-size:clamp(24px,4vw,36px);font-weight:700}
+.guardian-portal h2,.guardian-coach h2,.guardian-summary h2{font-size:22px;font-weight:700}
+.guardian-portal h3,.guardian-coach h3,.guardian-summary h3{font-weight:650;font-size:15px;display:flex;align-items:center;gap:7px}
+.guardian-portal__header,.guardian-portal__session{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.guardian-portal__header p{display:flex;gap:7px;align-items:center}
+.guardian-portal__login{max-width:550px;display:grid;gap:14px}
+.guardian-portal form,.guardian-coach form,.guardian-coach__body{display:grid;gap:12px;min-width:0}
+.guardian-portal label,.guardian-coach label{display:grid;gap:6px;font-size:12px;color:var(--ng-muted);min-width:0}
+.guardian-portal :is(input,select,textarea),.guardian-coach :is(input,select,textarea){width:100%;min-width:0;padding:11px;border:1px solid var(--ng-border);border-radius:9px;background:var(--ng-field);color:var(--ng-text)}
+.guardian-portal__actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.guardian-summary__metrics,.guardian-summary__notes,.guardian-coach__fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.guardian-summary article,.guardian-coach__link,.guardian-coach__grants li{padding:14px;background:var(--ng-field);border:1px solid var(--ng-border);border-radius:12px;overflow-wrap:anywhere}
+.guardian-summary__metrics strong{display:block;margin:8px 0;font-size:22px;font-weight:700}
+.guardian-summary__notes article p{white-space:pre-wrap}
+.guardian-coach{margin-top:18px;display:grid;gap:12px}
+.guardian-coach__link{display:grid;gap:9px}
+.guardian-coach__grants{display:grid;gap:8px;list-style:none;padding:0}
+.guardian-coach__grants li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+@media(max-width:620px){.guardian-summary__metrics,.guardian-summary__notes,.guardian-coach__fields{grid-template-columns:minmax(0,1fr)}}
