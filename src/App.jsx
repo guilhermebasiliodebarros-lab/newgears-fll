@@ -78,6 +78,8 @@ import { legacySessionIdentity } from './utils/legacySession';
 import { setStudentAccess } from './services/studentAccess';
 import { INACTIVE_STUDENT_MESSAGE } from './utils/studentAccess';
 import { browserStorage } from './utils/browserStorage';
+import { useVisualTheme } from './hooks/useVisualTheme';
+import VisualThemeToggle from './components/VisualThemeToggle';
 import { reportClientIssue, setDiagnosticsContext } from './services/clientDiagnostics';
 import { activeManagementProfile, MANAGEMENT_VERSION, teamDay } from './utils/seasonManagement';
 const AgendaView = lazy(() => import('./views/AgendaView'));
@@ -210,7 +212,6 @@ import {
   Sparkles,
   Globe2,
   History,
-  Palette,
 } from 'lucide-react';
 
 const TeamOperationsView = lazy(() => import('./views/TeamOperationsView'));
@@ -232,10 +233,7 @@ const GearShopView = lazy(() => import('./views/GearShopView'));
 const RotationOperationsPanel = lazy(() => import('./components/RotationOperationsPanel'));
 const StudentManagementPanel = lazy(() => import('./components/RotationOperationsPanel').then((module) => ({ default: module.StudentManagementPanel })));
 const FinalSprintEvaluationsView = lazy(() => import('./views/FinalSprintEvaluationsView'));
-const readStoredTheme = () => {
-  if (typeof window === 'undefined') return 'classic';
-  return browserStorage.getItem('newgears_visual_theme') === 'gold' ? 'gold' : 'classic';
-};
+
 
 const LazyPanelFallback = ({ label = 'Carregando esta \u00e1rea...', minHeightClass = '' }) => <PanelSkeleton label={label} className={minHeightClass} />;
 
@@ -1056,7 +1054,7 @@ function App() {
   const [showConfetti, setShowConfetti] = useState(false);
   const [isLiteMode, setIsLiteMode] = useState(() => detectLiteMode());
   const reducedMotion = useReducedMotion();
-  const [visualTheme, setVisualTheme] = useState(() => readStoredTheme());
+  const [visualTheme, toggleVisualTheme] = useVisualTheme();
   const prevXpRef = useRef(null);
   const confettiTimeoutRef = useRef(null);
   const [showBatteryModal, setShowBatteryModal] = useState(false);
@@ -1298,10 +1296,6 @@ function App() {
       browserStorage.setItem('newgears_student_mission_mode', studentMissionMode);
   }, [studentMissionMode]);
 
-  useEffect(() => {
-      browserStorage.setItem('newgears_visual_theme', visualTheme);
-      document.documentElement.dataset.newgearsTheme = visualTheme;
-  }, [visualTheme]);
 
   useEffect(() => {
       if (typeof window === 'undefined') return;
@@ -1746,9 +1740,7 @@ function App() {
       window.location.href = publicUrl.toString();
   };
 
-  const toggleVisualTheme = () => {
-      setVisualTheme((currentTheme) => currentTheme === 'gold' ? 'classic' : 'gold');
-  };
+
 
 // --- LISTA DE BADGES (VERSÃƒÆ’O FINAL) ---
   const BADGES_LIST = [
@@ -7852,7 +7844,7 @@ const handleFileSelect = (e) => {
               </div>
           </div>
 
-          <div className="ng-topbar-actions"><WorkspaceConnectionStatus /><WorkspaceSearch tabs={currentWorkspaceTabs} activeId={isAdmin ? adminTab : studentTab} onNavigate={navigateWorkspace} />
+          <div className="ng-topbar-actions"><WorkspaceConnectionStatus /><WorkspaceSearch tabs={currentWorkspaceTabs} activeId={isAdmin ? adminTab : studentTab} onNavigate={navigateWorkspace} /><VisualThemeToggle theme={visualTheme} onToggleTheme={toggleVisualTheme} compact />
           <details className="workspace-tools" onClick={(event) => { if (event.target.closest('button')) event.currentTarget.open = false; }} onKeyDown={(event) => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }} onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
             <summary aria-label="Ferramentas da equipe"><SlidersHorizontal size={18} /><span>Ferramentas</span><ChevronDown size={14} /></summary>
             <div className="workspace-tools__panel flex items-center gap-2 md:gap-3 flex-wrap justify-start">
@@ -7864,18 +7856,7 @@ const handleFileSelect = (e) => {
                   compact={true} 
               />}
 
-              <button
-                onClick={toggleVisualTheme}
-                title={visualTheme === 'gold' ? 'Usar tema classico' : 'Usar tema dourado'}
-                className={`flex items-center gap-2 rounded-lg border px-3 py-2 transition-all ${
-                  visualTheme === 'gold'
-                    ? 'border-yellow-300/30 bg-yellow-300/12 text-yellow-100'
-                    : 'border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <Palette size={18} />
-                <span className="hidden md:inline text-xs font-bold">{visualTheme === 'gold' ? 'Tema Classico' : 'Tema Dourado'}</span>
-              </button>
+
 
               {/* 1. BOTÃƒÆ’O CRONOGRAMA (VOLTOU!) */}
               {/* Só aparece se o modal de cronograma não estiver aberto */}

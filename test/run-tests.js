@@ -1,3 +1,4 @@
+import { runVisualThemeTests } from './visualTheme.test.js';
 import { runGmailGatewayTests } from './gmailGateway.test.js';
 import { runSecureCoachXpTests } from './secureCoachXp.test.js';
 import { runProjectSummaryTests } from './projectSummary.test.js';
@@ -57,6 +58,7 @@ const suites = [
   { name: 'secureCoachXp', run: runSecureCoachXpTests },
   { name: 'competition', run: runCompetitionTests },
   { name: 'trainingSession', run: runTrainingSessionTests },
+  { name: 'visualTheme', run: runVisualThemeTests },
   { name: 'exitPractice', run: runExitPracticeTests },
   { name: 'workloadAndConflicts', run: runWorkloadAndConflictsTests },
   { name: 'workflowImprovements', run: runWorkflowImprovementsTests },

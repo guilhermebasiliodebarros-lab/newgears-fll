@@ -1,3 +1,4 @@
+import VisualThemeToggle from '../components/VisualThemeToggle';
 import ProjectVisual from '../components/ProjectVisual';
 import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -13,7 +14,6 @@ import {
   Lightbulb,
   Megaphone,
   MonitorPlay,
-  Palette,
   Pause,
   Play,
   Shield,
@@ -509,9 +509,7 @@ export default function PublicTvModeView({
           <button type="button" onClick={enterFullscreen} title="Ativar tela cheia" className="rounded-lg border border-white/10 bg-white/5 p-2 text-white hover:bg-white/10">
             <Expand size={18} />
           </button>
-          <button type="button" onClick={onToggleTheme} title={visualTheme === 'gold' ? 'Usar tema classico' : 'Usar tema dourado'} className="rounded-lg border border-white/10 bg-white/5 p-2 text-white hover:bg-white/10">
-            <Palette size={18} />
-          </button>
+          <VisualThemeToggle theme={visualTheme} onToggleTheme={onToggleTheme} compact />
           <button type="button" onClick={onExit} title="Voltar para a vitrine" className="rounded-lg border border-white/10 bg-white/5 p-2 text-white hover:bg-white/10">
             <ArrowLeft size={18} />
           </button>

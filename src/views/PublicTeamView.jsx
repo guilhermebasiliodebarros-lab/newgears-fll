@@ -1,3 +1,4 @@
+import VisualThemeToggle from '../components/VisualThemeToggle';
 import ProjectVisual from '../components/ProjectVisual';
 import { useEffect, useState } from 'react';
 import {
@@ -9,7 +10,6 @@ import {
   Lightbulb,
   Megaphone,
   MonitorPlay,
-  Palette,
   Shield,
   Star,
   UserCircle,
@@ -82,15 +82,7 @@ export default function PublicTeamView({
           </div>
 
           <div className="ng-public-header-actions flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              title={visualTheme === 'gold' ? 'Usar tema classico' : 'Usar tema dourado'}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-white hover:bg-white/10"
-            >
-              <Palette size={16} />
-              <span className="hidden lg:inline">{visualTheme === 'gold' ? 'Classico' : 'Dourado'}</span>
-            </button>
+            <VisualThemeToggle theme={visualTheme} onToggleTheme={onToggleTheme} compact />
             <button
               type="button"
               onClick={onOpenTvMode}

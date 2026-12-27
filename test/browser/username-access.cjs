@@ -39,7 +39,7 @@ try{
  await page.getByText('Solicitação fictícia registrada').waitFor();
  await noOverflow();
  await page.getByRole('button',{name:'Sair / trocar de conta'}).click();
- await page.getByText('Ativar conta antiga ou recuperar usuário').click();
+ assert.equal(await page.getByText('Entre com seu nome de usuário, não com o e-mail.').isVisible(), true);
  await page.getByRole('button',{name:'Vincular conta Google existente'}).click();
  await page.getByLabel('Escolha seu usuário').fill('gui.gears');
  await page.getByLabel('Escolha a senha').fill('fake-coach-123');

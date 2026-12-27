@@ -1,5 +1,6 @@
+import VisualThemeToggle from './VisualThemeToggle';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Bot, Check, ChevronDown, Code2, Eye, EyeOff, Globe2, HeartHandshake, Lightbulb, Loader2, LockKeyhole, Palette, UserRound } from 'lucide-react';
+import { ArrowRight, Bot, Check, ChevronDown, Code2, Eye, EyeOff, Globe2, HeartHandshake, Lightbulb, Loader2, LockKeyhole, UserRound } from 'lucide-react';
 import LogoNewGears from './LogoNewGears';
 import RoboticsFieldIllustration from './RoboticsFieldIllustration';
 import { usernameAccess } from '../services/usernameAccess';
@@ -19,7 +20,7 @@ export default function LoginScreen({ username, password, onUsernameChange, onPa
     <a className="ng-entry__skip" href="#team-access">Ir para o acesso da equipe</a>
     <header className="ng-entry__header">
       <a className="ng-entry__brand" href="#" aria-label="New Gears, início"><span><LogoNewGears /></span><span><strong>NEW GEARS<span className="ng-entry__brand-dot">.</span></strong><small>ROBÓTICA · INOVAÇÃO · EQUIPE</small></span></a>
-      <nav aria-label="Acesso rápido"><button type="button" className="ng-entry__public" aria-label="Conhecer a equipe" onClick={onPublicView}><Globe2 size={16} /><span>Conheça a equipe</span><ArrowRight size={15} /></button><button type="button" className="ng-entry__theme" aria-label={theme === 'gold' ? 'Ativar tema clássico' : 'Ativar tema dourado'} aria-pressed={theme === 'gold'} title="Alternar tema" onClick={onToggleTheme}><Palette size={18} /></button></nav>
+      <nav aria-label="Acesso rápido"><button type="button" className="ng-entry__public" aria-label="Conhecer a equipe" onClick={onPublicView}><Globe2 size={16} /><span>Conheça a equipe</span><ArrowRight size={15} /></button><VisualThemeToggle theme={theme} onToggleTheme={onToggleTheme} className="ng-entry__theme" compact /></nav>
     </header>
     <div className="ng-entry__layout">
       <section className="ng-entry__story" aria-labelledby="entry-title">
@@ -40,7 +41,7 @@ export default function LoginScreen({ username, password, onUsernameChange, onPa
           <button type="button" disabled={enrollmentBusy} className="text-sm text-cyan-200 underline" onClick={async()=>{setEnrollmentBusy(true);setEnrollmentError('');try{await onResendVerification();}catch{setEnrollmentError('Não foi possível reenviar agora. Aguarde e tente novamente.');}finally{setEnrollmentBusy(false);}}}>Reenviar confirmação</button>
           <button type="button" className="text-sm text-cyan-200 underline" onClick={onCancelEnrollment}>Trocar de conta</button>
         </div> : aliasPrompt ? <>
-          <p className="ng-access__help">Olá, {aliasPrompt.name}! Defina o usuário que você usará para entrar, sem alterar seu vínculo com a equipe.</p>
+          <p className="ng-access__help">Olá, {aliasPrompt.name}! Seu e-mail já está vinculado ao seu perfil. Escolha o nome de usuário que vai usar para entrar daqui em diante, sem alterar seu vínculo com a equipe.</p>
           {aliasPrompt.unavailable&&<p className="ng-access__help">Não foi possível consultar seu usuário agora. Tente novamente ou continue com o acesso já autorizado.</p>}
           <UsernameAccessForm mode="alias" desiredUsername={desiredUsername} passwordNeeded={aliasPrompt.passwordNeeded} onSubmit={v=>onClaimUsername(v.username,v.password)}/>
           <button className="text-sm text-cyan-200 underline" type="button" onClick={onSkipAlias}>Continuar por agora</button>
@@ -59,8 +60,8 @@ export default function LoginScreen({ username, password, onUsernameChange, onPa
         </form> : <form onSubmit={e=>onSubmit(e,mode==='activate'?activationEmail:'')} aria-busy={busy}>
           {mode==='activate'?<><p className="ng-access__help">Use esta opção apenas para ativar o usuário de uma conta antiga ou concluir a confirmação do cadastro.</p>
           <label htmlFor="team-username">E-mail da conta antiga</label><input id="team-username" type="email" value={activationEmail} onChange={e=>setActivationEmail(e.target.value)} disabled={busy} required autoComplete="email" className="newgears-login-input" /></>
-          : <><label htmlFor="team-username">Seu usuário</label>
-          <div className="ng-access__field"><UserRound size={18} aria-hidden="true" /><input id="team-username" name="username" className="newgears-login-input" type="text" value={username} onChange={(event) => onUsernameChange(event.target.value)} placeholder="Ex.: ana.gears" disabled={busy} required autoComplete="username" autoCapitalize="none" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-error' : undefined} /></div></>}
+          : <><label htmlFor="team-username">Seu usuário</label><p id="team-login-user-help" className="ng-access__user-help">Entre com seu nome de usuário, não com o e-mail.</p>
+          <div className="ng-access__field"><UserRound size={18} aria-hidden="true" /><input id="team-username" name="username" className="newgears-login-input" type="text" value={username} onChange={(event) => onUsernameChange(event.target.value)} placeholder="Ex.: ana.gears" disabled={busy} required autoComplete="username" autoCapitalize="none" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-user-help team-login-error' : 'team-login-user-help'} /></div></>}
           <label htmlFor="team-password">Sua senha</label>
           <div className="ng-access__field"><LockKeyhole size={18} aria-hidden="true" /><input id="team-password" name="password" className="newgears-login-input" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => onPasswordChange(event.target.value)} placeholder="Digite sua senha" disabled={busy} required autoComplete="current-password" aria-invalid={Boolean(error)} aria-describedby={error ? 'team-login-error' : undefined} /><button type="button" className="ng-access__reveal" disabled={busy} onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
           {error && <p id="team-login-error" className="ng-access__error" role="alert">{error}</p>}
@@ -71,7 +72,7 @@ export default function LoginScreen({ username, password, onUsernameChange, onPa
           <button type="button" className="newgears-login-button ng-access__secondary" disabled={busy||!registrationOpen} onClick={()=>setMode('signup')}>Criar minha conta</button>
           {!registrationOpen&&<p className="ng-access__help">O cadastro de novos integrantes será liberado pelo técnico após a seleção.</p>}
           <button type="button" disabled={busy} onClick={()=>setMode('recovery')} className="text-sm text-cyan-200 underline">Esqueci minha senha</button>
-          <details className="ng-access__help"><summary>Ativar conta antiga ou recuperar usuário<ChevronDown size={15} /></summary><p>O usuário será definido uma única vez, sem perder o acesso já concedido.</p><button type="button" disabled={busy} className="text-sm text-cyan-200 underline" onClick={()=>setMode('activate')}>Ativar com e-mail e senha</button><button type="button" disabled={busy} onClick={onGoogleSignIn} className="rounded-xl border border-white/20 p-3 text-sm font-semibold">Vincular conta Google existente</button></details>
+          <div className="ng-access__activate"><strong>Já tinha uma conta Google?</strong><p>Vincule sua conta antiga uma única vez para escolher seu usuário e senha. Isso não cria um novo cadastro.</p><button type="button" disabled={busy} onClick={onGoogleSignIn} className="ng-button ng-access__activate-button">Vincular conta Google existente <ArrowRight size={16}/></button><details className="ng-access__help"><summary>Ativar conta antiga ou recuperar usuário<ChevronDown size={15} /></summary><p>Se a conta anterior usava e-mail e senha, use esta opção.</p><button type="button" disabled={busy} className="text-sm text-cyan-200 underline" onClick={()=>setMode('activate')}>Ativar com e-mail e senha</button></details></div>
         </div>}
         {!pendingEnrollment&&!pendingVerification&&!aliasPrompt&&mode==='activate'&&<button type="button" disabled={busy} className="text-sm text-cyan-200 underline" onClick={()=>setMode('login')}>Voltar ao login por usuário</button>}
         <div className="ng-access__divider"><span />A curiosidade é para todos<span /></div>

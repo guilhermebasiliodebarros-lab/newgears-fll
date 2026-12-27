@@ -1,3 +1,6 @@
+import { useVisualTheme } from '../../hooks/useVisualTheme';
+import VisualThemeToggle from '../../components/VisualThemeToggle';
+import LogoNewGears from '../../components/LogoNewGears';
 import { useEffect, useRef, useState } from 'react';
 import { Archive, BookOpen, CalendarDays, Columns3, FlaskConical, House, Mail, RotateCcw, Settings2, ShieldCheck, Timer, Trophy, Users, Zap } from 'lucide-react';
 import { ManagementToday } from './ManagementToday';
@@ -29,6 +32,7 @@ const technicalTabs = new Set(['students', 'settings', 'outbox', 'transition']);
 const demoMorning = Date.parse(DEMO_DAY + 'T12:10:00Z');
 
 export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', embedded = false, tokenForCoach }) {
+  const [theme, toggleTheme] = useVisualTheme();
   const [store] = useState(createDemoStore);
   const [model, setModel] = useState(() => store.snapshot());
   const [taskStore] = useState(() => store.taskStore(setModel));
@@ -67,12 +71,12 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
 
   return <div className="smg-demo-frame"><div className={'smg smg-demo' + (technical ? ' smg-demo--technical' : '') + (embedded ? ' smg-demo--embedded' : '')} role={embedded ? undefined : 'main'}>
     <header className="smg-demo-header">
-      <div className="smg-demo-brand"><span className="smg-demo-mark"><FlaskConical size={25} /></span><div><strong>New Gears</strong><small>Prévia da próxima temporada</small></div></div>
+      <div className="smg-demo-brand"><span className="smg-demo-mark"><LogoNewGears /></span><div><strong>New Gears</strong><small>Prévia da próxima temporada</small></div></div>
       <div className="smg-actions smg-demo-controls" role="group" aria-label="Controles da simulação">
         <span className="smg-preview-label"><FlaskConical size={15} aria-hidden="true" /> Dados fictícios</span>
         <label className="smg-select"><span>Perfil</span><select aria-label="Perfil" value={role} onChange={(event) => { setRole(event.target.value); navigate('overview'); }}><option value="technical">Técnico</option><option value="student" disabled={!active.length}>Aluno</option></select></label>
         {!technical && <label className="smg-select"><span>Aluno</span><select aria-label="Aluno" value={student?.id || ''} onChange={(event) => setStudentId(event.target.value)}>{active.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>}
-        <ActionButton onClick={() => setResetOpen(true)}><RotateCcw size={16} aria-hidden="true" /> Reiniciar teste</ActionButton>
+        <VisualThemeToggle theme={theme} onToggleTheme={toggleTheme} compact /><ActionButton onClick={() => setResetOpen(true)}><RotateCcw size={16} aria-hidden="true" /> Reiniciar teste</ActionButton>
       </div>
     </header>
     {resetOpen && <DialogSurface className="smg smg-preview-dialog" closeButton onClose={() => setResetOpen(false)}>
