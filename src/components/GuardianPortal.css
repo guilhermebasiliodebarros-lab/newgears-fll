@@ -19,3 +19,82 @@
 .guardian-coach__grants{display:grid;gap:8px;list-style:none;padding:0}
 .guardian-coach__grants li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 @media(max-width:620px){.guardian-summary__metrics,.guardian-summary__notes,.guardian-coach__fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Full-width family dashboard. Default to an airy navy-and-white family view;
+   the dark option uses layered navy, not a black empty canvas. */
+.guardian-portal--dashboard {
+  --ng-canvas:#eaf0f8;--ng-surface:#fff;--ng-surface-raised:#f1f5fc;--ng-field:#f6f8fd;
+  --ng-border:#cfdaeb;--ng-text:#152a46;--ng-muted:#475e7a;--ng-primary:#1b418c;
+  --ng-primary-ink:#fff;--ng-primary-soft:#e3ebfb;--ng-action:#20478a;--ng-action-border:#20478a;--ng-action-ink:#fff;
+  --ng-warning:#925908;--ng-success:#176646;--ng-danger:#a43740;--ng-focus:#1b418c;
+  max-width:none;width:100%;min-height:100svh;align-items:stretch;padding:clamp(14px,2.7vw,42px);
+  background:linear-gradient(160deg,#d9e5f6 0%,var(--ng-canvas) 28%,var(--ng-canvas) 100%);
+}
+.guardian-portal--dashboard[data-family-theme=dark]{
+  --ng-canvas:#142641;--ng-surface:#203a5c;--ng-surface-raised:#2a496e;--ng-field:#294566;
+  --ng-border:#456185;--ng-text:#f3f7ff;--ng-muted:#d0def0;--ng-primary:#b3d2ff;
+  --ng-primary-ink:#152a46;--ng-primary-soft:#2d517d;--ng-action:#365e9d;--ng-action-border:#557cb8;--ng-action-ink:#fff;
+  --ng-warning:#ffdc97;--ng-success:#acebcc;--ng-danger:#ffc1c9;--ng-focus:#afd1ff;
+  background:linear-gradient(145deg,#1b3659,var(--ng-canvas) 60%);
+}
+.guardian-portal--dashboard>*{width:100%;max-width:1500px;margin-inline:auto}
+.guardian-portal--dashboard .guardian-portal__login{max-width:680px}
+.guardian-portal--dashboard .guardian-portal__header{padding:8px 0 12px;border-bottom:1px solid var(--ng-border)}
+.guardian-brand{display:flex;gap:14px;align-items:center;min-width:0}
+.guardian-brand__logo{display:grid;place-items:center;width:64px;height:64px;flex:0 0 64px;background:white;border:1px solid #bfcde2;border-radius:18px;padding:8px}
+.guardian-brand__logo svg,.guardian-brand__logo img{width:100%;height:100%;object-fit:contain}
+.guardian-portal__content{display:grid;gap:16px;min-width:0}
+.guardian-portal--dashboard .guardian-summary{padding:clamp(12px,2.3vw,30px);display:grid;gap:16px}
+.guardian-summary__hero{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:clamp(16px,3vw,30px);background:linear-gradient(135deg,#16386f,#244f8f);border-radius:18px;color:#fff}
+.guardian-summary__hero p{color:#e0ecff;font-size:13px}
+.guardian-summary__hero h2{font-size:clamp(22px,2.7vw,34px);line-height:1.25;padding:8px 0}
+.guardian-kicker{font-size:11px!important;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--ng-primary)!important}
+.guardian-summary__hero .guardian-kicker{color:#caddff!important}
+.guardian-hero-mark{display:grid;place-items:center;background:#ffffff19;border:1px solid #ffffff40;border-radius:18px;padding:14px;flex-shrink:0}
+.guardian-week-dashboard{display:grid;grid-template-columns:minmax(210px,250px) minmax(0,1fr);gap:18px;align-items:start}
+.guardian-week-list,.guardian-week-detail{display:grid;gap:15px;min-width:0}
+.guardian-week-list{background:var(--ng-field);border:1px solid var(--ng-border);border-radius:15px;padding:15px}
+.guardian-week-list__items{display:grid;gap:8px;max-height:420px;overflow:auto}
+.guardian-week-list__items button{text-align:left;display:grid;gap:4px;background:var(--ng-surface);color:var(--ng-text);padding:12px;border:1px solid var(--ng-border);border-radius:10px;cursor:pointer;line-height:1.5}
+.guardian-week-list__items button[aria-pressed=true]{border-color:var(--ng-primary);box-shadow:inset 3px 0 var(--ng-primary);background:var(--ng-primary-soft)}
+.guardian-week-list__items button>span:first-child{font-weight:700;font-size:13px}
+.guardian-week-list__items small{color:var(--ng-muted)}
+.guardian-week-list__tag,.guardian-tag{display:inline-flex;align-items:center;justify-self:start;padding:4px 9px;font-size:11px;font-weight:750;border-radius:99px;border:1px solid var(--ng-border);background:var(--ng-surface-raised);color:var(--ng-text)}
+.guardian-trend{display:grid;gap:8px;border-top:1px solid var(--ng-border);padding-top:14px}
+.guardian-trend__row{display:grid;grid-template-columns:35px minmax(0,1fr) 36px;align-items:center;gap:8px;color:var(--ng-muted);font-size:12px}
+.guardian-week-detail__header{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:start;gap:10px}
+.guardian-week-detail__header h3{font-size:clamp(17px,2vw,23px)}
+.guardian-week-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.guardian-summary .guardian-metric{background:var(--ng-surface-raised);display:grid;gap:8px;align-content:start}
+.guardian-metric__icon{width:37px;height:37px;display:grid;place-items:center;border-radius:11px;border:1px solid var(--ng-border);background:var(--ng-surface);color:var(--ng-primary)}
+.guardian-summary .guardian-metric strong{font-size:clamp(23px,2.4vw,34px);line-height:1.15;font-weight:800;margin:0}
+.guardian-metric h3{font-size:13px;line-height:1.35}
+.guardian-meter{height:8px;border-radius:99px;background:var(--ng-border);overflow:hidden}
+.guardian-meter>span{height:100%;display:block;border-radius:99px;background:var(--ng-primary)}
+.guardian-followup{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.guardian-followup article{display:grid;gap:10px}
+.guardian-followup article>div{display:flex;align-items:center;gap:8px;color:var(--ng-primary)}
+.guardian-followup li{display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--ng-border);padding:7px 0;align-items:center;font-size:13px}
+.guardian-followup li strong{font-weight:750;text-align:right}
+.guardian-status{display:inline-block;border:1px solid var(--ng-border);padding:8px 12px;border-radius:9px;background:var(--ng-surface);font-size:14px;font-weight:750}
+.guardian-status--warn{border-color:var(--ng-warning);color:var(--ng-warning)}
+.guardian-day-section{display:grid;gap:10px}
+.guardian-day-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.guardian-summary .guardian-day{padding:10px;display:grid;gap:3px;align-content:start;min-width:0}
+.guardian-day small{color:var(--ng-muted);font-size:10px}
+.guardian-day strong{font-size:20px}
+.guardian-day--good{border-top:3px solid var(--ng-success)!important}
+.guardian-day--warn{border-top:3px solid var(--ng-warning)!important}
+.guardian-day p{font-size:11px;line-height:1.4}
+.guardian-summary__notes{margin:0}
+.guardian-summary__notes article{background:var(--ng-surface-raised)}
+.guardian-summary__notes article h3{color:var(--ng-primary)}
+.guardian-week-editor{min-width:0;padding:16px;border:1px solid var(--ng-border);border-radius:12px;display:grid;gap:12px}
+.guardian-week-editor legend{display:flex;gap:8px;align-items:center;padding:0 6px;font-weight:700}
+.guardian-week-editor__days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.guardian-week-editor__summary{display:flex;flex-wrap:wrap;gap:8px}
+.guardian-week-editor__summary strong{padding:8px 10px;border:1px solid var(--ng-border);border-radius:9px;font-size:12px;background:var(--ng-field)}
+.guardian-portal--dashboard .guardian-portal__privacy{border-top:1px solid var(--ng-border);padding-top:12px}
+@media(max-width:1150px){.guardian-week-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.guardian-day-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:800px){.guardian-week-dashboard{grid-template-columns:1fr}.guardian-week-list__items{grid-auto-flow:column;grid-auto-columns:minmax(180px,1fr);max-height:none;overflow-x:auto}.guardian-trend{display:none}.guardian-day-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.guardian-brand__logo{width:46px;height:46px;flex-basis:46px}.guardian-portal--dashboard{padding:12px}.guardian-hero-mark{display:none}.guardian-week-metrics,.guardian-followup,.guardian-week-editor__days{grid-template-columns:minmax(0,1fr)}.guardian-day-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.guardian-summary .guardian-metric strong{font-size:28px}}

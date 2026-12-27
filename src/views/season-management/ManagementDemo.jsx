@@ -47,7 +47,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const [studentId, setStudentId] = useState('ana');
   const [page, setPage] = useState(() => {
     const start = !embedded && new URLSearchParams(window.location.search).get('testar');
-    return new Map([['email', 'outbox'], ['ocorrencia', 'discipline'], ['gestao', 'settings'], ['xp', 'xp'], ['competicao', 'competition'], ['kanban', 'kanban']]).get(start) || 'overview';
+    return new Map([['email', 'outbox'], ['ocorrencia', 'discipline'], ['gestao', 'settings'], ['xp', 'xp'], ['competicao', 'competition'], ['kanban', 'kanban'], ['familia','guardian_portal']]).get(start) || 'overview';
   });
   const [openTask, setOpenTask] = useState('');
   const [creating, setCreating] = useState(false);
@@ -122,7 +122,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       {page === 'weekly_reports' && <section className="smg-panel"><h2>Relatórios semanais</h2><p>A simulação não consulta nem envia relatórios reais. No painel da equipe, os relatórios publicados ficam disponíveis para vincular ao radar.</p><ActionButton onClick={()=>navigate('competition')}>Voltar à competição</ActionButton></section>}
       {page === 'weekly_summary' && technical && <WeeklyCoachSummary user={{type:'admin'}} seasonId={season.id} today={DEMO_DAY} tasks={demoTasks} tasksReady diary={demoDiary} diaryReady reportsReady={false} onNavigate={navigate} showReportsNavigation={false}/> }
       {page === 'engineering' && <DemoEngineering model={model} save={save} technical={technical} seasonId={season.id} onNavigate={navigate}/>}
-      {page === 'guardian_portal' && technical && <DemoGuardian model={model} save={save} seasonId={season.id}/> }
+      {page === 'guardian_portal' && technical && <DemoGuardian model={model} save={save} seasonId={season.id} demoStore={store} setModel={setModel}/> }
       {page === 'skills' && <DemoSkills key={scope} model={model} save={save} technical={technical} student={student} seasonId={season.id} onNavigate={navigate}/>}
       {page === 'feedback' && !technical && <TaskFeedback tasks={model.tasks} students={model.students} student={student} onOpenTask={openWork} />}
       {technical && ['rotation', 'attendance'].includes(page) && <section className="smg-panel"><h2>{page === 'rotation' ? 'Rodízio' : 'Chamada'}</h2>
@@ -242,7 +242,8 @@ function DemoSkills({model,save,technical,student,seasonId,onNavigate}){
   return <><p className="smg-callout">Simulação com alunos fictícios. Nenhum dado real de desenvolvimento é acessado.</p><TeamSkills store={store} user={technical?{type:'admin'}:{type:'student',studentId:student?.id}} seasonId={seasonId} students={model.students} student={student} onNavigate={onNavigate}/></>;
 }
 
-function DemoGuardian({model,save,seasonId}){
+function DemoGuardian({model,save,seasonId,demoStore,setModel}){
+  const [readDemo]=useState(()=>demoStore.client(true,'',setModel));
   const ref=useRef({model,save});ref.current={model,save};
   const [store]=useState(()=>({
     load:async({studentId})=>ref.current.model.guardianPortalDemo?.[studentId]||null,
@@ -258,5 +259,5 @@ function DemoGuardian({model,save,seasonId}){
     },
     setActive:async({studentId,active})=>ref.current.save({...ref.current.model,guardianPortalDemo:{...ref.current.model.guardianPortalDemo,[studentId]:{...ref.current.model.guardianPortalDemo[studentId],active}}})
   }));
-  return <><p className="smg-callout">Acompanhamento fictício, sem autenticação ou envio de e-mail. Use endereços inventados, não dados pessoais reais.</p><GuardianPortalCoach demo store={store} students={model.students} user={{type:'admin'}} seasonId={seasonId} today={DEMO_DAY}/></>;
+  return <><p className="smg-callout">Acompanhamento fictício, sem autenticação ou envio de e-mail. Use endereços inventados, não dados pessoais reais.</p><GuardianPortalCoach demo store={store} students={model.students} user={{type:'admin'}} seasonId={seasonId} today={DEMO_DAY} startDate={DEMO_SEASON.startDate} readDemo={readDemo} tasks={model.tasks.map(task=>({...task,seasonId}))} tasksReady sessions={model.activated?[]:['2027-02-01','2027-02-03','2027-02-08','2027-02-10'].map(date=>({date,seasonId,presentIds:['ana','leo'],absentIds:['bia']}))} attendanceReady/></>;
 }

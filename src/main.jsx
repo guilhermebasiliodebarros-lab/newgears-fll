@@ -14,9 +14,14 @@ const GuardianCapability = React.lazy(() => import('./components/GuardianCapabil
 // The public preview uses a fixed, clearly labelled example. No real student
 // identifiers, family credentials, or Firestore reads are needed to open it.
 const sampleFamilySummary = Object.freeze({
-  displayName: 'Alex', periodStart: '2027-02-15', periodEnd: '2027-02-19',
-  updatedAt: '2027-02-19T14:20:00-03:00',
+  displayName: 'Alex', periodStart: '2027-02-15', periodEnd: '2027-02-21',
+  updatedAt: '2027-02-22T08:20:00-03:00',
   tasksDone: 4, tasksTotal: 5, attendancePresent: 3, attendanceTotal: 3,
+  weeks: [
+    '2027-02-15|4|5|v-v-m--|y',
+    '2027-02-08|5|5|v-v-v--|n',
+    '2027-02-01|2|4|v-r-a--|n',
+  ],
   learning: 'Programou o robô para ajustar a trajetória e registrou os testes de precisão da garra.',
   development: 'Colaborou com os colegas, explicou as decisões e passou a registrar evidências durante o treino.',
   assessment: 'Bom progresso na programação e na apresentação oral. Precisa concluir a documentação da versão da garra.',

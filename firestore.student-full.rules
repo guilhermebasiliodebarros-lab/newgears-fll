@@ -117,8 +117,16 @@ service cloud.firestore {
     }
     function portalDate(date) { return date is string && date.matches('\\d{4}-\\d{2}-\\d{2}'); }
     function portalText(value,max) { return value is string && value.size()<=max; }
+    // Fixed-format weekly aggregates, up to 52 rows, no free-form text,
+    // internal identifiers or private occurrence details. Validate the entire
+    // bounded string once to stay within Firestore's expression budget.
+    function validPortalWeeks(weeks) {
+      return weeks is string && weeks.size()<=1664
+        && weeks.matches('([0-9]{4}-[0-9]{2}-[0-9]{2}\\|(-|[0-9]{1,3}|1000)\\|(-|[0-9]{1,3}|1000)\\|[-ajpmsrv]{7}\\|[uny];){0,52}');
+    }
     function validPortalSummary(d) {
-      return d.keys().hasOnly(['displayName','periodStart','periodEnd','tasksDone','tasksTotal','attendancePresent','attendanceTotal','learning','development','assessment','nextStep','revision','updatedAt'])
+      return d.keys().hasOnly(['displayName','periodStart','periodEnd','tasksDone','tasksTotal','attendancePresent','attendanceTotal','learning','development','assessment','nextStep','weeks','revision','updatedAt'])
+        && validPortalWeeks(d.get('weeks',''))
         && portalText(d.displayName,80) && d.displayName.size()>0
         && portalDate(d.periodStart) && portalDate(d.periodEnd) && d.periodStart<=d.periodEnd
         && portalPair(d.tasksDone,d.tasksTotal) && portalPair(d.attendancePresent,d.attendanceTotal)

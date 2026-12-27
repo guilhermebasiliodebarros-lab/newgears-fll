@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {doc,collection,getDoc,getDocs,updateDoc,setDoc,serverTimestamp} from 'firebase/firestore';
 import {guardianCapabilityStore,readFamilySummary} from '../src/services/guardianCapability.js';
 import {familyAccessDigest} from '../src/utils/guardianCapability.js';
+import {addCalendarDays} from '../src/utils/seasonManagement.js';
+import {encodeGuardianWeek,blankGuardianWeek,guardianWeekList} from '../src/utils/guardianWeekly.js';
 import {guardianPortalStore} from '../src/services/guardianPortal.js';
 export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId,assertSucceeds,assertFails,expireAccess}){
  const id='12345678-1234-4123-8123-123456789abc',peerId='12345678-1234-4123-8123-123456789abd';
@@ -15,7 +17,7 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  const read=(credentials=issued)=>readFamilySummary({db:visitor.db,...credentials});
  const projection=(db,d=digest)=>doc(db,'guardianFamilySummaries',d);
  assert.equal((await assertSucceeds(read())).learning,old.summary.learning);
- assert.equal((await read()).studentId,undefined);
+ assert.equal((await read()).studentId,undefined);assert.deepEqual((await read()).weeks,old.summary.weeks);
  const persisted=await guardianCapabilityStore.load(opts);
  assert.equal(persisted.digest,digest);assert.equal(persisted.secret,undefined);assert.notEqual(digest,issued.secret);
  assert.equal((await getDoc(doc(coach.db,'guardianFamilyIndex',digest))).data().secret,undefined);
@@ -41,10 +43,11 @@ export async function testGuardianCapability({coach,coachUser,visitor,a,seasonId
  await assertSucceeds(updateDoc(doc(coach.db,'settings','workspace_season'),{activeSeasonId:'other'}));
  await assertFails(read());
  await assertSucceeds(setDoc(doc(coach.db,'settings','workspace_season'),workspace));
- await assertSucceeds(guardianPortalStore.publish({...opts,studentId:'a',seasonId,record:{...old.summary,learning:'New reviewed summary'},expectedRevision:old.summary.revision}));
+ const year=Array.from({length:52},(_,i)=>encodeGuardianWeek(blankGuardianWeek(addCalendarDays('2027-01-04',i*7))));
+ await assertSucceeds(guardianPortalStore.publish({...opts,studentId:'a',seasonId,record:{...old.summary,weeks:year,learning:'New reviewed summary'},expectedRevision:old.summary.revision}));
  assert.equal((await read()).learning,old.summary.learning);
  await assertSucceeds(guardianCapabilityStore.update({...opts,digest,expectedRevision:old.summary.revision+1}));
- assert.equal((await read()).learning,'New reviewed summary');
+ assert.equal((await read()).learning,'New reviewed summary');assert.equal(guardianWeekList((await read()).weeks).length,52);
  await assertSucceeds(guardianCapabilityStore.revoke({...opts,digest}));
  await assertFails(read());await assertSucceeds(read(peer));
  const next=await assertSucceeds(guardianCapabilityStore.issue({...opts,expectedRevision:old.summary.revision+1}));

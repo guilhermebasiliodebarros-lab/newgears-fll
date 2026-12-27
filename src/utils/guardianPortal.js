@@ -1,5 +1,6 @@
 import {validDate,sessionEntries} from './teamProcesses.js';
 import {localDateOf} from './evolution.js';
+import {serializeGuardianWeeks} from './guardianWeekly.js';
 export const validPortalId=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 export const normalizedEmail=value=>typeof value==='string'?value.trim().toLowerCase():'';
 export const validGuardianEmail=value=>/^[^@/\s]{1,80}@[^@/\s.]+(?:\.[^@/\s.]+)+$/.test(value)&&value.length<=254;
@@ -20,6 +21,7 @@ export function validateGuardianSummary(value){
   if(!Number.isInteger(value[part])||!Number.isInteger(value[total])||value[part]<0||value[total]<value[part]||value[total]>1000)throw Error('Confira os totais; preencha os dois números ou deixe ambos vazios.');
   out[part]=value[part];out[total]=value[total];
  }
+ if(value.weeks!==undefined)out.weeks=serializeGuardianWeeks(value.weeks);
  return out;
 }
 export function guardianSourceCounts({student,seasonId,periodStart,periodEnd,tasks,tasksReady,sessions,attendanceReady}){

@@ -13,7 +13,7 @@ export default function GuardianCapabilityCoach({db,user,portal,demo=false,store
  const usable=access?.active&&!expired&&portal.active;
  return <section className="guardian-coach__link"><h3>Consulta familiar sem conta</h3>
  <p>Um link individual, sem código nem cadastro. Qualquer pessoa que receber esse link poderá consultar o resumo. Envie somente à família ou pessoa autorizada, nunca em grupos. O acesso expira 29 dias após a emissão ou atualização explícita e pode ser revogado. A gestão mantém o login por e-mail autorizado.</p>
- <p>Revise o resumo publicado antes de liberar ou atualizar. Use somente primeiro nome ou apelido, contagens e feedback apropriado; sem sobrenome, telefone, e-mail, fotos, ocorrências ou detalhes de terceiros. O link não mostra os registros internos.</p>
+ <p>Revise o resumo publicado antes de liberar ou atualizar. Use somente primeiro nome ou apelido, contagens e feedback apropriado; sem sobrenome, telefone, e-mail, fotos, detalhes de ocorrências ou informações de terceiros. A convivência mostra somente a sinalização semanal revisada; o link não expõe registros internos.</p>
  {demo?<div><p>Na prévia, teste um exemplo de link sem criar cadastros ou acessar informações reais.</p><a className="ng-button" href="/previa-2027/?familia=demo" target="_blank" rel="noopener noreferrer">Abrir exemplo do link familiar</a></div>:<>
  <p role="status">{access?usable?'Consulta ativa até '+portalTime(access.expiresAt)+'.':expired?'Consulta expirada. Atualize o resumo para renovar o mesmo link ou gere outro.':'Consulta indisponível ou revogada.':'Nenhuma consulta familiar ativa.'}</p>
  <div className="guardian-portal__actions">

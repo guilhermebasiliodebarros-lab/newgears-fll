@@ -7,7 +7,7 @@ export async function testGuardianPortalBoundaries({coach,a,b,c,outside,unverifi
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8182'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('Local demo emulators only.');
  const id='12345678-1234-4123-8123-123456789abc',peerId='12345678-1234-4123-8123-123456789abd';
  const opts={db:coach.db,user:{...coachUser,type:'admin'},studentId:'a',seasonId};
- const record={...emptyGuardianSummary({name:'Fake A'},'2027-02-10'),learning:'Fake A individual learning',tasksDone:1,tasksTotal:2};
+ const record={...emptyGuardianSummary({name:'Fake A'},'2027-02-10'),learning:'Fake A individual learning',tasksDone:1,tasksTotal:2,weeks:'2027-02-08|1|2|v-m----|y;'};
  assert.equal(await assertSucceeds(guardianPortalStore.publish({...opts,record,newId:()=>id})),id);
  assert.equal(await assertSucceeds(guardianPortalStore.publish({...opts,studentId:'b',record:{...record,learning:'Fake B individual learning'},newId:()=>peerId})),peerId);
  const ref=(who,portalId=id)=>doc(who.db,'guardianPortals',portalId);
@@ -18,7 +18,7 @@ export async function testGuardianPortalBoundaries({coach,a,b,c,outside,unverifi
  await assertSucceeds(guardianPortalStore.grant({...opts,id,email:unverified.email,role:'family',active:true}));
  await assertFails(getDoc(ref(unverified)));
  const visible=await assertSucceeds(readGuardianPortal({db:outside.db,id}));
- assert.equal(visible.learning,record.learning);assert.equal(visible.studentId,undefined);assert.equal(visible.userId,undefined);
+ assert.equal(visible.learning,record.learning);assert.deepEqual(visible.weeks,record.weeks);assert.equal(visible.studentId,undefined);assert.equal(visible.userId,undefined);
  await assertFails(getDoc(ref(outside,peerId)));
  await assertFails(getDocs(collection(outside.db,'guardianPortals')));
  await assertFails(getDocs(collection(outside.db,'guardianPortalRegistry',id,'grants')));
@@ -48,6 +48,8 @@ export async function testGuardianPortalBoundaries({coach,a,b,c,outside,unverifi
  assert.equal(packageData.id,id);
  assert.equal(packageData.grants.length,3);
  // No fields outside the approved projection, even from an authorized coach.
+ await assertFails(setDoc(ref(coach),{...record,weeks:'2027-02-08|1|2|PRIVATE|y;',revision:2,updatedAt:serverTimestamp()}));
+ await assertFails(setDoc(ref(coach),{...record,weeks:[{studentId:'a',facts:'PRIVATE'}],revision:2,updatedAt:serverTimestamp()}));
  await assertFails(setDoc(ref(coach),{...record,studentId:'a',revision:2,updatedAt:serverTimestamp()}));
  await assert.rejects(guardianPortalStore.publish({...opts,studentId:'c',record}));
  await assertSucceeds(guardianPortalStore.publish({...opts,record:{...record,nextStep:'Fake next practice'},expectedRevision:1}));
