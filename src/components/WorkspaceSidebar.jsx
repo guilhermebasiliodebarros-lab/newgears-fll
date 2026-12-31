@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, KeyRound, LogOut, Search, Star, X } from 'lucide-react';
-import { favoritesStorageKey, readWorkspaceFavorites, saveWorkspaceFavorites } from '../utils/workspaceFavorites';
+import { menuGroupId, orderMenu } from '../utils/workspaceMenu';
+import { useWorkspaceMenu } from '../hooks/useWorkspaceMenu';
+import MenuCustomizer from './MenuCustomizer';
 import { navigationText } from '../utils/workspaceNavigation';
 import './WorkspaceSidebar.css';
 
@@ -34,22 +36,18 @@ export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onC
   const desktop = useSyncExternalStore(subscribeDesktop, getDesktop);
   const sidebarRef = useRef(null);
   const mobileOpen = open && !desktop;
-  const [favorites, setFavorites] = useState(() => { try { return readWorkspaceFavorites(localStorage, accountKey); } catch { return []; } });
-  const [favoritesError, setFavoritesError] = useState('');
+  const menu = useWorkspaceMenu(accountKey);
+  const favorites = menu.prefs.favorites;
+  const favoriteTabs = favorites.map(id => tabs.find(tab => tab.id === id)).filter(Boolean);
   const [search, setSearch] = useState('');
   const searchText = navigationText(search);
   const visibleTabs = tabs.filter((tab) => !searchText || navigationText(`${tab.label} ${tab.description}`).includes(searchText));
-  useEffect(() => {
-    const sync = (event) => { if (event.key === favoritesStorageKey(accountKey) || event.key === null) { try { setFavorites(readWorkspaceFavorites(localStorage, accountKey)); } catch { /* Keep this session's shortcuts when storage is blocked. */ } } };
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, [accountKey]);
-  const toggleFavorite = (id) => {
-    const next = favorites.includes(id) ? favorites.filter((value) => value !== id) : [...favorites, id];
-    setFavorites(next);
-    try { saveWorkspaceFavorites(localStorage, accountKey, next); setFavoritesError(''); }
-    catch { setFavoritesError('Neste navegador, os favoritos ficam disponíveis apenas durante esta sessão.'); }
-  };
+  const knownIds = new Set(groups.flatMap(group => group.ids));
+  const allGroups = groups.map(group => ({id:menuGroupId(group.label),label:group.label,items:orderMenu(group.ids.map(id => tabs.find(tab=>tab.id===id)).filter(Boolean),menu.prefs.tabs)}));
+  const otherItems = tabs.filter(tab=>!knownIds.has(tab.id));
+  if (otherItems.length) allGroups.push({id:'outras_areas',label:'Outras áreas',items:orderMenu(otherItems,menu.prefs.tabs)});
+  const orderedGroups = orderMenu(allGroups.filter(group=>group.items.length),menu.prefs.groups);
+  const toggleFavorite = menu.toggleFavorite;
 
   // Release the drawer when crossing the desktop breakpoint, including its focus trap.
   useEffect(() => { if (desktop && open) onClose(); }, [desktop, open, onClose]);
@@ -67,7 +65,7 @@ export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onC
     const onKey = (event) => {
       if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
       if (event.key !== 'Tab') return;
-      const buttons = [...sidebar.querySelectorAll('button:not(:disabled), a[href], [tabindex="0"]')].filter((node) => node.getClientRects().length);
+      const buttons = [...sidebar.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]')].filter((node) => node.getClientRects().length);
       const first = buttons[0];
       const last = buttons.at(-1);
       if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
@@ -84,14 +82,13 @@ export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onC
   }, [mobileOpen, onClose]);
 
   const select = (id) => { setSearch(''); onClose(); onNavigate(id); };
-  const renderTab = (tab) => (
-    <div key={tab.id} className="workspace-sidebar__row"><button type="button" className="workspace-sidebar__link" aria-label={tab.label} aria-current={activeId === tab.id ? 'page' : undefined} title={tab.description} onClick={() => select(tab.id)}>
+  const renderTab = (tab, favorite = false) => (
+    <div key={tab.id} className="workspace-sidebar__row"><button type="button" className="workspace-sidebar__link" aria-label={favorite ? `${tab.label} (favorito)` : tab.label} aria-current={activeId === tab.id ? 'page' : undefined} title={tab.description} onClick={() => select(tab.id)}>
       <span className="workspace-sidebar__icon" aria-hidden="true">{tab.icon}</span>
       <span className="workspace-sidebar__label">{tab.label}</span>
       {tab.badge ? <span className="workspace-sidebar__badge" aria-label={`${tab.badge} pendências`}>{tab.badge}</span> : <ChevronRight size={14} className="workspace-sidebar__chevron" aria-hidden="true" />}
     </button><button type="button" className="workspace-sidebar__favorite" aria-label={favorites.includes(tab.id) ? `Remover ${tab.label} dos favoritos` : `Favoritar ${tab.label}`} title={favorites.includes(tab.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} aria-pressed={favorites.includes(tab.id)} onClick={() => toggleFavorite(tab.id)}><Star size={14} fill={favorites.includes(tab.id) ? 'currentColor' : 'none'} /></button></div>
   );
-  const knownIds = new Set(groups.flatMap((group) => group.ids));
   const navigation = <>
     {mobileOpen && <button type="button" className="workspace-sidebar-backdrop" aria-label="Fechar menu lateral" tabIndex={-1} onClick={onClose} />}
     <aside ref={sidebarRef} id="workspace-navigation" className={`workspace-sidebar ${mobileOpen ? 'workspace-sidebar--open' : ''}`} role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen || undefined} aria-label="Menu principal">
@@ -109,15 +106,15 @@ export default function WorkspaceSidebar({ tabs, activeId, onNavigate, open, onC
       {onAccountAccess && <button type="button" className="workspace-sidebar__account" onClick={()=>{onClose();onAccountAccess();}}><KeyRound size={15}/> Acesso e senha</button>}
       <label className="workspace-sidebar__search"><Search size={16} aria-hidden="true" /><span className="sr-only">Filtrar menu de navegação</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Encontrar uma área…" autoComplete="off" />{search && <button type="button" onClick={() => setSearch('')} aria-label="Limpar filtro do menu"><X size={14} /></button>}</label>
       <nav className="workspace-sidebar__nav custom-scrollbar" aria-label="Áreas do sistema">
-        {!searchText && <section className="workspace-sidebar__group" aria-label="Favoritos"><h2><Star size={12} />Seus atalhos</h2>{favorites.map((id) => tabs.find((tab) => tab.id === id)).filter(Boolean).map(renderTab)}{!favorites.some((id) => tabs.some((tab) => tab.id === id)) && <p className="workspace-sidebar__hint">Marque uma estrela para fixar uma área aqui.</p>}{favoritesError && <p role="status" className="workspace-sidebar__hint">{favoritesError}</p>}</section>}
+        {!searchText && <MenuCustomizer groups={orderedGroups} favorites={favoriteTabs} {...menu} />}
+        {!searchText && <section className="workspace-sidebar__group" aria-label="Favoritos"><h2><Star size={12} />Seus atalhos</h2>{favoriteTabs.map(tab => renderTab(tab,true))}{!favoriteTabs.length && <p className="workspace-sidebar__hint">Marque uma estrela para fixar uma área aqui.</p>}{menu.error && <p role="status" className="workspace-sidebar__hint">{menu.error}</p>}</section>}
         {searchText && <p className="workspace-sidebar__hint" role="status">{visibleTabs.length ? `${visibleTabs.length} área(s) encontrada(s)` : 'Nenhuma área encontrada. Tente outro nome.'}</p>}
-        {groups.map((group) => {
-          const items = group.ids.map((id) => visibleTabs.find((tab) => tab.id === id)).filter(Boolean);
-          return items.length ? <section key={group.label} className="workspace-sidebar__group" aria-label={group.label}>
-            <h2>{group.label}</h2>{items.map(renderTab)}
+        {orderedGroups.map(group => {
+          const items = group.items.filter(tab=>visibleTabs.some(visible=>visible.id===tab.id));
+          return items.length ? <section key={group.id} className="workspace-sidebar__group" aria-label={group.label}>
+            <h2>{group.label}</h2>{items.map(tab=>renderTab(tab))}
           </section> : null;
         })}
-        {visibleTabs.some((tab) => !knownIds.has(tab.id)) && <section className="workspace-sidebar__group" aria-label="Outras áreas"><h2>Outras áreas</h2>{visibleTabs.filter((tab) => !knownIds.has(tab.id)).map(renderTab)}</section>}
       </nav>
       <div className="workspace-sidebar__footer"><span>New Gears · Robótica</span><button type="button" onClick={onLogout}><LogOut size={15} /> Sair</button></div>
     </aside>

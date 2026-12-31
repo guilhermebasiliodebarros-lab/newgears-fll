@@ -1,3 +1,4 @@
+import { runWorkspaceMenuTests } from './workspaceMenu.test.js';
 import { runMemberManualTests } from './memberManual.test.js';
 import {runTaskDependencyTests} from './taskDependencies.test.js';
 import { runCompetitionVersionTests } from './competitionVersion.test.js';
@@ -67,6 +68,7 @@ import { runSeasonRhythmTests } from './seasonRhythm.test.js';
 import {runSelectionCenterTests} from "./selectionCenter.test.js";
 
 const suites = [
+  { name: "workspaceMenu", run: runWorkspaceMenuTests },
   { name: "selectionCenter", run: runSelectionCenterTests },
   { name: 'memberManual', run: runMemberManualTests },
   { name: 'taskDependencies', run: runTaskDependencyTests },

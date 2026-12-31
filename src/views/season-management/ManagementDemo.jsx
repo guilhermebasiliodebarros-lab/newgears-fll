@@ -1,4 +1,7 @@
 import {newPeerHelp,revisePeerHelp,peerHelpVisible} from '../../utils/peerHelp';
+import MenuCustomizer from '../../components/MenuCustomizer';
+import { useWorkspaceMenu } from '../../hooks/useWorkspaceMenu';
+import { menuGroupId, orderMenu } from '../../utils/workspaceMenu';
 import { useVisualTheme } from '../../hooks/useVisualTheme';
 import VisualThemeToggle from '../../components/VisualThemeToggle';
 import LogoNewGears from '../../components/LogoNewGears';
@@ -118,6 +121,13 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
     ].filter(Boolean),unavailable:[],truncated:[]
   }:undefined;
   const scope = 'preview/' + model.scope + '/' + (technical ? 'coach' : currentId);
+  const menu = useWorkspaceMenu('demo:' + (technical ? 'coach' : (student?.id || 'none')));
+  const visibleGroups = orderMenu(groups.map(([label,items]) => ({
+    id:menuGroupId(label), label, items:orderMenu(items.filter(([id])=>technical || !technicalTabs.has(id)).map(([id,name,Icon])=>({id,label:id==='xp'&&!technical?'Meu XP':name,Icon})),menu.prefs.tabs)
+  })).filter(group=>group.items.length),menu.prefs.groups);
+  const favoriteTabs = menu.prefs.favorites.map(id=>visibleGroups.flatMap(group=>group.items).find(tab=>tab.id===id)).filter(Boolean);
+  const renderNav = ({id,label,Icon}, favorite=false) => <button type="button" key={id} aria-label={favorite?`${label} (favorito)`:undefined} aria-current={id===page?'page':undefined} onClick={()=>navigate(id)}><Icon size={17}/>{label}{id==='outbox'&&model.inbox.length>0&&<span className="smg-nav-count">{model.inbox.length}</span>}</button>;
+
 
   return <div className="smg-demo-frame"><div className={'smg smg-demo' + (technical ? ' smg-demo--technical' : '') + (embedded ? ' smg-demo--embedded' : '')} role={embedded ? undefined : 'main'}>
     <header className="smg-demo-header">
@@ -134,11 +144,11 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       <p>Os registros fictícios voltam ao estado inicial. O cadastro dos e-mails da gestão fica salvo neste navegador.</p>
       <div className="smg-actions"><ActionButton primary onClick={() => { setModel(store.reset()); setResetOpen(false); setRole('technical'); navigate('overview'); }}>Reiniciar dados</ActionButton><ActionButton onClick={() => setResetOpen(false)}>Cancelar</ActionButton></div>
     </DialogSurface>}
-    <nav ref={navigation} className="smg-demo-nav" aria-label="Áreas da prévia">{groups.map(([group, items]) => {
-      const visible = items.filter(([id]) => technical || !technicalTabs.has(id));
-      return visible.length > 0 && <div className="smg-nav-group" key={group}><span>{group}</span>{visible.map(([id, label, Icon]) =>
-        <button type="button" key={id} aria-current={id === page ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={17} />{id === 'xp' && !technical ? 'Meu XP' : label}{id === 'outbox' && model.inbox.length > 0 && <span className="smg-nav-count">{model.inbox.length}</span>}</button>)}</div>;
-    })}</nav>
+    <div className="smg-demo-customizer"><MenuCustomizer key={technical?'coach':student?.id} groups={visibleGroups} favorites={favoriteTabs} {...menu}/></div>
+    <nav ref={navigation} className="smg-demo-nav" aria-label="Áreas da prévia">
+      {favoriteTabs.length>0 && <div className="smg-nav-group" aria-label="Favoritos"><span>Seus atalhos</span>{favoriteTabs.map(tab=>renderNav(tab,true))}</div>}
+      {visibleGroups.map(group=> <div className="smg-nav-group" key={group.id}><span>{group.label}</span>{group.items.map(tab=>renderNav(tab))}</div>)}
+    </nav>
     <section className="smg-demo-main" aria-label="Prévia da equipe">
       {['overview', 'discipline', 'settings', 'xp'].includes(page) && <DemoManagementArea key={scope + '/' + page} {...{ store, taskStore, setModel, model, season, page, technical, student, tokenForCoach, publicPreview }} navigate={navigate} openWork={openWork} newTask={() => { navigate('kanban'); setCreating(true); }} />}
       {page === 'outbox' && technical && <div className="smg"><div className="smg-panel smg-trial"><div><h3><Mail size={19} /> Testar a confirmação de uma ocorrência</h3><p>{publicPreview ? "Use um aluno fictício para simular avisos, sem enviar mensagens reais." : "Use o cadastro fictício de um aluno e receba o aviso no seu e-mail."}</p></div><ActionButton primary onClick={() => navigate('discipline')}>Abrir Convivência</ActionButton></div>{publicPreview ? <p className="smg-notebox">Esta é uma prévia fictícia. Nenhum e-mail real será enviado.</p> : <MailTestPanel tokenForCoach={tokenForCoach} />}<DemoInbox mail={model.inbox} /></div>}
