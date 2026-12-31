@@ -1,3 +1,4 @@
+import {newPeerHelp,revisePeerHelp,peerHelpVisible} from '../../utils/peerHelp';
 import { useVisualTheme } from '../../hooks/useVisualTheme';
 import VisualThemeToggle from '../../components/VisualThemeToggle';
 import LogoNewGears from '../../components/LogoNewGears';
@@ -11,6 +12,7 @@ import { createDemoStore, DEMO_DAY, DEMO_SEASON, demoStorage } from './demoStore
 import { DemoAgenda, DemoLogbook } from './DemoRecords';
 import DemoKanban from './DemoKanban';
 import DemoStudents from './DemoStudents';
+import {SelectionCenterDemo} from '../../components/SelectionCenter';
 import SeasonXp from './SeasonXp';
 import MailTestPanel from './MailTestPanel';
 import { TaskFeedback } from './TeamTools';
@@ -32,11 +34,13 @@ import { newCompetitionPlan } from '../../utils/competition';
 import { DialogSurface } from '../../components/InterfacePrimitives';
 import { isHandoffEvent, makeHandoffEvent } from '../../utils/rotationHandoff';
 import { isTeamMemoryEvent } from '../../utils/teamMemoryEvents';
+import { isMemberManualEvent,currentMemberManual,nextMemberManual,memberManualEvent,manualEventId } from '../../utils/memberManual';
+import MemberManual from '../../components/MemberManual';
 import { isCompetitionVersionEvent, currentCompetitionVersion, nextCompetitionVersion, competitionVersionEvent } from '../../utils/competitionVersion';
 import './management.css';
 
 const groups = [
-  ['Rotina da equipe', [['overview', 'Hoje', House], ['kanban', 'Kanban', Columns3], ['logbook', 'Diário', BookOpen], ['agenda', 'Agenda', CalendarDays], ['students', 'Alunos', Users]]],
+  ['Rotina da equipe', [['overview', 'Hoje', House], ['member_manual','Manual do integrante',BookOpen], ['kanban', 'Kanban', Columns3], ['logbook', 'Diário', BookOpen], ['agenda', 'Agenda', CalendarDays], ['students', 'Alunos', Users]]],
   ['Acompanhamento', [['training', 'Treino', Timer], ['xp', 'XP da equipe', Zap], ['discipline', 'Convivência', ShieldCheck], ['competition', 'Competição', Trophy], ['engineering', 'Oficina', FlaskConical], ['skills', 'Desenvolvimento', Users], ['weekly_summary','Resumo semanal',CalendarDays]]],
   ['Gestão', [['settings', 'Avisos e suplentes', Settings2], ['guardian_portal','Família e gestão',Users], ['outbox', 'Caixa de teste', Mail], ['transition', 'Testar virada', Archive]]],
 ];
@@ -52,7 +56,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const [studentId, setStudentId] = useState('ana');
   const [page, setPage] = useState(() => {
     const start = !embedded && new URLSearchParams(window.location.search).get('testar');
-    return new Map([['email', 'outbox'], ['ocorrencia', 'discipline'], ['gestao', 'settings'], ['xp', 'xp'], ['competicao', 'competition'], ['kanban', 'kanban'], ['familia','guardian_portal']]).get(start) || 'overview';
+    return new Map([['email', 'outbox'], ['ocorrencia', 'discipline'], ['gestao', 'settings'], ['xp', 'xp'], ['competicao', 'competition'], ['kanban', 'kanban'], ['familia','guardian_portal'],['manual','member_manual']]).get(start) || 'overview';
   });
   const [openTask, setOpenTask] = useState('');
   const [creating, setCreating] = useState(false);
@@ -142,7 +146,11 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       {page === 'kanban' && <DemoKanban key={scope + openTask} store={taskStore} selected={openTask} creating={creating} onFocusHandled={() => setCreating(false)} {...{ model, technical, student, save }} />}
       {page === 'logbook' && <DemoLogbook key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
       {page === 'agenda' && <DemoAgenda key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
-      {page === 'students' && technical && <DemoStudents model={model} save={save} />}
+      {page === 'member_manual' && <MemberManual key={scope} preview seasonId={season.id} events={model.events.filter(isMemberManualEvent)} technical={technical} students={technical?model.students:[]} user={technical?{type:'admin'}:{type:'student',studentId:student?.id,uid:student?.id}}
+        onPublish={technical?async input=>{const fresh=store.snapshot(),previous=currentMemberManual(fresh.events,season.id);const next=nextMemberManual({...input,previous,now:new Date(DEMO_DAY+'T12:10:00Z')});const id=manualEventId(season.id,next.revision);save({...fresh,events:[...fresh.events,{...memberManualEvent(next,season.id),id}]});return {...next,id};}:null}
+        onRead={async ({eventId})=>{const receipts=Object.values(store.snapshot().manualAcknowledgements?.[eventId]||{});return technical?receipts:receipts.filter(row=>row.studentId===student?.id);}}
+        onAcknowledge={technical?null:async ({eventId,confirmed})=>{const fresh=store.snapshot(),current=currentMemberManual(fresh.events,season.id);if(!confirmed||!active.some(row=>row.id===student?.id)||current?.id!==eventId)throw Error('Confirme a edição atual no seu perfil fictício.');const old=fresh.manualAcknowledgements?.[eventId]?.[student.id];if(old)return old;const receipt={studentId:student.id,at:DEMO_DAY+'T12:10:00Z'};save({...fresh,manualAcknowledgements:{...fresh.manualAcknowledgements,[eventId]:{...fresh.manualAcknowledgements?.[eventId],[student.id]:receipt}}});return receipt;}}/>}
+      {page === 'students' && technical && <><SelectionCenterDemo model={model} save={save} seasonId={season.id} today={DEMO_DAY}/><DemoStudents model={model} save={save} /></>}
       {page === 'training' && <TrainingHubView key={scope} generalSeason storage={demoStorage} scope={scope} onNavigate={navigate} />}
       {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} seasonId={season.id} officialVersion={currentCompetitionVersion(model.events,season.id)} officialVersionReady radarSourceOverride={demoRadarSources} missionTestPreview={technical?missionTestPreview:undefined} tasks={technical ? demoTasks : demoTasks.filter(task => task.participants?.some(person=>person.id===student?.id))} today={DEMO_DAY} onOpenTask={openWork} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
         const record = { revision: (competitionRecord?.revision || 0) + 1, plan, mutationId };
@@ -217,7 +225,7 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
       const directory = { ...model.directory, reserves: [] };
       const tasks = values.has('carry') ? model.tasks.filter((task) => task.status !== 'done')
         .map((task) => ({ ...task, participants: [], author: null, assigneeId: '', ...(task.block && { block: { ...task.block, helpFromId: '' } }) })) : [];
-      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => !isTeamMemoryEvent(event) && event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {}, engineeringDemo:[], engineeringDecisions:{revision:0,entries:[]}, inventoryDemo:emptyInventory(), skillDemo:{} });
+      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => !isTeamMemoryEvent(event) && event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {}, engineeringDemo:[], engineeringDecisions:{revision:0,entries:[]}, inventoryDemo:emptyInventory(), skillDemo:{}, selectionDemo:{}, manualAcknowledgements:{}, peerHelpDemo:[] });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
       <p className="smg-notebox">A equipe começa vazia para o próximo processo seletivo. Os cadastros de teste ficam no histórico simulado.</p>
@@ -280,7 +288,23 @@ function DemoSkills({model,save,technical,student,seasonId,onNavigate}){
       return saved;
     }
   }));
-  return <><p className="smg-callout">Simulação com alunos fictícios. Nenhum dado real de desenvolvimento é acessado.</p><TeamSkills store={store} user={technical?{type:'admin'}:{type:'student',studentId:student?.id}} seasonId={seasonId} students={model.students} student={student} onNavigate={onNavigate}/></>;
+  const [peerHelpStore]=useState(()=>({
+    subscribe:({user,seasonId,onData})=>{onData((state.current.model.peerHelpDemo||[]).filter(row=>row.seasonId===seasonId&&peerHelpVisible(row,user.studentId,user.type==='admin')));return ()=>{};},
+    save:async ({user,seasonId,action,id,expectedRevision,learnerId,mentorId,topic,goal,practiceDate,reflection})=>{
+      const model=state.current.model,rows=model.peerHelpDemo||[],coach=user.type==='admin',owner=user.studentId,stamp=new Date().toISOString();
+      let next;
+      if(action==='create'){
+        if(!coach&&owner!==learnerId)throw Error('Escolha seu próprio cadastro.');
+        next={...newPeerHelp({seasonId,learner:model.students.find(s=>s.id===learnerId),topic,goal,stamp}),id:crypto.randomUUID()};
+      }else{
+        const before=rows.find(row=>row.id===id&&row.seasonId===seasonId);
+        if(!before||before.revision!==expectedRevision)throw Error('Registro fictício atualizado.');
+        next=revisePeerHelp(before,{action,mentor:model.students.find(s=>s.id===mentorId),practiceDate,reflection,coach,owner,stamp});
+      }
+      state.current.save({...model,peerHelpDemo:[...rows.filter(row=>row.id!==next.id),next]});return next.id;
+    }
+  }));
+  return <><p className="smg-callout">Simulação com alunos fictícios. Nenhum dado real de desenvolvimento é acessado.</p><TeamSkills store={store} peerHelpStore={peerHelpStore} user={technical?{type:'admin'}:{type:'student',studentId:student?.id}} seasonId={seasonId} students={model.students} student={student} onNavigate={onNavigate}/></>;
 }
 
 function DemoGuardian({model,save,seasonId,demoStore,setModel}){

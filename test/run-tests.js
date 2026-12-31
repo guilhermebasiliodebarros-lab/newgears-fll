@@ -1,3 +1,4 @@
+import { runMemberManualTests } from './memberManual.test.js';
 import {runTaskDependencyTests} from './taskDependencies.test.js';
 import { runCompetitionVersionTests } from './competitionVersion.test.js';
 import { runRotationHandoffTests } from './rotationHandoff.test.js';
@@ -63,7 +64,11 @@ import { runTeamSkillsTests } from './teamSkills.test.js';
 
 import { runSeasonRhythmTests } from './seasonRhythm.test.js';
 
+import {runSelectionCenterTests} from "./selectionCenter.test.js";
+
 const suites = [
+  { name: "selectionCenter", run: runSelectionCenterTests },
+  { name: 'memberManual', run: runMemberManualTests },
   { name: 'taskDependencies', run: runTaskDependencyTests },
   { name: 'competitionVersionFreeze', run: runCompetitionVersionTests },
   { name: 'rotationHandoff', run: runRotationHandoffTests },

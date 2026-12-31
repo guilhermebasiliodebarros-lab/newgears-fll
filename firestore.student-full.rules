@@ -1285,6 +1285,26 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
+    // The member manual acknowledgment is not a grade, diary or game
+    // activity. Only the selected active student may acknowledge the current
+    // coach-published version once; the coach sees the roster privately.
+    function currentPublishedManual(season,manual) {
+      let header = get(/databases/$(database)/documents/teamSeasons/$(season)/workspace/member-manual).data;
+      let projection = get(/databases/$(database)/documents/studentAgenda/$(season)/events/$(manual)).data;
+      return header.seasonId==season && header.currentEventId==manual
+        && projection.seasonId==season && projection.active==true && projection.type=='Manual do integrante';
+    }
+    match /memberManualAcknowledgements/{season}/versions/{manual}/members/{id} {
+      allow get: if coach() || (ownActiveStudent(id) && projectionStage(season));
+      allow list: if coach();
+      allow create: if ownActiveStudent(id) && projectionStage(season) && currentPublishedManual(season,manual)
+        && request.resource.data.keys().hasOnly(['seasonId','manualId','studentId','actorUid','acknowledgedAt'])
+        && request.resource.data.seasonId==season && request.resource.data.manualId==manual
+        && request.resource.data.studentId==id && request.resource.data.actorUid==request.auth.uid
+        && request.resource.data.acknowledgedAt==request.time;
+      allow update, delete: if false;
+    }
+
     match /studentStageControl/{season} {
       allow get: if coach();
       allow create, update: if coach()
@@ -1295,6 +1315,75 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/settings/workspace_season).data.activeSeasonId==season
         && getAfter(/databases/$(database)/documents/settings/workspace_season).data.studentProjectionVersion==1;
       allow list, delete: if false;
+    }
+
+    // Peer help: authenticated participants see only their own practice sessions.
+    // The technician arranges the pair; each student writes only their own
+    // structured optional reflection, not a rating of their colleague.
+    function peerId(id) {
+      return id is string && id.matches('[A-Za-z0-9_-]{1,120}');
+    }
+    function peerActiveName(id,name) {
+      let row=get(/databases/$(database)/documents/students/$(id)).data;
+      return peerId(id) && name is string && name.size()>0 && name.size()<=120
+        && row.get('status','active')=='active' && row.name==name;
+    }
+    function peerOwn(season,d) {
+      return approvedStudent() && projectionStage(season)
+        && (d.learnerId==studentId() || d.mentorId==studentId());
+    }
+    function peerLearnerReflection(value) {
+      return value in ['practiced','repeated','explained','next','skip'];
+    }
+    function peerMentorReflection(value) {
+      return value in ['explained','listened','tested','next','skip'];
+    }
+    function peerShape(season,d) {
+      return d.keys().hasOnly(['seasonId','learnerId','learnerName','topic','goal','status','mentorId','mentorName','practiceDate','learnerReflection','mentorReflection','revision','createdAt','updatedAt'])
+        && d.keys().hasAll(['seasonId','learnerId','learnerName','topic','goal','status','mentorId','mentorName','practiceDate','learnerReflection','mentorReflection','revision','createdAt','updatedAt'])
+        && d.seasonId==season && peerId(d.learnerId) && str(d.learnerName,120)
+        && d.topic in ['build','code','test','research','present','collaborate']
+        && d.goal is string && d.goal.size()>=3 && d.goal.size()<=240
+        && d.status in ['requested','scheduled','reviewed','cancelled']
+        && str(d.mentorId,120) && str(d.mentorName,120) && str(d.practiceDate,10)
+        && (d.learnerReflection=='' || peerLearnerReflection(d.learnerReflection))
+        && (d.mentorReflection=='' || peerMentorReflection(d.mentorReflection))
+        && d.revision is int && d.revision>=1 && d.createdAt is timestamp && d.updatedAt==request.time;
+    }
+    function peerCreate(season,d) {
+      return peerShape(season,d) && peerActiveName(d.learnerId,d.learnerName)
+        && d.status=='requested' && d.mentorId=='' && d.mentorName=='' && d.practiceDate==''
+        && d.learnerReflection=='' && d.mentorReflection=='' && d.revision==1 && d.createdAt==request.time;
+    }
+    function peerChange(season,b,d) {
+      return peerShape(season,d) && d.revision==b.revision+1;
+    }
+    function peerCoachUpdate(b,d) {
+      let change=d.diff(b).affectedKeys();
+      return (b.status=='requested' && d.status=='scheduled' && d.mentorId!=b.learnerId
+        && peerActiveName(b.learnerId,b.learnerName) && peerActiveName(d.mentorId,d.mentorName)
+        && portalDate(d.practiceDate)
+        && change.hasOnly(['status','mentorId','mentorName','practiceDate','revision','updatedAt']))
+        || (b.status=='scheduled' && d.status=='reviewed' && change.hasOnly(['status','revision','updatedAt']))
+        || (b.status in ['requested','scheduled'] && d.status=='cancelled' && change.hasOnly(['status','revision','updatedAt']));
+    }
+    function peerStudentUpdate(b,d) {
+      let change=d.diff(b).affectedKeys();
+      return (b.status=='requested' && d.status=='cancelled' && b.learnerId==studentId()
+        && change.hasOnly(['status','revision','updatedAt']))
+        || (b.status=='scheduled' && b.learnerId==studentId() && b.learnerReflection=='' && peerLearnerReflection(d.learnerReflection)
+          && change.hasOnly(['learnerReflection','revision','updatedAt']))
+        || (b.status=='scheduled' && b.mentorId==studentId() && b.mentorReflection=='' && peerMentorReflection(d.mentorReflection)
+          && change.hasOnly(['mentorReflection','revision','updatedAt']));
+    }
+    match /peerHelpSeasons/{season}/sessions/{id} {
+      allow read: if coach() || peerOwn(season,resource.data);
+      allow create: if grantSeason(season) && peerCreate(season,request.resource.data)
+        && (coach() || (peerOwn(season,request.resource.data) && request.resource.data.learnerId==studentId()));
+      allow update: if grantSeason(season) && peerChange(season,resource.data,request.resource.data)
+        && ((coach() && peerCoachUpdate(resource.data,request.resource.data))
+          || (peerOwn(season,resource.data) && peerStudentUpdate(resource.data,request.resource.data)));
+      allow delete: if false;
     }
     match /{document=**} { allow read, write: if false; }
   }

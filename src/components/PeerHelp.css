@@ -1,0 +1,15 @@
+.peer-help{width:100%;display:grid;gap:12px;min-width:0;margin:14px 0}
+.peer-help h3{display:flex;align-items:center;gap:8px}
+.peer-help h3,.peer-help h4{margin:0 0 7px}
+.peer-help p{font-size:.88rem;color:var(--ng-muted);margin:5px 0;overflow-wrap:anywhere}
+.peer-help__form,.peer-help__card{display:grid;gap:10px;min-width:0;background:var(--ng-field);border:1px solid var(--ng-border);border-radius:12px;padding:14px}
+.peer-help label{display:grid;gap:5px;font-weight:600;font-size:.88rem;min-width:0}
+.peer-help :is(textarea,select,input){width:100%;min-width:0;padding:9px;border-radius:8px;background:var(--ng-field);color:inherit;border:1px solid var(--ng-border)}
+.peer-help__card-heading{display:flex;justify-content:space-between;align-items:start;gap:10px;flex-wrap:wrap;min-width:0}
+.peer-help__card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.peer-help__card dl div,.peer-help__reflections{padding:10px;border:1px solid var(--ng-border);border-radius:8px;min-width:0}
+.peer-help__card dt{color:var(--ng-muted);font-size:.8rem}
+.peer-help__card dd{margin:3px 0 0;overflow-wrap:anywhere}
+.peer-help__actions{display:grid;gap:8px}
+.peer-help button{max-width:100%;white-space:normal;justify-self:start}
+@media(max-width:560px){.peer-help__card dl{grid-template-columns:1fr}.peer-help__card-heading{display:grid}}

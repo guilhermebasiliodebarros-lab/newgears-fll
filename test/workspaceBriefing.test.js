@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import {runTrainingFocusTests} from './trainingFocus.test.js';
 import { briefingEvents, briefingTasks } from '../src/utils/workspaceBriefing.js';
 
 export function runWorkspaceBriefingTests() {
+  runTrainingFocusTests();
   const student = { id: 'a', name: 'Ana' };
   const students = [student, { id: 'b', name: 'Ana' }];
   const tasks = [

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {runPeerHelpTests} from './peerHelp.test.js';
 import { appendSkillHistory, emptySkills, validateSkills, suggestedPractice, skillComparison, skillHistoryDate } from '../src/utils/teamSkills.js';
 import { saveTeamSkills, subscribeTeamSkills } from '../src/services/teamSkills.js';
 import {planSkillsRotation} from '../src/utils/skillsRotationMap.js';
 import { memoryStore } from './teamProcesses.test.js';
 export async function runTeamSkillsTests(){
+  await runPeerHelpTests();
   let initial=emptySkills();
   assert.equal(initial.levels.build,'unobserved');
   assert.notEqual(initial.levels,emptySkills().levels);
