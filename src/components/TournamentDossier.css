@@ -49,3 +49,17 @@
 .ng-dossier-check input{flex-shrink:0;width:17px;height:17px;margin-top:2px;accent-color:var(--ng-primary)}
 @media(max-width:850px){.ng-dossier-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.ng-dossier-card{padding:13px}.ng-dossier-record dl{grid-template-columns:minmax(0,1fr)}.ng-dossier .ng-section-header>.ng-button{width:100%;justify-content:center}.ng-dossier-metrics strong{font-size:23px}.ng-dossier-record-title .ng-dossier-pill{max-width:100%}.ng-dossier-export>.ng-button{width:100%;justify-content:center}.ng-dossier-actions .ng-button{flex:1 1 100px}}
+.ng-dossier-test-series{margin-top:12px;border:1px solid var(--ng-border);border-radius:10px;background:var(--ng-field);overflow:hidden}
+.ng-dossier-test-series summary{cursor:pointer;padding:12px 14px;overflow-wrap:anywhere}
+.ng-dossier-test-series summary strong{font-size:14px}
+.ng-dossier-test-series summary span{display:block;font-size:11px;color:var(--ng-muted);margin:4px 0 0 15px}
+.ng-dossier-test-content{padding:0 14px 14px;min-width:0}
+.ng-dossier-test-content h5{font-size:13px;margin:14px 0 7px;font-weight:650}
+.ng-dossier-rate,.ng-dossier-attempt-track{position:relative;overflow:hidden;border-radius:4px;background:var(--ng-surface-raised);border:1px solid var(--ng-border);height:14px}
+.ng-dossier-rate span,.ng-dossier-attempt-track i{display:block;height:100%;background:var(--ng-primary);min-width:0}
+.ng-dossier-attempt-track i[data-outcome=failure]{background:var(--ng-warning)}
+.ng-dossier-attempt-track b{position:absolute;top:0;bottom:0;border-left:2px solid var(--ng-text);transform:translateX(-1px)}
+.ng-dossier-attempt-chart{display:grid;gap:6px;margin-top:10px}
+.ng-dossier-attempt-line{display:grid;grid-template-columns:minmax(82px,auto) minmax(32px,1fr) minmax(82px,auto);align-items:center;gap:8px;font-size:10px;color:var(--ng-muted)}
+.ng-dossier-attempt-line>span:last-child{text-align:right}
+@media(max-width:520px){.ng-dossier-test-series summary{padding:10px}.ng-dossier-test-content{padding:0 10px 10px}.ng-dossier-attempt-line{gap:5px;grid-template-columns:minmax(70px,auto) minmax(24px,1fr) minmax(70px,auto);font-size:10px}}

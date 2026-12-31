@@ -3,6 +3,8 @@ import { ArrowRight, Camera, ClipboardList, Download, FileText, Flag, LockKeyhol
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { InterfaceButton } from './InterfacePrimitives';
 import useRubricRadarSources from '../hooks/useRubricRadarSources';
+import useDossierMissionTests from '../hooks/useDossierMissionTests';
+import DossierMissionCharts from './DossierMissionCharts';
 import { RADAR_TYPES } from '../utils/rubricRadar';
 import { buildTournamentDossier, dossierHtml, DOSSIER_STATES, DOSSIER_PHOTO_LIMIT, DOSSIER_PHOTO_BUDGET, photoForDossier } from '../utils/tournamentDossier';
 import { showDay, teamDay } from '../utils/seasonManagement';
@@ -53,15 +55,18 @@ function SourceCard({row,db,user,seasonId,selectedPhotos,onSelect,onNavigate}){
  </article>;
 }
 
-export default function TournamentDossier({db,user,seasonId,seasonName,today=teamDay(),plan,planVersion,draftPending,sourceUncertain=false,tasks,tasksReady,sourceOverride,canManage,generalSeason,onNavigate,onSection,officialVersion,officialVersionReady}){
+export default function TournamentDossier({db,user,seasonId,seasonName,today=teamDay(),plan,planVersion,draftPending,sourceUncertain=false,tasks,tasksReady,sourceOverride,canManage,generalSeason,onNavigate,onSection,officialVersion,officialVersionReady,missionTestPreview}){
  const infoFromServer=useRubricRadarSources({db,user,seasonId,enabled:canManage&&!sourceOverride,forDossier:true});
  const info=sourceOverride||infoFromServer;
+ const testQuery=useDossierMissionTests({db,user:missionTestPreview?{type:'admin',uid:'demo-coach'}:user,seasonId,enabled:canManage,store:missionTestPreview});
  const navigate=area=>onNavigate?.(!generalSeason&&area==='engineering'?'strategy':area);
- const [selectedPhotos,setSelectedPhotos]=useState({}),[includeTechnicalDetails,setIncludeTechnicalDetails]=useState(false),[reviewed,setReviewed]=useState(false),[message,setMessage]=useState('');
+ const [selectedPhotos,setSelectedPhotos]=useState({}),[includeTechnicalDetails,setIncludeTechnicalDetails]=useState(false),[reviewed,setReviewed]=useState(false),[includeMissionCharts,setIncludeMissionCharts]=useState(false),[reviewedTestRevision,setReviewedTestRevision]=useState(null),[message,setMessage]=useState('');
  const [filter,setFilter]=useState('all'),[showAll,setShowAll]=useState({});
- const report=buildTournamentDossier({plan,sourceInfo:info,tasks,tasksReady,seasonId,seasonName,today,planVersion,draftPending,sourceUncertain,officialVersion,officialVersionReady});
+ const report=buildTournamentDossier({plan,sourceInfo:info,tasks,tasksReady,seasonId,seasonName,today,planVersion,draftPending,sourceUncertain,officialVersion,officialVersionReady,missionTestSnapshot:testQuery.snapshot??{ready:false}});
+ const testRevision=JSON.stringify([report.missionCharts.ready,report.missionCharts.partial,report.missionCharts.series.map(row=>[row.key,row.revision])]);
+ const reviewValid=reviewed&&(!includeMissionCharts||reviewedTestRevision===testRevision);
  const resetSelection=()=>{setSelectedPhotos({});setReviewed(false);setMessage('');};
- const refresh=()=>{resetSelection();info.refresh?.();};
+ const refresh=()=>{resetSelection();info.refresh?.();testQuery.retry();};
  const loadMore=()=>{resetSelection();info.loadMore?.();};
  const photoCount=Object.keys(selectedPhotos).length;
  const photoTotal=Object.values(selectedPhotos).reduce((sum,value)=>sum+value.length,0);
@@ -76,8 +81,8 @@ export default function TournamentDossier({db,user,seasonId,seasonName,today=tea
  };
  if(!canManage||(user&&user.type!=='admin'))return null;
  const download=()=>{
-  if(!reviewed||info.loading||(!info.loaded&&!info.unavailable?.length))return;
-  const html=dossierHtml(report,{selectedPhotos,includeTechnicalDetails});
+  if(!reviewValid||info.loading||(!info.loaded&&!info.unavailable?.length))return;
+  const html=dossierHtml(report,{selectedPhotos,includeTechnicalDetails,includeMissionCharts:includeMissionCharts&&report.missionCharts.ready});
   downloadBlob(new Blob([html],{type:'text/html;charset=utf-8'}),'newgears-dossie-torneio-'+(report.today||'temporada')+'.html');
   setMessage('Arquivo local solicitado. Abra no navegador para imprimir ou salvar como PDF.');
  };
@@ -90,6 +95,7 @@ export default function TournamentDossier({db,user,seasonId,seasonName,today=tea
    {[['Registros localizados',info.loaded?report.sources.length:'—'],['Critérios com conclusão e vínculo',report.criteria.length?report.complete+'/'+report.criteria.length:'—'],['Metas documentadas',report.taskState?report.taskState.done+'/'+report.taskState.total:'—'],['Fotos selecionadas',photoCount+'/'+DOSSIER_PHOTO_LIMIT]].map(([label,value])=><article key={label}><span>{label}</span><strong>{value}</strong></article>)}
   </div>
   <section className="ng-dossier-card"><div className="ng-dossier-subhead"><LockKeyhole size={20}/><h4>Configuração oficial de competição</h4></div>{report.officialVersionReady===false?<p>Consulta ainda não confirmada; confira a Oficina quando a conexão voltar.</p>:report.version?<><p><strong>{report.version.action==='freeze'?'Congelada':'Reaberta para revisão'} · Revisão {report.version.revision}</strong>{report.version.pending?' · Evidências pendentes':''}</p><p>Robô: {report.version.robot}</p><p>Garras: {report.version.grippers.join('; ')||'Nenhuma selecionada'}</p></>:<p>Sem configuração oficial definida nesta consulta.</p>}<button type="button" className="ng-text-link" onClick={()=>navigate('engineering')}>Abrir oficina <ArrowRight size={14}/></button></section>
+  <DossierMissionCharts charts={report.missionCharts} error={testQuery.snapshot?.error} onRetry={testQuery.retry} onOpen={()=>onSection('mission-tests')}/>
   <section className="ng-dossier-card"><div className="ng-dossier-subhead"><Flag size={20}/><h4>O que falta revisar</h4></div>{report.gaps.length?<ul className="ng-dossier-gaps">{report.gaps.map(text=><li key={text}>{text}</li>)}</ul>:<p>Nenhuma lacuna detectada nos registros consultados. Confira a origem e o regulamento antes de apresentar.</p>}
    <div className="ng-dossier-actions"><InterfaceButton onClick={()=>onSection('criteria')}>Critérios <ArrowRight size={14}/></InterfaceButton><InterfaceButton onClick={()=>onSection('preparation')}>Metas semanais <ArrowRight size={14}/></InterfaceButton><InterfaceButton onClick={()=>onSection('pit')}>Checklist do pit <ArrowRight size={14}/></InterfaceButton></div>
   </section>
@@ -115,10 +121,12 @@ export default function TournamentDossier({db,user,seasonId,seasonName,today=tea
    <div className="ng-dossier-subhead"><Download size={20}/><h4>Montar arquivo para imprimir</h4></div>
    <p>O arquivo HTML abre mesmo sem internet. Nele, use Imprimir / Salvar como PDF. Nada é publicado nem enviado a outras pessoas.</p><p>Por padrão, o arquivo leva o inventário de fontes e as lacunas, sem os textos privados ou fotos. Você pode optar por acrescentar os detalhes técnicos que revisou e selecionar fotos individualmente. Relatórios e diários pessoais permanecem protegidos.</p>
    <label className="ng-dossier-check"><input type="checkbox" checked={includeTechnicalDetails} onChange={event=>{setIncludeTechnicalDetails(event.target.checked);setReviewed(false);}}/> Incluir nomes de soluções, mudanças, resultados e decisões técnicas revisadas.</label>
+   <label className="ng-dossier-check"><input type="checkbox" checked={includeMissionCharts&&report.missionCharts.ready} disabled={!report.missionCharts.ready} onChange={event=>{setIncludeMissionCharts(event.target.checked);setReviewed(false);}}/> Incluir gráficos e resultados dos testes consultados (nomes das séries e configurações somente se os detalhes técnicos também estiverem selecionados).</label>
    <p className="ng-dossier-muted">{photoCount} foto(s) selecionada(s) · {(photoTotal/1_000_000).toFixed(2).replace('.',',')} MB de imagens. Limite de {DOSSIER_PHOTO_LIMIT} imagens por arquivo.</p>
-   <label className="ng-dossier-check"><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)}/> Revisei os títulos, detalhes e fotos selecionados; não há dados pessoais ou rostos no conteúdo que vou exportar.</label>
+   <label className="ng-dossier-check"><input type="checkbox" checked={reviewValid} onChange={event=>{setReviewed(event.target.checked);setReviewedTestRevision(event.target.checked?testRevision:null);}}/> Revisei os títulos, detalhes e fotos selecionados; não há dados pessoais ou rostos no conteúdo que vou exportar.</label>
+   {reviewed&&!reviewValid&&<p className="ng-dossier-gap">Os testes foram atualizados. Revise a consulta antes de exportar.</p>}
    {report.partial&&<p className="ng-dossier-gap">Se exportado agora, o arquivo será identificado como consulta parcial.</p>}
-   <InterfaceButton variant="primary" onClick={download} disabled={!reviewed||info.loading||!info.loaded}><Download size={17}/> Baixar dossiê HTML</InterfaceButton>
+   <InterfaceButton variant="primary" onClick={download} disabled={!reviewValid||info.loading||!info.loaded}><Download size={17}/> Baixar dossiê HTML</InterfaceButton>
    {message&&<p role="status">{message}</p>}
   </section>
  </section>;

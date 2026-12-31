@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { buildDossierSource, buildTournamentDossier, dossierHtml, photoForDossier, DOSSIER_PHOTO_LIMIT } from '../src/utils/tournamentDossier.js';
 import { newCompetitionPlan } from '../src/utils/competition.js';
 import { radarRef } from '../src/utils/rubricRadar.js';
+import { updateMissionTrack } from '../src/utils/missionTests.js';
+import { buildDossierMissionCharts } from '../src/utils/dossierMissionCharts.js';
 
 export function runTournamentDossierTests(){
  const seasonId='season',today='2027-03-15';
@@ -61,6 +63,34 @@ export function runTournamentDossierTests(){
  assert.ok(dossierHtml(withOfficial,{includeTechnicalDetails:true}).includes("Robô Referência"));
  const stale=buildTournamentDossier({...data,officialVersion:official,officialVersionReady:false});
  assert.equal(stale.version,null); assert.equal(stale.partial,true);
+ const track=(trackId,configuration,results)=>{
+  let record=updateMissionTrack(null,{action:'create',goal:{code:'M01',name:'Missão <script>teste</script>',configuration,criterion:'Peça dentro da zona',targetSeconds:20}},{seasonId,trackId,expectedRevision:0,now:today+'T10:00:00Z'});
+  for(const [i,seconds,outcome] of results)record=updateMissionTrack(record,{action:'append',attemptId:'try-'+i,data:{date:today,outcome,seconds,cause:outcome==='failure'?'mechanical':'',details:outcome==='failure'?'PRIVADO-NOTA':'PRIVADO-NOTA'}},{seasonId,trackId,expectedRevision:record.revision,now:today+'T10:'+String(i).padStart(2,'0')+':00Z'});
+  return record;
+ };
+ let first=track('series-one','Robô V1',[[1,10,'success'],[2,20,'failure'],[3,30,'success']]);
+ first=updateMissionTrack(first,{action:'correct',attemptId:'try-2',reason:'PRIVADO-REASON',data:{date:today,outcome:'void',seconds:20,cause:'',details:'PRIVADO-NOTA'}},{seasonId,trackId:first.id,expectedRevision:first.revision,now:today+'T11:00:00Z'});
+ const second=track('series-two','Robô V2',Array.from({length:14},(_,i)=>[i+1,10,i===0?'failure':'success']));
+ const chartSnapshot={ready:true,tracks:[first,second],partial:false};
+ const chartReport=buildTournamentDossier({...data,missionTestSnapshot:chartSnapshot});
+ const [c1,c2]=chartReport.missionCharts.series;
+ assert.equal(c1.rate,100);assert.equal(c1.voided,1);assert.equal(c1.averageTime,20);assert.equal(c1.recentWithin,1);
+ assert.equal(c2.rate,93);assert.equal(c2.count,14);assert.equal(c2.history.length,12);assert.equal(c2.history[0].number,3);
+ assert.ok(c2.causes.some(c=>c.id==='mechanical'&&c.count===1));
+ assert.equal(chartReport.partial,false);
+ const anonymous=dossierHtml(chartReport,{includeMissionCharts:true});
+ assert.ok(anonymous.includes('Taxa de acerto: 100%'));assert.ok(anonymous.includes('Taxa de acerto: 93%'));
+ assert.ok(!anonymous.includes('Robô V1'));assert.ok(!anonymous.includes('series-one'));assert.ok(!anonymous.includes('PRIVADO-'));
+ const chartExport=dossierHtml(chartReport,{includeMissionCharts:true,includeTechnicalDetails:true});
+ assert.ok(chartExport.includes('Robô V1'));assert.ok(chartExport.includes('Robô V2'));assert.ok(chartExport.includes('Missão &lt;script&gt;teste&lt;/script&gt;'));assert.ok(!chartExport.includes('<script>'));assert.ok(!chartExport.includes('PRIVADO-'));
+ assert.ok(!dossierHtml(chartReport).includes('Taxa de acerto: 100%'));
+ const unavailableCharts=buildTournamentDossier({...data,missionTestSnapshot:{ready:false,tracks:[first]}});
+ assert.equal(unavailableCharts.partial,true);assert.equal(unavailableCharts.missionCharts.series.length,0);
+ assert.ok(!dossierHtml(unavailableCharts,{includeMissionCharts:true}).includes('Taxa de acerto:'));
+ assert.equal(buildTournamentDossier({...data,missionTestSnapshot:{...chartSnapshot,partial:true}}).partial,true);
+ assert.equal(buildDossierMissionCharts({ready:true,tracks:[{...first,seasonId:'other'}]},seasonId).ready,false);
+ assert.equal(buildDossierMissionCharts({ready:true,tracks:[first,first]},seasonId).ready,false);
+ assert.equal(buildDossierMissionCharts(chartSnapshot,undefined).ready,false);
  const tooMany=Array.from({length:DOSSIER_PHOTO_LIMIT+3},(_,index)=>buildDossierSource('robot',{...raw,id:'robot'+index},seasonId));
  const capped=buildTournamentDossier({...data,sourceInfo:{loaded:true,dossierSources:tooMany}});
  const html=dossierHtml(capped,{selectedPhotos:Object.fromEntries(tooMany.map(row=>[row.ref,image]))});
