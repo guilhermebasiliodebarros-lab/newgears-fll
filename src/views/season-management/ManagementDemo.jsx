@@ -20,6 +20,7 @@ import EngineeringEvidenceArchive from '../../components/EngineeringEvidenceArch
 import WeeklyCoachSummary from '../../components/WeeklyCoachSummary';
 import { buildRadarSource } from '../../utils/rubricRadar';
 import { buildDossierSource } from '../../utils/tournamentDossier';
+import { updateMissionTrack, MAX_MISSION_TRACKS } from '../../utils/missionTests';
 import EngineeringDecisions from '../../components/EngineeringDecisions';
 import TeamInventory from '../../components/TeamInventory';
 import { emptyInventory, updateInventory } from '../../utils/teamInventory';
@@ -73,6 +74,23 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
   const currentId = technical ? '' : student?.id;
   const season = { ...DEMO_SEASON, name: model.nextName || DEMO_SEASON.name };
   const save = (next) => setModel(store.save(next));
+  const missionTestModel=useRef({model,save});
+  missionTestModel.current={model,save};
+  const [missionTestPreview]=useState(()=>{
+    const listeners=new Set();
+    const rows=()=>Object.values(missionTestModel.current.model.missionTestDemo||{});
+    const notify=()=>{const tracks=rows();for(const listener of listeners)listener({ready:true,tracks:tracks.slice(0,MAX_MISSION_TRACKS),partial:tracks.length>MAX_MISSION_TRACKS});};
+    return {
+      subscribe:({onData})=>{listeners.add(onData);notify();return ()=>listeners.delete(onData);},
+      save:async({seasonId,trackId,expectedRevision,input})=>{
+        const current=missionTestModel.current;
+        const tracks=current.model.missionTestDemo||{};
+        const next=updateMissionTrack(tracks[trackId],input,{seasonId,trackId,expectedRevision,now:DEMO_DAY+'T12:10:00Z'});
+        const modelNext={...current.model,missionTestDemo:{...tracks,[trackId]:next}};
+        current.save(modelNext);missionTestModel.current={...current,model:modelNext};notify();return next;
+      }
+    };
+  });
   const openWork = (id) => { setOpenTask(id); setCreating(false); setPage('kanban'); };
   function navigate(id) {
     setOpenTask(''); setCreating(false); setPage(id);
@@ -126,7 +144,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       {page === 'agenda' && <DemoAgenda key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
       {page === 'students' && technical && <DemoStudents model={model} save={save} />}
       {page === 'training' && <TrainingHubView key={scope} generalSeason storage={demoStorage} scope={scope} onNavigate={navigate} />}
-      {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} seasonId={season.id} officialVersion={currentCompetitionVersion(model.events,season.id)} officialVersionReady radarSourceOverride={demoRadarSources} tasks={technical ? demoTasks : demoTasks.filter(task => task.participants?.some(person=>person.id===student?.id))} today={DEMO_DAY} onOpenTask={openWork} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
+      {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} seasonId={season.id} officialVersion={currentCompetitionVersion(model.events,season.id)} officialVersionReady radarSourceOverride={demoRadarSources} missionTestPreview={technical?missionTestPreview:undefined} tasks={technical ? demoTasks : demoTasks.filter(task => task.participants?.some(person=>person.id===student?.id))} today={DEMO_DAY} onOpenTask={openWork} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
         const record = { revision: (competitionRecord?.revision || 0) + 1, plan, mutationId };
         save({ ...model, competitionRecord: record });
         return record;

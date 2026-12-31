@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { missionTestMetrics, updateMissionTrack, validateMissionTrack, validateMissionGoal } from '../src/utils/missionTests.js';
+import { missionTestStore } from '../src/services/missionTests.js';
+import { memoryStore } from './teamProcesses.test.js';
+
+export async function runMissionTests(){
+ const seasonId='season',trackId='m1',now='2027-03-15T12:00:00Z';
+ const goal={code:'M04',name:'Levar peça',configuration:'Robô V2 · Garra A',criterion:'Peça dentro da zona sem toque manual',targetSeconds:15};
+ const start=updateMissionTrack(null,{action:'create',goal},{seasonId,trackId,expectedRevision:0,now});
+ assert.equal(missionTestMetrics(start).rate,null);
+ assert.equal(missionTestMetrics(start).readiness,'insufficient');
+ assert.throws(()=>validateMissionGoal({...goal,targetSeconds:0}));
+ assert.throws(()=>validateMissionTrack(start,{seasonId:'other'}));
+ let current=start;
+ const record=(id,seconds,outcome='success',details='',cause='')=>{
+  current=updateMissionTrack(current,{action:'append',attemptId:id,data:{date:'2027-03-15',seconds,outcome,details,cause}},{seasonId,trackId,expectedRevision:current.revision,now});
+ };
+ record('a',12);record('b',14);record('c',14,'failure','A garra soltou','mechanical');record('d',10);record('e',13);
+ let summary=missionTestMetrics(current);
+ assert.equal(summary.count,5);assert.equal(summary.rate,80);assert.equal(summary.averageTime,12.6);assert.equal(summary.averageSuccessTime,12.3);assert.equal(summary.bestSuccessTime,10);
+ assert.equal(summary.recentWithin,4);assert.equal(summary.readiness,'consistent');assert.equal(summary.causes[0].id,'mechanical');assert.equal(summary.causes[0].count,1);
+ assert.throws(()=>record('bad',1,'failure','','mechanical'),/observação/);
+ assert.throws(()=>record('a',12),/repetida/);
+ assert.throws(()=>updateMissionTrack(current,{action:'edit-goal',goal:{...goal,configuration:'V3'}},{seasonId,trackId,expectedRevision:current.revision,now}),/outra série/);
+ record('f',20);summary=missionTestMetrics(current);
+ assert.equal(summary.readiness,'review','latest successful attempt outside time target does not satisfy readiness');
+ assert.equal(summary.rate,83);
+ const before=current;
+ current=updateMissionTrack(current,{action:'correct',attemptId:'f',data:{date:'2027-03-15',seconds:12,outcome:'success',cause:'',details:''},reason:'Cronômetro transcrito incorretamente'},{seasonId,trackId,expectedRevision:current.revision,now});
+ assert.equal(current.attempts.at(-1).corrections[0].previous.seconds,20);
+ assert.equal(before.attempts.at(-1).data.seconds,20,'input remains unmutated');
+ assert.equal(missionTestMetrics(current).readiness,'consistent');
+ current=updateMissionTrack(current,{action:'correct',attemptId:'c',data:{...current.attempts.find(a=>a.id==='c').data,outcome:'void'},reason:'Registro duplicado na bancada'},{seasonId,trackId,expectedRevision:current.revision,now});
+ summary=missionTestMetrics(current);
+ assert.equal(summary.count,5);assert.equal(summary.rate,100);assert.equal(summary.voided,1);assert.equal(summary.causes.length,0);
+ assert.equal(summary.averageTime,12.2);
+ const missingConfig=validateMissionGoal({...goal,targetSeconds:null});assert.equal(missingConfig.targetSeconds,null);
+ const future={action:'append',attemptId:'future',data:{date:'2027-03-16',seconds:2,outcome:'success',details:'',cause:''}};
+ assert.throws(()=>updateMissionTrack(current,future,{seasonId,trackId,expectedRevision:current.revision,now}),/futuro/);
+ const memory=memoryStore({'settings/workspace_season':{activeSeasonId:seasonId}});
+ const context={db:{},store:memory.store,user:{type:'admin',uid:'coach'},seasonId,trackId,expectedRevision:0,now,input:{action:'create',goal}};
+ const saved=await missionTestStore.save(context);
+ assert.equal(saved.revision,1);
+ assert.ok(memory.records.has('teamSeasons/season/workspace/mission-test-m1'));
+ await assert.rejects(missionTestStore.save({...context,user:{type:'student',uid:'student'}}),/Somente o técnico/);
+ await assert.rejects(missionTestStore.save(context),/mudou/);
+ await assert.rejects(missionTestStore.save({...context,seasonId:'other'}),/temporada mudou/);
+ memory.records.set('settings/workspace_season',{activeSeasonId:seasonId,transitionLock:{startedAt:now}});
+ await assert.rejects(missionTestStore.save({...context,expectedRevision:1}),/encerrada/);
+}

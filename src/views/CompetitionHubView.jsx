@@ -8,6 +8,7 @@ import SeasonRhythm from '../components/SeasonRhythm';
 import SeasonPreparation from '../components/SeasonPreparation';
 import RubricRadar from '../components/RubricRadar';
 import TournamentDossier from '../components/TournamentDossier';
+import MissionTests from '../components/MissionTests';
 import { splitRadarEvidence } from '../utils/rubricRadar';
 import useWorkspaceClock from '../hooks/useWorkspaceClock';
 import { browserStorage } from '../utils/browserStorage';
@@ -16,10 +17,10 @@ import { isActiveStudent } from '../utils/teamProcesses';
 import { competitionDraftKey, competitionItemId, competitionReadiness, competitionReport, competitionSchedule, COMPETITION_CRITERION_STATUSES, COMPETITION_PIT_GROUPS, COMPETITION_SLOT_TYPES, newCompetitionPlan, readCompetitionDraft, validateCompetitionPlan } from '../utils/competition';
 import './CompetitionHubView.css';
 
-const sections = [{ id: 'overview', label: 'Panorama', icon: Target }, { id: 'preparation', label: 'Plano semanal', icon: Flag }, { id: 'pit', label: 'Pit e materiais', icon: ClipboardCheck }, { id: 'schedule', label: 'Programação', icon: CalendarClock }, { id: 'criteria', label: 'Critérios e evidências', icon: ShieldCheck }, { id: 'radar', label: 'Radar da rubrica', icon: Target }, { id: 'dossier', label: 'Dossiê do torneio', icon: ShieldCheck, private: true }];
+const sections = [{ id: 'overview', label: 'Panorama', icon: Target }, { id: 'preparation', label: 'Plano semanal', icon: Flag }, { id: 'pit', label: 'Pit e materiais', icon: ClipboardCheck }, { id: 'schedule', label: 'Programação', icon: CalendarClock }, { id: 'criteria', label: 'Critérios e evidências', icon: ShieldCheck }, { id: 'radar', label: 'Radar da rubrica', icon: Target }, { id: 'dossier', label: 'Dossiê do torneio', icon: ShieldCheck, private: true }, { id: 'mission-tests', label: 'Testes do robô', icon: Target, private: true }];
 const slotDate = (value) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 
-export default function CompetitionHubView({ record, loading = false, error = null, onSave, onRetry, canManage = false, generalSeason = false, storage = browserStorage, scope, seasonName, students = [], scoreHistory = [], tasks = [], tasksReady = true, today, onOpenTask, onNavigate, db, user, seasonId, radarSourceOverride, officialVersion, officialVersionReady }) {
+export default function CompetitionHubView({ record, loading = false, error = null, onSave, onRetry, canManage = false, generalSeason = false, storage = browserStorage, scope, seasonName, students = [], scoreHistory = [], tasks = [], tasksReady = true, today, onOpenTask, onNavigate, db, user, seasonId, radarSourceOverride, missionTestPreview, officialVersion, officialVersionReady }) {
   const storageKey = competitionDraftKey(scope);
   const [draftState, setDraftState] = useState(() => canManage ? readCompetitionDraft(storage.getItem(storageKey)) : null);
   const [section, setSection] = useState('overview');
@@ -98,6 +99,7 @@ export default function CompetitionHubView({ record, loading = false, error = nu
     {!dayMode && section === 'criteria' && renderCriteria()}
     {!dayMode && section === 'radar' && <RubricRadar plan={plan} db={db} user={user} seasonId={seasonId} generalSeason={generalSeason} tasks={tasks} tasksReady={tasksReady} canManage={canManage} editable={editable} sourceOverride={radarSourceOverride} onChange={change} onEdit={item=>openEditor('criteria',item)} onNavigate={onNavigate} onConfigure={()=>openEditor('event')} onChooseModels={()=>setSection('overview')} />}
     {!dayMode && section === 'dossier' && canManage && <TournamentDossier key={scope} plan={record?.plan||initial} planVersion={record?.revision} draftPending={dirty} sourceUncertain={Boolean(error||loading)} {...{db,user,seasonId,seasonName,today,tasks,tasksReady,canManage,generalSeason,onNavigate,officialVersion,officialVersionReady}} sourceOverride={radarSourceOverride} onSection={setSection} />}
+    {!dayMode && section === 'mission-tests' && canManage && <MissionTests key={scope} db={db} user={missionTestPreview?{type:'admin',uid:'demo-coach'}:user} {...{seasonId,today,officialVersion,officialVersionReady}} store={missionTestPreview} preview={Boolean(missionTestPreview)} />}
     {conflict && <p className="ng-error" role="alert">Outra pessoa atualizou o planejamento. Seu rascunho foi mantido. Exporte sua cópia e use a versão atual antes de continuar.</p>}
     {saveError && <p className="ng-error" role="alert">{saveError}</p>}
     <div className="ng-competition__status" role="status" aria-live="polite">{message}</div>

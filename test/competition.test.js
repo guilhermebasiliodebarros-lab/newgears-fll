@@ -5,10 +5,12 @@ import { saveCompetitionWorkspace, subscribeCompetitionWorkspace } from '../src/
 import { countdownState } from '../src/utils/countdown.js';
 import { SEASON_COLLECTIONS } from '../src/utils/teamProcesses.js';
 import { memoryStore } from './teamProcesses.test.js';
+import { runMissionTests } from './missionTests.test.js';
 import { runTournamentDossierTests } from './tournamentDossier.test.js';
 import { runSeasonPreparationTests } from './seasonPreparation.test.js';
 
 export async function runCompetitionTests() {
+  await runMissionTests();
   runTournamentDossierTests();
   runSeasonPreparationTests();
   const plan = newCompetitionPlan();
