@@ -1,0 +1,22 @@
+.ng-focus-standard { display: contents; }
+.ng-focus-standard[hidden] { display: none !important; }
+.ng-training-focus { display:grid; gap:1rem; max-width:64rem; width:100%; margin-inline:auto; min-width:0; }
+.ng-focus-top,.ng-focus-card { background:var(--smg-panel); border:1px solid var(--smg-edge); border-radius:1rem; padding:clamp(1rem,3vw,1.5rem); display:grid; gap:.8rem; min-width:0; overflow-wrap:anywhere; }
+.ng-focus-top { grid-template-columns:minmax(0,1fr) auto; align-items:start; }
+.ng-focus-top h2 { margin:.5rem 0; font-size:clamp(1.7rem,4vw,2.5rem); }
+.ng-focus-overline { color:var(--smg-accent); font-size:.86rem; font-weight:700; display:flex; align-items:center; gap:.4rem; }
+.ng-focus-time { grid-template-columns:minmax(0,9rem) minmax(0,1fr); align-items:center; background:var(--ng-primary-soft); }
+.ng-focus-clock { font-size:clamp(2.2rem,5vw,3rem); font-variant-numeric:tabular-nums; display:block; line-height:1.3; }
+.ng-focus-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:1rem; }
+.ng-focus-card .smg-button { min-height:44px; justify-content:center; }
+.ng-focus-evidence,.ng-focus-steps { display:grid; gap:.5rem; padding:0; margin:0; list-style:none; }
+.ng-focus-evidence li,.ng-focus-steps li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.45rem; background:var(--ng-field); padding:.75rem; border:1px solid var(--smg-edge); border-radius:.65rem; }
+.ng-focus-evidence li small { display:block; color:var(--smg-muted); }
+.ng-focus-evidence li span { display:flex; align-items:center; gap:.3rem; color:var(--smg-muted); font-size:.85rem; }
+.ng-focus-evidence li[data-state="open"] { border-color:var(--smg-accent); }
+.ng-focus-evidence li[data-state="open"] span,.ng-focus-evidence li[data-state="confirmed"] span { color:var(--smg-accent); font-weight:700; }
+.ng-focus-evidence li[data-state="missed"] span { color:var(--smg-warn); }
+.ng-focus-steps li { display:grid; gap:.3rem; }
+@media(max-width:640px){ .ng-focus-top,.ng-focus-time { grid-template-columns:minmax(0,1fr); }.ng-focus-top .smg-button { min-height:44px; justify-content:center; } }
+
+.ng-focus-standard-assessment[hidden] { display:none !important; }

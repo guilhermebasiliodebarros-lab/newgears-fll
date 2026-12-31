@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { TrainingDraftNotice, PendingTrainingDraft } from './TrainingDraft';
 import { useTrainingDraft, ensureTrainingOnline } from './useTrainingDraft';
 import { quickClosingPayload, parseClosingEvidence, closureEvidenceOptions, closureEvidenceMax, closingPrior } from '../../utils/quickClosing';
-import { BookOpen, CalendarDays, CirclePause, ClipboardCheck, Clock3, Flag, LifeBuoy, Users, Wrench } from 'lucide-react';
+import { BookOpen, CalendarDays, CirclePause, ClipboardCheck, Clock3, Flag, LifeBuoy, Target, Users, Wrench } from 'lucide-react';
 import { TEAM_TIME_ZONE, TRAINING_BLOCKS, showDay, teamDay } from '../../utils/seasonManagement';
 import { taskParticipants } from '../../utils/teamProcesses';
 import { xpProgress } from '../../utils/seasonXp';
@@ -13,6 +13,7 @@ import TrainingAssessment from './TrainingAssessment';
 import { useManagementResource } from './useManagementResource';
 import { TeamTools } from './TeamTools';
 import RotationHandoff from './RotationHandoff';
+import './trainingFocus.css';
 import { publishRotationHandoff, withdrawRotationHandoff } from '../../services/rotationHandoff';
 
 const statusLabels = { todo: 'A fazer', doing: 'Em andamento', review: 'Em revisão', done: 'Concluída' };
@@ -20,6 +21,9 @@ const noSession = { records: [] };
 const trainingClock = new Intl.DateTimeFormat('pt-BR', { timeZone: TEAM_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function ManagementToday({ api, season, date, now, preview = false, technical, student, students = [], tasks = [], events = [], attendance, attendanceSessions = [], isTrainingDay = true, onOpenTask, onNavigate, onNewTask, db, user, handoffs = [], onPublishHandoff, onWithdrawHandoff }) {
+  const [focusMode, setFocusMode] = useState(false);
+  const focus = !technical && Boolean(student?.id) && focusMode;
+  const openPanel = id => { setFocusMode(false); requestAnimationFrame(()=>{const panel=document.getElementById(id);panel?.scrollIntoView({block:"start"});panel?.focus({preventScroll:true});}); };
   const progress = !technical && student ? xpProgress(student.xp) : null;
   const pending = briefingTasks(tasks, { student, technical, students, today: date });
   const prioritiesList = technical ? pending.filter((task) => task.status !== 'review' && (!task.block || task.block.resolvedAt)) : pending;
@@ -30,7 +34,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const schedule = <TrainingSchedule {...{ time, preview, technical }} />;
   const owner = !technical && student?.id && (preview ? api?.draftScope && `demo:${api.draftScope}:${student.id}` : user?.type==='student' && user?.uid && String(user.studentId)===String(student.id) && `student:${user.uid}:${student.id}`);
   const draftScope = owner ? {owner,season:season.id,day:date} : null;
-  const assessment = <TrainingAssessment draftScope={draftScope} {...{ api, date, technical, students, now, preview, onNavigate, attendanceSessions }} startDate={season.startDate} />;
+  const assessment = <TrainingAssessment focus={focus} focusProps={{ student, students, tasks:prioritiesList, scheduled:isTrainingDay&&canRecordToday, closingAvailable:Boolean(api&&daily.data&&canRecordToday), onExit:()=>openPanel("ativar-modo-foco"), onTask:id=>{setFocusMode(false);onOpenTask(id);}, onKanban:()=>{setFocusMode(false);onNavigate("kanban");}, onAssessment:()=>openPanel("avaliacao-do-treino"), onClosing:()=>openPanel("fechamento-do-treino") }} draftScope={draftScope} {...{ api, date, technical, students, now, preview, onNavigate, attendanceSessions }} startDate={season.startDate} />;
   const handoff = <RotationHandoff {...{api, season, date, technical, handoffs, onNavigate}} onPublish={onPublishHandoff || (api && db && user?.type==='admin' ? input=>publishRotationHandoff({ ...input, db, user, seasonId:season.id }): null)} onWithdraw={onWithdrawHandoff || (api && db && user?.type==='admin' ? note=>withdrawRotationHandoff({ db, user, seasonId:season.id, note }): null)} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel smg-today-priorities" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
@@ -51,7 +55,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   </section>;
 
   return <section className={'smg smg-today' + (technical ? ' smg-today--technical' : '')} aria-label="Painel de hoje">
-    <header className="smg-hero">
+    <div className="ng-focus-standard" hidden={focus}><header className="smg-hero">
       <div className="smg-hero-copy"><p className="smg-kicker"><CalendarDays size={16} /> {showDay(date)} · {season.name}</p>
         <h2>{technical ? 'Manhã da equipe' : 'Seu treino de hoje'}</h2>
         {!technical && <p>Confira sua responsabilidade e registre o resultado antes do fechamento.</p>}
@@ -61,6 +65,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
         <span>Envio do resumo das 10h40 às 11h; avaliação oral das 11h às 11h20. Depois, tempo livre até as aulas às 12h40.</span>
       </div>}
       <div className="smg-actions smg-hero-actions">
+        {!technical && student?.id && <ActionButton id="ativar-modo-foco" primary onClick={()=>setFocusMode(true)}><Target size={17}/> Modo foco do treino</ActionButton>}
         {technical && <ActionButton primary onClick={onNewTask}><Flag size={17} /> Nova tarefa</ActionButton>}
         <ActionButton primary={!technical} disabled={technical && !canRecordToday} onClick={() => onNavigate(technical ? 'attendance' : 'kanban')}><ClipboardCheck size={17} /> {technical ? 'Abrir chamada' : 'Minhas tarefas'}</ActionButton>
         {technical ? <ActionButton onClick={() => onNavigate('discipline')}><Users size={17} /> Convivência</ActionButton> : <ActionButton onClick={() => onNavigate('feedback')}><BookOpen size={17} /> Meu feedback</ActionButton>}
@@ -88,7 +93,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
     {season.startDate && !canRecordToday && <p className="smg-callout">Primeiro dia do ciclo em {showDay(season.startDate)}.</p>}
     {canRecordToday && !isTrainingDay && <p className="smg-callout">Hoje não há treino previsto na escala. Abaixo estão os horários dos dias de treino.</p>}
 
-    {handoff}
+    {handoff}</div>
     {technical ? <>
       <div className="smg-coach-layout">
         {schedule}
@@ -103,12 +108,12 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
         </section>
         {records.some((record) => record.closing || record.help?.answeredAt) && <CoachHistory records={records} />}
       </div>
-    </> : <>{assessment}<div className="smg-grid">{schedule}{priorities}</div></>}
+    </> : <>{assessment}<div hidden={focus} className="ng-focus-standard"><div className="smg-grid">{schedule}{priorities}</div></div></>}
 
-    {!technical && canRecordToday && (api ? <><ResourceState resource={daily} />
+    <div hidden={focus} className="ng-focus-standard">{!technical && canRecordToday && (api ? <><ResourceState resource={daily} />
       {!daily.data && daily.error && <PendingTrainingDraft scope={draftScope} kind="closing"/>}
       {daily.data && <StudentDaily key={date + owner} draftScope={draftScope} record={records[0]} api={api} onRefresh={daily.refresh} onNavigate={onNavigate} />}
-    </> : <div className="smg-callout"><LifeBuoy size={20} /> Pedidos privados de ajuda e fechamento individual ficam disponíveis no acesso autenticado. Você também pode usar o Diário.</div>)}
+    </> : <div className="smg-callout"><LifeBuoy size={20} /> Pedidos privados de ajuda e fechamento individual ficam disponíveis no acesso autenticado. Você também pode usar o Diário.</div>)}</div>
   </section>;
 }
 

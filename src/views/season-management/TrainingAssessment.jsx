@@ -9,6 +9,7 @@ import { mondayOf, TRAINING_ACTIVITY, TRAINING_DECISIONS, TRAINING_EVIDENCE_WIND
 import { ActionButton, ActionForm, ResourceState } from './ManagementControls';
 import { useManagementResource } from './useManagementResource';
 import { DEMO_DAY } from './demoStore';
+import TrainingFocus from './TrainingFocus';
 
 const range = ({ start, end }) => start + '–' + end;
 const demoTimes = [
@@ -20,7 +21,7 @@ const demoTimes = [
   [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · histórico'],
 ];
 
-export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate, onNavigate, attendanceSessions = [], draftScope }) {
+export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate, onNavigate, attendanceSessions = [], draftScope, focus = false, focusProps }) {
   const [week, selectWeek] = useState('');
   const [demoNow, setDemoNow] = useState(demoTimes[1][0]);
   const simulation = preview ? demoNow : undefined;
@@ -29,7 +30,7 @@ export default function TrainingAssessment({ api, date, technical, students, now
   const instant = simulation || now || assessment?.now;
   const time = instant ? trainingTime(instant) : '';
 
-  return <section id="avaliacao-do-treino" tabIndex={-1} className="smg-panel smg-assessment" aria-label="Avaliação do treino">
+  return <>{focus && !technical && <TrainingFocus {...focusProps} {...{time,preview,simulation,demoTimes,resource}} scheduled={focusProps.scheduled && (assessment?.scheduled ?? true)} onSimulationChange={value=>{setDemoNow(value);selectWeek('');}}/>}<section hidden={focus} id="avaliacao-do-treino" tabIndex={-1} className="smg-panel smg-assessment ng-focus-standard-assessment" aria-label="Avaliação do treino">
     <div className="smg-split">
       <div><h3><ClipboardCheck size={19} /> Avaliação do treino</h3><p className="smg-muted">{technical ? 'Leia os resumos enviados entre 10h40 e 11h. Das 11h às 11h20, confira a explicação oral e registre a avaliação e o XP.' : 'Envie o resumo entre 10h40 e 11h. Das 11h às 11h20, explique ao técnico o que fez hoje, com suas próprias palavras.'}</p></div>
       {preview && <label className="smg-select">Horário da avaliação na simulação
@@ -50,7 +51,7 @@ export default function TrainingAssessment({ api, date, technical, students, now
     {assessment && (technical
       ? <CoachAssessment {...{ api, assessment, students, startDate, simulation, selectWeek, time, onNavigate, attendanceSessions }} refresh={resource.refresh} />
       : <StudentAssessment {...{ api, assessment, time, simulation, draftScope }} refresh={resource.refresh} />)}
-  </section>;
+  </section></>;
 }
 
 function StudentAssessment({ api, assessment, time, simulation, refresh, draftScope }) {
