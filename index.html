@@ -9,6 +9,19 @@
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b1020" />
+    <script>
+      // Register before Vite injects the build stylesheet: a transient network
+      // failure gets one same-origin retry, without blocking JavaScript startup.
+      document.addEventListener('error', function (event) {
+        const link = event.target;
+        if (!(link instanceof HTMLLinkElement) || link.rel !== 'stylesheet' || link.dataset.ngStyleRetried) return;
+        const asset = new URL(link.href, location.href);
+        if (asset.origin !== location.origin || !asset.pathname.startsWith('/assets/release-') || !asset.pathname.endsWith('.css')) return;
+        link.dataset.ngStyleRetried = '1';
+        asset.searchParams.set('ng-style-retry', '1');
+        setTimeout(function () { link.href = asset.href; }, 250);
+      }, true);
+    </script>
     <style>
       html { color-scheme: dark; background: #0b101a; }
       body { margin: 0; }

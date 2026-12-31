@@ -4,6 +4,7 @@ import { giroAIDevPlugin } from './server/giro/vite.js'
 import { diagnosticsDevPlugin } from './server/diagnostics/vite.js'
 import { mailTestDevPlugin } from './server/management/mailTestVite.js'
 import { readFileSync } from 'node:fs'
+import process from 'node:process'
 
 // A distinct asset namespace per build prevents an incomplete/cached previous
 // deployment's JavaScript or CSS from being reused during a Pages rollout.
@@ -31,6 +32,9 @@ export default defineConfig({
   base: "/",
   build: {
     assetsDir: releaseAssetDir,
+    // A stylesheet's failed dynamic preload must not prevent the entire
+    // React application from rendering. Keep CSS linked in the HTML instead.
+    cssCodeSplit: false,
     rollupOptions: {
       output: {
         manualChunks(id) {

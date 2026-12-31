@@ -25,6 +25,17 @@ const base=process.env.TEST_BASE||'http://127.0.0.1:5173';
    await handoff.getByRole('button',{name:'Nova passagem'}).click();
    await handoff.getByRole('button',{name:/Usar fechamento de/}).first().click();
    assert.equal(await handoff.getByLabel('Último teste e resultado').inputValue(),'Garra Âncora V2: 2 de 5 testes.');
+   // Cancel leaves the original date and draft unchanged; accepting clears
+   // copied evidence and result so another day cannot inherit them.
+   page.once('dialog',dialog=>dialog.dismiss());
+   await handoff.getByLabel('Dia do registro').fill('2027-02-16');
+   assert.equal(await handoff.getByLabel('Dia do registro').inputValue(),'2027-02-17');
+   assert.equal(await handoff.getByLabel('Último teste e resultado').inputValue(),'Garra Âncora V2: 2 de 5 testes.');
+   page.once('dialog',dialog=>dialog.accept());
+   await handoff.getByLabel('Dia do registro').fill('2027-02-16');
+   assert.equal(await handoff.getByLabel('Último teste e resultado').inputValue(),'');
+   await handoff.getByLabel('Dia do registro').fill('2027-02-17');
+   await handoff.getByRole('button',{name:/Usar fechamento de/}).first().click();
    assert.equal(await handoff.getByRole('button',{name:'Publicar passagem'}).isDisabled(),true);
    await handoff.getByLabel(/Conferi: somente informações técnicas/).check();
    await handoff.getByRole('button',{name:'Publicar passagem'}).click();

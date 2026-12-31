@@ -23,6 +23,17 @@ export default function RotationHandoff({ api, season, date, technical, handoffs
   const visible = showAll ? notes : latest;
   const records = (source.data?.records || []).filter(record => record.closing && record.date === sourceDate);
   function update(key, value) { setDraft(previous => ({ ...previous, [key]: value })); setReviewed(false); }
+  function changeSourceDate(nextDate) {
+    if (nextDate === sourceDate) return;
+    // Never carry content copied from one closure into a different day. Warn
+    // before discarding any unsaved notes, so manually written text is safe.
+    if (Object.values(draft).some(value => String(value).trim()) &&
+        !window.confirm('Trocar a data e limpar o rascunho atual da passagem?')) return;
+    setSourceDate(nextDate);
+    setDraft(empty);
+    setReviewed(false);
+    setId(newId());
+  }
   return <section className="smg-panel smg-handoff" id="passagem-de-bastao" aria-label="Passagem de bastão">
     <div className="smg-split"><div><h3><ArrowRightLeft size={20} /> Passagem de bastão</h3>
       <p className="smg-muted">Quem assume uma frente encontra o último teste, o resultado, a evidência e o próximo passo. É memória da equipe, não uma avaliação nem uma cobrança de XP.</p></div>
@@ -33,7 +44,7 @@ export default function RotationHandoff({ api, season, date, technical, handoffs
     {!ready && technical && <p className="smg-notebox">A publicação ficará disponível no acesso autenticado do técnico após o início da temporada.</p>}
     {ready && showForm && <ActionForm onAction={() => onPublish({ id, date: sourceDate, today: date, front, ...draft, reviewed })}
       onSuccess={() => { setDraft(empty); setReviewed(false); setId(newId()); }} successText="Passagem publicada para a equipe.">
-      <label>Dia do registro<input type="date" required min={season.startDate} max={date} value={sourceDate} onChange={event=>{setSourceDate(event.target.value); setReviewed(false);}} /></label>
+      <label>Dia do registro<input type="date" required min={season.startDate} max={date} value={sourceDate} onChange={event=>changeSourceDate(event.target.value)} /></label>
       <label>Frente que receberá o bastão<select value={front} onChange={event=>{setFront(event.target.value);setReviewed(false);}}>{HANDOFF_FRONTS.map(name=><option key={name}>{name}</option>)}</select></label>
       <ResourceState resource={source} />
       {source.data && <div className="smg-notebox"><strong>Aproveitar fechamento já salvo</strong>
