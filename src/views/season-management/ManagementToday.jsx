@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { TrainingDraftNotice, PendingTrainingDraft } from './TrainingDraft';
+import { useTrainingDraft, ensureTrainingOnline } from './useTrainingDraft';
 import { quickClosingPayload, parseClosingEvidence, closureEvidenceOptions, closureEvidenceMax, closingPrior } from '../../utils/quickClosing';
 import { BookOpen, CalendarDays, CirclePause, ClipboardCheck, Clock3, Flag, LifeBuoy, Users, Wrench } from 'lucide-react';
 import { TEAM_TIME_ZONE, TRAINING_BLOCKS, showDay, teamDay } from '../../utils/seasonManagement';
@@ -26,7 +28,9 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const records = (daily.data || noSession).records;
   const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? trainingClock.format(now) : '';
   const schedule = <TrainingSchedule {...{ time, preview, technical }} />;
-  const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview, onNavigate, attendanceSessions }} startDate={season.startDate} />;
+  const owner = !technical && student?.id && (preview ? api?.draftScope && `demo:${api.draftScope}:${student.id}` : user?.type==='student' && user?.uid && String(user.studentId)===String(student.id) && `student:${user.uid}:${student.id}`);
+  const draftScope = owner ? {owner,season:season.id,day:date} : null;
+  const assessment = <TrainingAssessment draftScope={draftScope} {...{ api, date, technical, students, now, preview, onNavigate, attendanceSessions }} startDate={season.startDate} />;
   const handoff = <RotationHandoff {...{api, season, date, technical, handoffs, onNavigate}} onPublish={onPublishHandoff || (api && db && user?.type==='admin' ? input=>publishRotationHandoff({ ...input, db, user, seasonId:season.id }): null)} onWithdraw={onWithdrawHandoff || (api && db && user?.type==='admin' ? note=>withdrawRotationHandoff({ db, user, seasonId:season.id, note }): null)} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel smg-today-priorities" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
@@ -102,7 +106,8 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
     </> : <>{assessment}<div className="smg-grid">{schedule}{priorities}</div></>}
 
     {!technical && canRecordToday && (api ? <><ResourceState resource={daily} />
-      {daily.data && <StudentDaily key={date} record={records[0]} api={api} onRefresh={daily.refresh} onNavigate={onNavigate} />}
+      {!daily.data && daily.error && <PendingTrainingDraft scope={draftScope} kind="closing"/>}
+      {daily.data && <StudentDaily key={date + owner} draftScope={draftScope} record={records[0]} api={api} onRefresh={daily.refresh} onNavigate={onNavigate} />}
     </> : <div className="smg-callout"><LifeBuoy size={20} /> Pedidos privados de ajuda e fechamento individual ficam disponíveis no acesso autenticado. Você também pode usar o Diário.</div>)}
   </section>;
 }
@@ -132,7 +137,7 @@ function TrainingSchedule({ time, preview, technical }) {
   </section>;
 }
 
-function StudentDaily({ record, api, onRefresh, onNavigate }) {
+function StudentDaily({ record, api, onRefresh, onNavigate, draftScope }) {
   return <div className="smg-grid">
     <section className="smg-panel">
       <h3><LifeBuoy size={19} /> Pedir ajuda</h3>
@@ -142,30 +147,31 @@ function StudentDaily({ record, api, onRefresh, onNavigate }) {
         <ActionButton type="submit" primary>Enviar pedido</ActionButton>
       </ActionForm>}
     </section>
-    <QuickClosing record={record?.closing} api={api} onRefresh={onRefresh} onNavigate={onNavigate}/>
+    <QuickClosing draftScope={draftScope} record={record?.closing} api={api} onRefresh={onRefresh} onNavigate={onNavigate}/>
 
   </div>;
 }
 
-function QuickClosing({record,api,onRefresh,onNavigate}){
+function QuickClosing({record,api,onRefresh,onNavigate,draftScope}){
  const previous=parseClosingEvidence(record?.learned);
- const [status,setStatus]=useState(previous.status);
- const [evidence,setEvidence]=useState(previous.text);
+ const draft = useTrainingDraft(draftScope,'closing',{ delivered:record?.delivered||'',next:record?.next||'',evidenceStatus:previous.status,evidence:previous.text });
+ const status=draft.fields.evidenceStatus;
+ const evidence=draft.fields.evidence;
  return <section className="smg-panel smg-quick-closing" id="fechamento-do-treino" tabIndex={-1} aria-labelledby="quick-closing-heading">
     <h3 id="quick-closing-heading"><BookOpen size={19}/> Fechamento do treino · 3 min</h3>
     <p className="smg-muted">Três respostas rápidas nos últimos 10 minutos de organização. Não é prova: até um teste que falhou merece registro. No rodízio, informe a versão e o teste para que o técnico possa aproveitar este fechamento na passagem de bastão.</p>
-    {record&&<p className="smg-text-good" role="status">Fechamento registrado.</p>}
-    <ActionForm onAction={form=>api.write(quickClosingPayload(form,record))} onSuccess={onRefresh} successText="Fechamento salvo.">
-      <label>1. O que fiz e qual foi o resultado?<textarea name="delivered" rows={2} minLength={3} maxLength={300} required placeholder="Ex.: Testei a garra V2; funcionou 4 de 5 vezes." defaultValue={record?.delivered}/></label>
+    {record&&<p className="smg-text-good" role="status">{draft.pending?'Fechamento anterior registrado; alterações ainda não enviadas.':'Fechamento registrado.'}</p>}
+    <TrainingDraftNotice draft={draft}/><ActionForm onAction={form=>{draft.persist();ensureTrainingOnline();return api.write(quickClosingPayload(form,record));}} onSuccess={()=>{draft.clear();onRefresh();}} successText="Fechamento salvo.">
+      <label>1. O que fiz e qual foi o resultado?<textarea name="delivered" rows={2} minLength={3} maxLength={300} required placeholder="Ex.: Testei a garra V2; funcionou 4 de 5 vezes." value={draft.fields.delivered} onChange={e=>draft.change({delivered:e.target.value})}/></label>
       <fieldset className="smg-quick-evidence">
        <legend>2. O que aconteceu com a evidência?</legend>
-       {closureEvidenceOptions.map(option=><label key={option.value} className="smg-checkbox"><input type="radio" name="evidenceStatus" required value={option.value} checked={status===option.value} onChange={()=>{setStatus(option.value);if(status==='legacy')setEvidence('');}}/>{option.label}</label>)}
-       {previous.status==='legacy'&&<label className="smg-checkbox"><input type="radio" name="evidenceStatus" required value="legacy" checked={status==='legacy'} onChange={()=>setStatus('legacy')}/> Manter aprendizado anterior, ainda sem referência</label>}
+       {closureEvidenceOptions.map(option=><label key={option.value} className="smg-checkbox"><input type="radio" name="evidenceStatus" required value={option.value} checked={status===option.value} onChange={()=>draft.change({evidenceStatus:option.value,...(status==='legacy'?{evidence:''}:{})})}/>{option.label}</label>)}
+       {previous.status==='legacy'&&<label className="smg-checkbox"><input type="radio" name="evidenceStatus" required value="legacy" checked={status==='legacy'} onChange={()=>draft.change({evidenceStatus:'legacy'})}/> Manter aprendizado anterior, ainda sem referência</label>}
        {closingPrior(record?.learned)&&<p className="smg-notebox">Aprendizado anterior preservado: {closingPrior(record?.learned)}</p>}
-       {['recorded','pending'].includes(status)&&<label>{status==='recorded'?'Onde está a foto, anexo ou registro real?':'O que faltou registrar?'}<textarea name="evidence" rows={2} required minLength={3} maxLength={Math.max(0,closureEvidenceMax(status,record?.learned))} value={evidence} onChange={e=>setEvidence(e.target.value)} placeholder={status==='recorded'?'Ex.: Foto no Diário de hoje, garra V2.':'Ex.: Falta a foto do equipamento antes de desmontar.'}/></label>}
+       {['recorded','pending'].includes(status)&&<label>{status==='recorded'?'Onde está a foto, anexo ou registro real?':'O que faltou registrar?'}<textarea name="evidence" rows={2} required minLength={3} maxLength={Math.max(0,closureEvidenceMax(status,record?.learned))} value={evidence} onChange={e=>draft.change({evidence:e.target.value})} placeholder={status==='recorded'?'Ex.: Foto no Diário de hoje, garra V2.':'Ex.: Falta a foto do equipamento antes de desmontar.'}/></label>}
        <p className="smg-muted">Use somente uma referência real. Se não registrou, informe a pendência; não invente uma foto antiga.</p>
       </fieldset>
-      <label>3. Qual é o próximo passo?<textarea name="next" rows={2} minLength={3} maxLength={300} required placeholder="Ex.: Ajustar a mola e repetir o teste." defaultValue={record?.next}/></label>
+      <label>3. Qual é o próximo passo?<textarea name="next" rows={2} minLength={3} maxLength={300} required placeholder="Ex.: Ajustar a mola e repetir o teste." value={draft.fields.next} onChange={e=>draft.change({next:e.target.value})}/></label>
       <ActionButton type="submit" primary>{record?'Atualizar fechamento':'Salvar fechamento'}</ActionButton>
     </ActionForm>
     <details className="smg-detail"><summary>Onde registrar a evidência?</summary><div className="smg-actions"><ActionButton onClick={()=>onNavigate('kanban')}>Registrar na tarefa</ActionButton><ActionButton onClick={()=>onNavigate('logbook')}>Abrir diário</ActionButton></div><p>Se precisar navegar, salve primeiro como pendente e atualize a referência depois.</p></details>

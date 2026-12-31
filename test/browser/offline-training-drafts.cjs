@@ -1,0 +1,45 @@
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const base=process.env.TEST_BASE||'http://127.0.0.1:5198';
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+ try{
+ const context=await browser.newContext({viewport:{width:390,height:900}});
+ await context.route('**/*',route=>{const path=new URL(route.request().url());return path.origin===base&&!path.pathname.startsWith('/api/')?route.continue():route.abort();});
+ const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/previa-2027/');
+ const role=page.getByLabel('Perfil',{exact:true});await role.selectOption('student');
+ const panel=page.getByRole('region',{name:'Fechamento do treino · 3 min'});
+ const result=panel.getByLabel('1. O que fiz e qual foi o resultado?');
+ await result.fill('Teste offline da garra V2');
+ await panel.getByLabel('Ficou pendente').check();
+ await panel.getByLabel('O que faltou registrar?').fill('Foto da garra V2');
+ await panel.getByLabel('3. Qual é o próximo passo?').fill('Repetir a foto no próximo treino');
+ await context.setOffline(true);
+ await panel.getByText(/Sem conexão. Continue preenchendo/).waitFor();
+ await panel.getByRole('button',{name:'Salvar fechamento'}).click();
+ await panel.getByText(/Sem conexão: nada foi enviado/).waitFor();
+ assert.equal(await panel.getByText('Fechamento registrado.').count(),0);
+ await context.setOffline(false);
+ await panel.getByText(/Rascunho salvo nesta aba/).waitFor();
+ await page.reload();await role.selectOption('student');
+ await result.waitFor();assert.equal(await result.inputValue(),'Teste offline da garra V2');
+ const student=page.getByLabel('Aluno',{exact:true});const first=await student.inputValue();
+ await student.selectOption('leo');await result.waitFor();assert.equal(await result.inputValue(),'');
+ await student.selectOption(first);await result.waitFor();assert.equal(await result.inputValue(),'Teste offline da garra V2');
+ await panel.getByRole('button',{name:'Salvar fechamento'}).click();await panel.getByText('Fechamento registrado.').waitFor();
+ assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.startsWith('ng.training-draft.v1')&&key.endsWith('/closing')).length),0);
+ const assessment=page.getByRole('region',{name:'Avaliação do treino'});
+ const time=assessment.getByLabel('Horário da avaliação na simulação');await time.selectOption({label:'08h15 · primeiro registro'});
+ const text=assessment.getByLabel('O que você está fazendo e o que já encontrou?');await text.fill('Pesquisa sobre engrenagens para o teste');
+ await assessment.getByLabel('Fonte consultada').fill('Manual de robótica');
+ await context.setOffline(true);await assessment.getByText(/Sem conexão. Continue preenchendo/).waitFor();
+ await context.setOffline(false);await page.reload();await role.selectOption('student');await time.selectOption({label:'08h15 · primeiro registro'});
+ assert.equal(await text.inputValue(),'Pesquisa sobre engrenagens para o teste');
+ assert.equal(await assessment.getByLabel('Foto do trabalho em andamento').inputValue(),'');
+ assert.ok(await assessment.getByText(/A foto não é guardada/).isVisible());
+ await assessment.getByRole('button',{name:'Descartar rascunho'}).click();assert.equal(await text.inputValue(),'');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ assert.deepEqual(errors,[]);console.log('PASS online/offline, reload, private identity, manual send, evidence photo excluded');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

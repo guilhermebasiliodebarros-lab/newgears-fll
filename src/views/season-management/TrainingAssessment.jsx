@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { TrainingDraftNotice, PendingTrainingDraft } from './TrainingDraft';
+import { useTrainingDraft, ensureTrainingOnline } from './useTrainingDraft';
 import { Camera, ClipboardCheck, Clock3 } from 'lucide-react';
 import { readInlineMedia } from '../../utils/inlineMedia';
 import { addCalendarDays, showDay, TRAINING_PRESENTATION, TRAINING_SUBMISSION } from '../../utils/seasonManagement';
@@ -18,7 +20,7 @@ const demoTimes = [
   [addCalendarDays(mondayOf(DEMO_DAY), 7) + 'T10:00:00Z', 'Segunda seguinte · histórico'],
 ];
 
-export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate, onNavigate, attendanceSessions = [] }) {
+export default function TrainingAssessment({ api, date, technical, students, now, preview, startDate, onNavigate, attendanceSessions = [], draftScope }) {
   const [week, selectWeek] = useState('');
   const [demoNow, setDemoNow] = useState(demoTimes[1][0]);
   const simulation = preview ? demoNow : undefined;
@@ -44,14 +46,16 @@ export default function TrainingAssessment({ api, date, technical, students, now
     {!startDate && <p className="smg-callout">A data do primeiro treino ainda está em aberto.</p>}
     {startDate && !api && <p className="smg-callout">As evidências e avaliações ficam disponíveis pelo acesso autenticado da equipe.</p>}
     <ResourceState resource={resource} />
+    {!technical && resource.error && <>{TRAINING_EVIDENCE_WINDOWS.map(block=><PendingTrainingDraft key={block.id} scope={draftScope} kind={'evidence-'+block.id}/>)}<PendingTrainingDraft scope={draftScope} kind="presentation"/></>}
     {assessment && (technical
       ? <CoachAssessment {...{ api, assessment, students, startDate, simulation, selectWeek, time, onNavigate, attendanceSessions }} refresh={resource.refresh} />
-      : <StudentAssessment {...{ api, assessment, time, simulation }} refresh={resource.refresh} />)}
+      : <StudentAssessment {...{ api, assessment, time, simulation, draftScope }} refresh={resource.refresh} />)}
   </section>;
 }
 
-function StudentAssessment({ api, assessment, time, simulation, refresh }) {
+function StudentAssessment({ api, assessment, time, simulation, refresh, draftScope }) {
   const record = assessment.current[0];
+  const scope = draftScope ? {...draftScope, day:assessment.today} : null;
   const complete = TRAINING_EVIDENCE_WINDOWS.every(({ id }) => record?.evidence[id]);
   const open = withinTrainingWindow(time, TRAINING_SUBMISSION);
   const waiting = assessment.previous.some((item) => !item.review);
@@ -65,21 +69,21 @@ function StudentAssessment({ api, assessment, time, simulation, refresh }) {
           const entry = record?.evidence[block.id];
           return <div key={block.id} className="smg-assessment-card">
             <h4>{block.title} <span>{range(block)}</span></h4><p className="smg-muted">{block.prompt}</p>
-            {entry ? <Evidence entry={entry} {...{ api, record, block, simulation }} /> : (
+            {entry ? <><Evidence entry={entry} {...{ api, record, block, simulation }} /><PendingTrainingDraft scope={scope} kind={'evidence-'+block.id} confirmedId={entry.id}/></> : (
               withinTrainingWindow(time, block)
-                ? <EvidenceForm key={assessment.today + '/' + block.id} {...{ api, simulation, block, refresh }} date={assessment.today} />
-                : <p className="smg-muted">{time < block.start ? 'Disponível no horário do bloco.' : 'O horário do bloco terminou.'}</p>
+                ? <EvidenceForm scope={scope} key={assessment.today + '/' + block.id + scope?.owner} {...{ api, simulation, block, refresh }} date={assessment.today} />
+                : <><p className="smg-muted">{time < block.start ? 'Disponível no horário do bloco.' : 'O horário do bloco terminou.'}</p><PendingTrainingDraft scope={scope} kind={'evidence-'+block.id}/></>
             )}
           </div>;
         })}
       </div>
       <div className="smg-assessment-card">
         <h4>Enviar resumo para avaliação <span>{range(TRAINING_SUBMISSION)}</span></h4>
-        {record?.presentation ? <><p className="smg-text-good">Resumo enviado às {trainingTime(record.presentation.at)}.</p>
+        {record?.presentation ? <><p className="smg-text-good">Resumo enviado às {trainingTime(record.presentation.at)}.</p><PendingTrainingDraft scope={scope} kind="presentation" confirmedId={record.presentation.id}/>
           <p>{record.review ? 'Avaliação: ' + TRAINING_DECISIONS[record.review.decision] : record.presentedAt ? 'Apresentação confirmada pelo técnico.' : 'Às 11h, explique com suas próprias palavras o que realizou e mostre as três evidências.'}</p></> : <>
           {!complete && <p className="smg-text-warn">Os três registros com foto são exigidos para enviar o resumo.</p>}
-          {open && complete && <PresentationForm key={assessment.today} {...{ api, simulation, refresh }} date={assessment.today} />}
-          {!open && <p className="smg-muted">{time < TRAINING_SUBMISSION.start ? 'O formulário abre às 10h40.' : 'O envio de hoje encerrou às 11h.'}</p>}
+          {open && complete && <PresentationForm scope={scope} key={assessment.today + scope?.owner} {...{ api, simulation, refresh }} date={assessment.today} />}
+          {!open && <><p className="smg-muted">{time < TRAINING_SUBMISSION.start ? 'O formulário abre às 10h40.' : 'O envio de hoje encerrou às 11h.'}</p><PendingTrainingDraft scope={scope} kind="presentation"/></>}
         </>}
       </div>
     </> : <p className="smg-muted">Hoje está fora da escala de treino.</p>}
@@ -94,32 +98,33 @@ function StudentAssessment({ api, assessment, time, simulation, refresh }) {
   </>;
 }
 
-function EvidenceForm({ api, simulation, block, date, refresh }) {
-  const [id] = useState(() => crypto.randomUUID());
-  const [activity, setActivity] = useState('research');
-  return <ActionForm onAction={async (form) => {
+function EvidenceForm({ api, simulation, block, date, refresh, scope }) {
+  const draft = useTrainingDraft(scope,'evidence-'+block.id,{activity:'research',text:'',source:''});
+  const activity=draft.fields.activity;
+  return <><TrainingDraftNotice draft={draft} photo/><ActionForm onAction={async (form) => {
+    draft.persist();ensureTrainingOnline();
     const photo = await readInlineMedia(form.get('photo'), { maximumLength: TRAINING_PHOTO_MAX, encodeJpeg: true });
-    return api.write({ action: 'training-evidence', id, date, block: block.id, activity, simulation, text: form.get('text'), source: form.get('source'), photo });
-  }} onSuccess={refresh}>
-    <label>Atividade<select name="activity" aria-label="Atividade" value={activity} onChange={(event) => setActivity(event.target.value)}>
+    return api.write({ action: 'training-evidence', id: draft.requestId(), date, block: block.id, activity, simulation, text: form.get('text'), source: form.get('source'), photo });
+  }} onSuccess={()=>{draft.clear();refresh();}}>
+    <label>Atividade<select name="activity" aria-label="Atividade" value={activity} onChange={(event) => draft.change({activity:event.target.value})}>
       {Object.entries(TRAINING_ACTIVITY).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
     </select></label>
-    <label>O que você está fazendo e o que já encontrou?<textarea name="text" required minLength={12} maxLength={500} rows={2} /></label>
-    <label>Fonte consultada <input name="source" maxLength={500} required={activity === 'research'} placeholder="Link, livro ou material consultado" /></label>
+    <label>O que você está fazendo e o que já encontrou?<textarea name="text" required minLength={12} maxLength={500} rows={2} value={draft.fields.text} onChange={e=>draft.change({text:e.target.value})} /></label>
+    <label>Fonte consultada <input name="source" value={draft.fields.source} onChange={e=>draft.change({source:e.target.value})} maxLength={500} required={activity === 'research'} placeholder="Link, livro ou material consultado" /></label>
     <label>Foto do trabalho em andamento<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" required /></label>
     <small>Fotografe o trabalho que você produziu, sem rostos, nomes, dados pessoais ou senhas. Não use foto pronta da internet. O horário de envio é registrado pelo sistema.</small>
     <ActionButton primary type="submit"><Camera size={16} /> Registrar evidência</ActionButton>
-  </ActionForm>;
+  </ActionForm></>;
 }
 
-function PresentationForm({ api, date, simulation, refresh }) {
-  const [id] = useState(() => crypto.randomUUID());
-  return <ActionForm onAction={(form) => api.write({ action: 'training-submit', date, id, simulation, ...Object.fromEntries(form) })} onSuccess={refresh}>
-    <label>Qual era a sua missão e o que você fez na prática?<textarea name="delivered" rows={2} required minLength={12} maxLength={300} /></label>
-    <label>O que você descobriu, qual foi o resultado e como conferiu?<textarea name="learned" rows={2} required minLength={12} maxLength={300} /></label>
-    <label>O que não funcionou ou precisa melhorar? O que vai testar a seguir?<textarea name="next" rows={2} required minLength={12} maxLength={300} /></label>
+function PresentationForm({ api, date, simulation, refresh, scope }) {
+  const draft=useTrainingDraft(scope,'presentation',{delivered:'',learned:'',next:''});
+  return <><TrainingDraftNotice draft={draft}/><ActionForm onAction={(form) => {draft.persist();ensureTrainingOnline();return api.write({ action: 'training-submit', date, id:draft.requestId(), simulation, ...Object.fromEntries(form) });}} onSuccess={()=>{draft.clear();refresh();}}>
+    <label>Qual era a sua missão e o que você fez na prática?<textarea name="delivered" rows={2} required minLength={12} maxLength={300} value={draft.fields.delivered} onChange={e=>draft.change({delivered:e.target.value})} /></label>
+    <label>O que você descobriu, qual foi o resultado e como conferiu?<textarea name="learned" rows={2} required minLength={12} maxLength={300} value={draft.fields.learned} onChange={e=>draft.change({learned:e.target.value})} /></label>
+    <label>O que não funcionou ou precisa melhorar? O que vai testar a seguir?<textarea name="next" rows={2} required minLength={12} maxLength={300} value={draft.fields.next} onChange={e=>draft.change({next:e.target.value})} /></label>
     <ActionButton primary type="submit">Enviar resumo</ActionButton>
-  </ActionForm>;
+  </ActionForm></>;
 }
 
 function CoachAssessment({ api, assessment, students, startDate, simulation, selectWeek, time, onNavigate, attendanceSessions, refresh }) {

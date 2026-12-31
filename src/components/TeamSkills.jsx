@@ -3,6 +3,7 @@ import { BookOpen, Compass, Lightbulb, RotateCcw, Save } from 'lucide-react';
 import { appendSkillHistory, emptySkills, ROTATION_OPTIONS, SKILLS, SKILL_LEVELS, skillComparison, skillHistoryDate, suggestedPractice, validateSkills } from '../utils/teamSkills';
 import { saveTeamSkills, subscribeTeamSkills } from '../services/teamSkills';
 import { InterfaceButton } from './InterfacePrimitives';
+import TeamSkillsRotationMap from './TeamSkillsRotationMap';
 import './TeamSkills.css';
 
 const defaultStore={subscribe:subscribeTeamSkills,save:saveTeamSkills};
@@ -11,16 +12,19 @@ export default function TeamSkills({db,user,seasonId,students=[],student,onNavig
   const roster=coach?students.filter(item=>item?.id&&item.status!=='inactive'):[];
   const [selection,setSelection]=useState('');
   const [editing,setEditing]=useState(false);
+  const [showMap,setShowMap]=useState(false);
+  const [mapRevision,setMapRevision]=useState(0);
   const subject=coach?(roster.find(item=>item.id===selection)||roster[0]):(user?.type==='student' && student?.id && student.id===(user.studentId||user.data?.id) ? student:null);
   const selectId=useId();
   return <section className="ng-panel team-skills" aria-label="Mapa de desenvolvimento">
     <header className="ng-section-header"><div><p className="ng-eyebrow"><Compass size={16}/>Trilha de aprendizado</p><h2>{coach?'Mapa de desenvolvimento':'Minha trilha de desenvolvimento'}</h2><p>Cada pessoa tem seu ritmo. Este registro serve para combinar experiências e identificar próximos passos, sem notas, ranking, XP ou seleção automática.</p></div></header>
+    {coach&&seasonId&&roster.length>0&&<div className="skill-rotation-map__toggle"><InterfaceButton aria-expanded={showMap} onClick={()=>setShowMap(old=>!old)}><Compass size={16}/>{showMap?'Recolher mapa coletivo':'Abrir mapa coletivo de habilidades e rodízio'}</InterfaceButton>{showMap&&<TeamSkillsRotationMap key={seasonId+'/'+(user.uid||user.id||'coach')+'/'+roster.map(s=>s.id).sort().join('/')} {...{db,seasonId,roster,store,onNavigate,editing}} refreshRevision={mapRevision} onSelect={setSelection}/>}</div>}
     {coach&&roster.length>0&&<div className="team-skills__select"><label htmlFor={selectId}>Escolha um integrante</label><select id={selectId} disabled={editing} value={subject?.id||''} onChange={event=>setSelection(event.target.value)}>{roster.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>{editing&&<small>Salve ou descarte o rascunho antes de trocar de integrante.</small>}</div>}
-    {!subject||!seasonId?<p className="ng-status-note">{coach?'O mapa fica disponível quando houver integrantes ativos na temporada.':'Seu mapa ficará disponível quando o acesso de aluno estiver confirmado.'}</p>:<IndividualSkills key={seasonId+'/'+subject.id+'/'+String(coach)} {...{db,user,seasonId,subject,coach,store,onNavigate}} onEditing={setEditing}/>}
+    {!subject||!seasonId?<p className="ng-status-note">{coach?'O mapa fica disponível quando houver integrantes ativos na temporada.':'Seu mapa ficará disponível quando o acesso de aluno estiver confirmado.'}</p>:<IndividualSkills key={seasonId+'/'+subject.id+'/'+String(coach)} {...{db,user,seasonId,subject,coach,store,onNavigate}} onEditing={setEditing} onSaved={()=>setMapRevision(old=>old+1)}/>}
   </section>;
 }
 
-function IndividualSkills({db,user,seasonId,subject,coach,store,onNavigate,onEditing}) {
+function IndividualSkills({db,user,seasonId,subject,coach,store,onNavigate,onEditing,onSaved}) {
   const [confirmed,setConfirmed]=useState(null);
   const [draft,setDraft]=useState(null);
   const [base,setBase]=useState(0);
@@ -51,7 +55,7 @@ function IndividualSkills({db,user,seasonId,subject,coach,store,onNavigate,onEdi
     try{const record=validateSkills(draft);const result=await store.save({db,user,studentId:subject.id,seasonId,record,expectedRevision:base});
       const revision=typeof result==='number'?result:result.revision;
       setConfirmed(old=>old?.revision===revision?old:typeof result==='object'?result:{...record,revision,updatedAt:null,history:appendSkillHistory(confirmed)});setDraft(null);
-      setComparisonRevision('latest');
+      setComparisonRevision('latest');onSaved?.();
     }catch(reason){setError(reason.message||'Não foi possível salvar.');}
     finally{setBusy(false);}
   }

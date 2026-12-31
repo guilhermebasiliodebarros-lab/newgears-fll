@@ -13,12 +13,15 @@ function eventRecord(data,studentId,seasonId,revision){
   return {revision,updatedAt:data.createdAt??null,levels:record.levels,evidence:record.evidence,legacyPrior:data.legacyPrior};
 }
 
-export function subscribeTeamSkills({db, studentId, seasonId, includeHistory=false,onData, onError, store=adapter}) {
+export function subscribeTeamSkills({db, studentId, seasonId, includeHistory=false,confirmedOnly=false,onUnconfirmed=()=>{},onData, onError, store=adapter}) {
   if(!validId(studentId)||!validId(seasonId)) throw Error('Selecione integrante e temporada válidos.');
   let active=true,generation=0;
-  const unsubscribe=store.onSnapshot(store.doc(db,'students',studentId,'skillDevelopment',seasonId),async snapshot=>{
+  const ref=store.doc(db,'students',studentId,'skillDevelopment',seasonId);
+  const receive=async snapshot=>{
     const current=++generation;
     try{
+      if(!active)return;
+      if(confirmedOnly&&(snapshot.metadata?.fromCache||snapshot.metadata?.hasPendingWrites)){onUnconfirmed();return;}
       if(snapshot.metadata?.hasPendingWrites)return;
       if(!snapshot.exists()){onData(null);return;}
       const data=snapshot.data();
@@ -44,7 +47,9 @@ export function subscribeTeamSkills({db, studentId, seasonId, includeHistory=fal
       }
       if(active&&generation===current)onData(result);
     }catch(error){if(active&&generation===current)onError(error);}
-  },error=>{generation++;if(active)onError(error);});
+  };
+  const fail=error=>{generation++;if(active)onError(error);};
+  const unsubscribe=confirmedOnly?store.onSnapshot(ref,{includeMetadataChanges:true},receive,fail):store.onSnapshot(ref,receive,fail);
   return ()=>{active=false;generation++;unsubscribe?.();};
 }
 

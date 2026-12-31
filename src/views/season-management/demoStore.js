@@ -212,7 +212,7 @@ export function createDemoStore() {
       changed(save(draft));
       return response;
     };
-    return { read, write };
+    return { read, write, draftScope: state.scope };
   }
   // The same task services used on the live board run against this tab's data in the preview.
   function taskStore(changed) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { appendSkillHistory, emptySkills, validateSkills, suggestedPractice, skillComparison, skillHistoryDate } from '../src/utils/teamSkills.js';
 import { saveTeamSkills, subscribeTeamSkills } from '../src/services/teamSkills.js';
+import {planSkillsRotation} from '../src/utils/skillsRotationMap.js';
 import { memoryStore } from './teamProcesses.test.js';
 export async function runTeamSkillsTests(){
   let initial=emptySkills();
@@ -58,6 +59,38 @@ export async function runTeamSkillsTests(){
   assert.equal(loaded.history.length,1);
   assert.equal(loaded.history[0].revision,1);
   assert.equal(loaded.history[0].evidence,'');
+  const roster=[{id:'d',name:'Diana'},{id:'b',name:'Bia',station:'Engenharia'},{id:'a',name:'Ana'},{id:'c',name:'Caio'},{id:'x',name:'Inativo',status:'inactive'}];
+  const map=planSkillsRotation(roster,{
+    a:{state:'ready',record:{...emptySkills(),levels:{...emptySkills().levels,code:'learning'}}},
+    b:{state:'ready',record:null},
+    c:{state:'unavailable'},
+  });
+  assert.deepEqual(map.rows.map(r=>r.student.id),['a','b','c','d']);
+  assert.equal(map.rows[0].suggestion.id,'code');
+  assert.equal(map.rows[1].levels.build,'missing');
+  assert.notEqual(map.rows[1].suggestion.station,'Engenharia');
+  assert.match(map.rows[1].suggestion.reason,/sem supor dificuldade/);
+  assert.equal(map.rows[2].suggestion,null);
+  assert.equal(map.rows[3].suggestion,null);
+  assert.equal(map.domainCounts.code.learning,1);
+  assert.equal(map.domainCounts.code.missing,1);
+  assert.equal(map.domainCounts.code.unavailable,1);
+  assert.equal(map.domainCounts.code.pending,1);
+  const balanced=planSkillsRotation(Array.from({length:6},(_,i)=>({id:String(i),name:String(i)})),
+    Object.fromEntries(Array.from({length:6},(_,i)=>[String(i),{state:'ready',record:null}])));
+  assert.deepEqual(balanced.stationCounts,{Engenharia:2,Inovação:2,Gestão:2});
+  let eventsReceived=[];
+  let snapshotHandler;
+  const cancel=subscribeTeamSkills({db:{},studentId:'a',seasonId:'2027',confirmedOnly:true,
+    store:{...store,onSnapshot:(ref,settings,fn)=>{assert.equal(ref.path,'students/a/skillDevelopment/2027');assert.equal(settings.includeMetadataChanges,true);snapshotHandler=fn;return ()=>{};}},
+    onUnconfirmed:()=>eventsReceived.push('pending'),onData:r=>eventsReceived.push(r),onError:e=>{throw e;}});
+  await snapshotHandler({metadata:{fromCache:true},exists:()=>false});
+  await snapshotHandler({metadata:{hasPendingWrites:true},exists:()=>true,data:()=>record});
+  await snapshotHandler({metadata:{fromCache:false,hasPendingWrites:false},exists:()=>false});
+  cancel();
+  await snapshotHandler({metadata:{fromCache:false},exists:()=>true,data:()=>record});
+  assert.deepEqual(eventsReceived,['pending','pending',null]);
+
 
 }
 if(process.argv[1]?.endsWith('teamSkills.test.js'))runTeamSkillsTests().then(()=>console.log('ok - teamSkills')).catch(err=>{console.error(err);process.exitCode=1;});
