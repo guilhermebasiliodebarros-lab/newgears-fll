@@ -5,6 +5,7 @@ import CompetitionEditor from '../components/CompetitionEditor';
 import CompetitionAnalytics from '../components/CompetitionAnalytics';
 import CompetitionPreparation from '../components/CompetitionPreparation';
 import SeasonRhythm from '../components/SeasonRhythm';
+import SeasonPreparation from '../components/SeasonPreparation';
 import RubricRadar from '../components/RubricRadar';
 import { splitRadarEvidence } from '../utils/rubricRadar';
 import useWorkspaceClock from '../hooks/useWorkspaceClock';
@@ -14,7 +15,7 @@ import { isActiveStudent } from '../utils/teamProcesses';
 import { competitionDraftKey, competitionItemId, competitionReadiness, competitionReport, competitionSchedule, COMPETITION_CRITERION_STATUSES, COMPETITION_PIT_GROUPS, COMPETITION_SLOT_TYPES, newCompetitionPlan, readCompetitionDraft, validateCompetitionPlan } from '../utils/competition';
 import './CompetitionHubView.css';
 
-const sections = [{ id: 'overview', label: 'Panorama', icon: Target }, { id: 'pit', label: 'Pit e materiais', icon: ClipboardCheck }, { id: 'schedule', label: 'Programação', icon: CalendarClock }, { id: 'criteria', label: 'Critérios e evidências', icon: ShieldCheck }, { id: 'radar', label: 'Radar da rubrica', icon: Target }];
+const sections = [{ id: 'overview', label: 'Panorama', icon: Target }, { id: 'preparation', label: 'Plano semanal', icon: Flag }, { id: 'pit', label: 'Pit e materiais', icon: ClipboardCheck }, { id: 'schedule', label: 'Programação', icon: CalendarClock }, { id: 'criteria', label: 'Critérios e evidências', icon: ShieldCheck }, { id: 'radar', label: 'Radar da rubrica', icon: Target }];
 const slotDate = (value) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 
 export default function CompetitionHubView({ record, loading = false, error = null, onSave, onRetry, canManage = false, generalSeason = false, storage = browserStorage, scope, seasonName, students = [], scoreHistory = [], tasks = [], tasksReady = true, today, onOpenTask, onNavigate, db, user, seasonId, radarSourceOverride }) {
@@ -87,6 +88,7 @@ export default function CompetitionHubView({ record, loading = false, error = nu
     {dayMode && timetable.next && <div className="ng-competition__day-call"><span>PRÓXIMO COMPROMISSO · {slotDate(timetable.next.at)}</span><strong>{timetable.next.title}</strong><p>{timetable.next.location || 'Confirme o local com a organização'} · {timetable.next.owner || 'Equipe'}</p></div>}
     {!dayMode && <nav className="ng-competition__tabs" aria-label="Seções da central de competição">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}><Icon size={16} />{label}</button>)}</nav>}
 
+    {!dayMode && (section === 'overview' || section === 'preparation') && <SeasonPreparation compact={section === 'overview'} technical={canManage} {...{tasks,tasksReady,plan,seasonId,today,user,onOpenTask,onNavigate}} onConfigure={editable?()=>openEditor('event'):undefined} onCriteria={()=>setSection('criteria')} onExpand={()=>setSection('preparation')} />}
     {!dayMode && generalSeason && section === 'overview' && <SeasonRhythm tasks={tasks} plan={plan} students={students} today={today} canManage={canManage} onNavigate={onNavigate} onOpenTask={onOpenTask} onSection={setSection} />}
     {!dayMode && section === 'overview' && <CompetitionPreparation plan={plan} generalSeason={generalSeason} canManage={canManage} editable={editable} onNavigate={onNavigate} onConfigure={() => openEditor('event')} onSection={setSection} onApply={(next, added) => { change(next); setSection('criteria'); setMessage(`${added} critério(s) adicionado(s) ao rascunho. Confira os responsáveis e salve para a equipe quando estiver pronto.`); }} />}
     {(section === 'overview' || dayMode) && <>{!dayMode && <><div className="ng-competition__overview-grid">{renderSchedule(true)}{renderPit(true)}</div>{!generalSeason && <CompetitionAnalytics records={scoreHistory} matchSeconds={plan.event.matchSeconds} onNavigate={onNavigate} />}</>}{dayMode && <div className="ng-competition__day-checklist">{renderPit()}{renderSchedule()}</div>}</>}

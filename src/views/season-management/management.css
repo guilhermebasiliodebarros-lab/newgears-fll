@@ -364,3 +364,8 @@ body:has(.smg-demo--embedded) .newgears-workspace .newgears-stage {
 .smg-quick-closing .smg-form textarea { width:100%; max-width:100%; min-width:0; }
 .smg .smg-form fieldset.smg-quick-evidence { padding:.7rem; border:1px solid var(--smg-edge); gap:.65rem; }
 .smg .smg-form .smg-quick-evidence input[type="radio"] { width:1.15rem; height:1.15rem; min-height:0; min-width:1.15rem; padding:0; flex:none; accent-color:var(--smg-accent); }
+
+.smg-handoff-grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 17rem),1fr)); gap:.75rem; margin:.75rem 0; }
+.smg-handoff-grid article { min-width:0; overflow-wrap:anywhere; }
+.smg-handoff-grid h4 { font-size:1rem; font-weight:700; }
+.smg-handoff-grid small { color:var(--smg-muted); }

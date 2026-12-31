@@ -1,0 +1,63 @@
+.ng-season-preparation{margin-bottom:20px;min-width:0}
+.ng-season-preparation .ng-section-header{align-items:flex-start;flex-wrap:wrap}
+.ng-season-preparation .ng-section-header>div{flex:1 1 245px;min-width:0}
+.ng-season-preparation .ng-section-header p:not(.ng-eyebrow){font-size:12px;color:var(--ng-muted);line-height:1.7;margin-top:8px}
+.ng-preparation-message{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;margin-top:18px;border:1px solid var(--ng-border);border-radius:12px;background:var(--ng-field)}
+.ng-preparation-message>svg,.ng-preparation-forecast>svg,.ng-preparation-metrics svg{color:var(--ng-primary);flex-shrink:0}
+.ng-preparation-message>div{flex:1;min-width:155px}
+.ng-preparation-message strong{font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.ng-preparation-message p{font-size:11px;line-height:1.6;color:var(--ng-muted);margin-top:4px}
+.ng-preparation-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.ng-preparation-metrics article{padding:14px;background:var(--ng-field);border:1px solid var(--ng-border);border-radius:12px;display:flex;flex-direction:column;min-width:0;gap:5px}
+.ng-preparation-metrics article>span{font-size:11px;color:var(--ng-muted);line-height:1.4}
+.ng-preparation-metrics article>strong{font-size:26px;font-weight:680;line-height:1.25;font-variant-numeric:tabular-nums}
+.ng-preparation-metrics article>strong small{font-size:15px;font-weight:500;color:var(--ng-muted)}
+.ng-preparation-metrics article p{font-size:10px;line-height:1.6;color:var(--ng-muted)}
+.ng-preparation-metrics article .ng-text-link{margin-top:auto;padding-top:5px;font-size:10px;display:flex;text-align:left}
+.ng-preparation-forecast{display:flex;align-items:flex-start;gap:12px;padding:16px;margin-top:14px;border:1px solid var(--ng-border);background:var(--ng-primary-soft);border-radius:12px}
+.ng-preparation-forecast h4,.ng-preparation-timeline-head h4{font-size:15px;font-weight:650}
+.ng-preparation-forecast>div{min-width:0}
+.ng-preparation-forecast strong{display:block;font-size:23px;font-weight:700;margin-top:8px}
+.ng-preparation-forecast p,.ng-preparation-timeline-head p{font-size:12px;line-height:1.65;margin-top:6px;color:var(--ng-muted)}
+.ng-preparation-forecast small{display:block;font-size:10px;color:var(--ng-muted);line-height:1.6;margin-top:9px}
+.ng-preparation-forecast[data-warning=true]{border-left:3px solid var(--ng-warning)}
+.ng-preparation-alert{color:var(--ng-warning)!important;font-size:12px;line-height:1.6;display:flex;gap:7px;align-items:flex-start;margin-top:12px}
+.ng-preparation-alert svg{flex-shrink:0;margin-top:3px}
+.ng-preparation-timeline-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin:26px 0 14px}
+.ng-preparation-weeks{display:grid;gap:14px;border-left:2px solid var(--ng-border);margin-left:6px;padding-left:16px}
+.ng-preparation-week{position:relative;min-width:0;padding:15px;border:1px solid var(--ng-border);border-radius:12px;background:var(--ng-surface-raised)}
+.ng-preparation-weeks .ng-preparation-week::before{content:'';display:block;position:absolute;left:-23px;top:25px;width:10px;height:10px;border:2px solid var(--ng-muted);background:var(--ng-surface);border-radius:50%}
+.ng-preparation-week[data-current=true]{border-color:var(--ng-primary)}
+.ng-preparation-weeks .ng-preparation-week[data-current=true]::before{border-color:var(--ng-primary);background:var(--ng-primary)}
+.ng-preparation-week header{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px}
+.ng-preparation-week header>div:first-child{min-width:0;flex:1}
+.ng-preparation-week header>div:first-child>span,.ng-preparation-week-state small,.ng-preparation-empty-week{font-size:11px;color:var(--ng-muted);line-height:1.5}
+.ng-preparation-week h4{font-size:15px;font-weight:650;line-height:1.5;margin-top:4px}
+.ng-preparation-week-state{text-align:right}
+.ng-preparation-week-state strong{font-size:20px;font-weight:700;display:block}
+.ng-preparation-week-state small{display:block}
+.ng-preparation-week progress{display:block;width:100%;height:6px;margin-top:13px;appearance:none;border:none;border-radius:9px;background:var(--ng-field);accent-color:var(--ng-primary);overflow:hidden}
+.ng-preparation-week progress::-webkit-progress-bar{background:var(--ng-field)}
+.ng-preparation-week progress::-webkit-progress-value,.ng-preparation-week progress::-moz-progress-bar{background:var(--ng-primary)}
+.ng-preparation-week-totals{display:flex;flex-wrap:wrap;gap:5px 13px;margin-top:8px;color:var(--ng-muted);font-size:10px}
+.ng-preparation-week-totals [data-tone=danger]{color:var(--ng-danger)}
+.ng-preparation-goal{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px 12px;padding:12px 0;border-top:1px solid var(--ng-border);margin-top:8px;min-width:0}
+.ng-preparation-goal:last-child{padding-bottom:0}
+.ng-preparation-goal-main{flex:1 1 180px;min-width:0}
+.ng-preparation-goal-main small,.ng-preparation-goal-state small,.ng-preparation-tag{display:block;color:var(--ng-muted);font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.ng-preparation-goal-link{display:flex;align-items:center;gap:9px;text-align:left;font-size:13px;font-weight:650;color:var(--ng-text);line-height:1.5;overflow-wrap:anywhere;min-height:34px}
+.ng-preparation-goal-link svg{flex-shrink:0;color:var(--ng-primary)}
+.ng-preparation-goal-link:hover{text-decoration:underline}
+.ng-preparation-goal-state{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.ng-preparation-state{font-size:10px;line-height:1.5;font-weight:650;border:1px solid var(--ng-border);border-radius:9px;padding:5px 8px;background:var(--ng-field);color:var(--ng-muted)}
+.ng-preparation-state[data-tone=complete]{color:var(--ng-success)}
+.ng-preparation-state[data-tone=warning]{color:var(--ng-warning)}
+.ng-preparation-state[data-tone=danger]{color:var(--ng-danger)}
+.ng-preparation-empty-week{margin-top:10px}
+.ng-preparation-undated{margin-top:18px}
+.ng-preparation-weeks+.ng-button{margin-top:13px}
+.ng-preparation-caption{display:flex;gap:7px;align-items:flex-start;color:var(--ng-muted);font-size:11px;line-height:1.7;margin-top:18px}
+.ng-preparation-caption svg{flex-shrink:0;margin-top:2px}
+.ng-season-preparation>.ng-status-note{margin-top:12px}
+@media(max-width:850px){.ng-preparation-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.ng-season-preparation .ng-section-header>.ng-button{width:100%;justify-content:center}.ng-preparation-metrics{gap:8px}.ng-preparation-metrics article{padding:12px}.ng-preparation-metrics article>strong{font-size:24px}.ng-preparation-weeks{padding-left:10px;margin-left:4px}.ng-preparation-weeks .ng-preparation-week::before{left:-17px;width:9px;height:9px}.ng-preparation-week{padding:12px}.ng-preparation-goal-main{flex-basis:100%}.ng-preparation-goal-state{align-items:flex-start}.ng-preparation-message>div{min-width:120px}.ng-preparation-message>.ng-button{width:100%;justify-content:center}}

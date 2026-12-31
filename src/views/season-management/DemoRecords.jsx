@@ -6,6 +6,7 @@ import * as logbook from '../../utils/logbook';
 import { DEMO_DAY, DEMO_SEASON, DEMO_WEEK, demoStorage } from './demoStore';
 import { DialogSurface } from '../../components/InterfacePrimitives';
 import { ActionButton, ActionForm } from './ManagementControls';
+import { isHandoffEvent } from '../../utils/rotationHandoff';
 
 export function DemoLogbook({ model, technical, student, save, onOpenTask }) {
   const [selected, select] = useState(student?.id || model.students[0]?.id);
@@ -90,7 +91,7 @@ export function DemoAgenda({ model, technical, student, save, onOpenTask }) {
       }}>Confirmar exclusão</ActionButton><ActionButton onClick={() => setDeleting('')}>Cancelar</ActionButton></div>
     </DialogSurface>}
     <AgendaView {...calendar} seasonTools={{ tasks: model.tasks, students: model.students, date: DEMO_DAY, onOpenTask }}
-      isAdmin={technical} viewAsStudent={technical ? null : student} events={events} setModal={({ data }) => { edit(data || { status: 'planejado' }); setDeleting(''); }}
+      isAdmin={technical} viewAsStudent={technical ? null : student} events={events.filter(event=>!isHandoffEvent(event))} setModal={({ data }) => { edit(data || { status: 'planejado' }); setDeleting(''); }}
       agendaSearchQuery={search} setAgendaSearchQuery={setSearch} agendaTypeFilter={type} setAgendaTypeFilter={setType} agendaScopeFilter={scope} setAgendaScopeFilter={setScope}
       getAgendaDayOffset={(day) => calendar.getAgendaDayOffset(day, reference)} matchesAgendaScope={(item, filter) => calendar.matchesAgendaScope(item, filter, reference)}
       getAgendaRelativeLabel={(day) => calendar.getAgendaRelativeLabel(day, reference)} getEventStatusValue={(item) => calendar.getEventStatusValue(item, DEMO_DAY)}

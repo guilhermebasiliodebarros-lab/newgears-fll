@@ -1,3 +1,4 @@
+import {publishRotationHandoff,withdrawRotationHandoff} from '../src/services/rotationHandoff.js';
 import {testGuardianCapability} from './guardian-capability-boundaries.mjs';
 import {testGuardianPortalBoundaries} from './guardian-portal-boundaries.mjs';
 import fs from 'node:fs';
@@ -295,6 +296,32 @@ try{
  assert.equal((await assertSucceeds(getDoc(doc(b.db,'studentCompetition',seasonId)))).data().plan.event.name,'Fake team competition');
  await assertFails(getDoc(doc(b.db,'competitionWorkspaces',seasonId)));
  console.log('PASS team agenda and competition projections');
+
+ // Handoff notes are operational team content, projected with existing agenda
+ // permissions. No student can author or edit either document, and withdrawal
+ // must remain effective even if a coach has a stale pre-withdrawal snapshot.
+ const handoffInput={db:coach.db,user:{...coachUser,type:'admin'},seasonId,id:'handoff-fake-test',date:today,today,front:'Garras',result:'Garra V2: 2 de 5',evidence:'Foto em oficina fictícia',next:'Repetir 5 testes',reviewed:true};
+ const handoff=await assertSucceeds(publishRotationHandoff(handoffInput));
+ const handoffRef=db=>doc(db,'studentAgenda',seasonId,'events',handoff.id);
+ const originalRef=db=>doc(db,'events',handoff.id);
+ assert.match((await assertSucceeds(getDoc(handoffRef(b.db)))).data().description,/Garra V2/);
+ await assertFails(getDoc(originalRef(b.db)));
+ await assertFails(updateDoc(handoffRef(b.db),{description:'forged'}));
+ await assertFails(deleteDoc(originalRef(b.db)));
+ await assertFails(setDoc(doc(b.db,'events','fake-peer-handoff'),{type:'Passagem de bastão'}));
+ await assertFails(getDoc(handoffRef(visitorDb)));
+ await assertFails(getDoc(handoffRef(unverified.db)));
+ await env.withSecurityRulesDisabled(async context=>{
+   await seedSet(seedDoc(context.firestore(),'studentAgenda','archived-fake','events','handoff-archive'),{...(await getDoc(handoffRef(coach.db))).data(),seasonId:'archived-fake'});
+ });
+ await assertFails(getDoc(doc(b.db,'studentAgenda','archived-fake','events','handoff-archive')));
+ await assertSucceeds(withdrawRotationHandoff({...handoffInput,note:handoff}));
+ await assertFails(getDoc(handoffRef(b.db)));
+ await syncStudentAgenda({db:coach.db,seasonId,events:[fakeEvent,handoff]});
+ await assertFails(getDoc(handoffRef(b.db)));
+ assert.equal((await getDoc(handoffRef(coach.db))).data().description,'');
+ console.log('PASS private handoff: active students see reviewed team projection, coach-only publish/withdraw, archived/unauthenticated denied, stale sync cannot restore it');
+
  // Revocation is enforced by the backend even when an old auth token still exists.
  await assertSucceeds(updateDoc(doc(coach.db,'students','a'),{status:'inactive'}));
  await assertFails(getDoc(doc(a.db,'students','a')));

@@ -10,12 +10,14 @@ import CoachWorkQueue from './CoachWorkQueue';
 import TrainingAssessment from './TrainingAssessment';
 import { useManagementResource } from './useManagementResource';
 import { TeamTools } from './TeamTools';
+import RotationHandoff from './RotationHandoff';
+import { publishRotationHandoff, withdrawRotationHandoff } from '../../services/rotationHandoff';
 
 const statusLabels = { todo: 'A fazer', doing: 'Em andamento', review: 'Em revisão', done: 'Concluída' };
 const noSession = { records: [] };
 const trainingClock = new Intl.DateTimeFormat('pt-BR', { timeZone: TEAM_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function ManagementToday({ api, season, date, now, preview = false, technical, student, students = [], tasks = [], events = [], attendance, attendanceSessions = [], isTrainingDay = true, onOpenTask, onNavigate, onNewTask }) {
+export function ManagementToday({ api, season, date, now, preview = false, technical, student, students = [], tasks = [], events = [], attendance, attendanceSessions = [], isTrainingDay = true, onOpenTask, onNavigate, onNewTask, db, user, handoffs = [], onPublishHandoff, onWithdrawHandoff }) {
   const progress = !technical && student ? xpProgress(student.xp) : null;
   const pending = briefingTasks(tasks, { student, technical, students, today: date });
   const prioritiesList = technical ? pending.filter((task) => task.status !== 'review' && (!task.block || task.block.resolvedAt)) : pending;
@@ -25,6 +27,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
   const time = technical && canRecordToday && isTrainingDay && Number.isFinite(now) && teamDay(now) === date ? trainingClock.format(now) : '';
   const schedule = <TrainingSchedule {...{ time, preview, technical }} />;
   const assessment = <TrainingAssessment {...{ api, date, technical, students, now, preview, onNavigate, attendanceSessions }} startDate={season.startDate} />;
+  const handoff = <RotationHandoff {...{api, season, date, technical, handoffs, onNavigate}} onPublish={onPublishHandoff || (api && db && user?.type==='admin' ? input=>publishRotationHandoff({ ...input, db, user, seasonId:season.id }): null)} onWithdraw={onWithdrawHandoff || (api && db && user?.type==='admin' ? note=>withdrawRotationHandoff({ db, user, seasonId:season.id, note }): null)} />;
   const tools = <TeamTools {...{ technical, student, students, tasks, events, date, onNavigate }} />;
   const priorities = <section className="smg-panel smg-today-priorities" aria-label={technical ? 'Prioridades da equipe' : 'Suas prioridades'}>
     <h3><Wrench size={19} /> {technical ? 'Missões do treino · sugestões' : 'Minhas missões do treino'}</h3>
@@ -81,6 +84,7 @@ export function ManagementToday({ api, season, date, now, preview = false, techn
     {season.startDate && !canRecordToday && <p className="smg-callout">Primeiro dia do ciclo em {showDay(season.startDate)}.</p>}
     {canRecordToday && !isTrainingDay && <p className="smg-callout">Hoje não há treino previsto na escala. Abaixo estão os horários dos dias de treino.</p>}
 
+    {handoff}
     {technical ? <>
       <div className="smg-coach-layout">
         {schedule}
@@ -149,7 +153,7 @@ function QuickClosing({record,api,onRefresh,onNavigate}){
  const [evidence,setEvidence]=useState(previous.text);
  return <section className="smg-panel smg-quick-closing" id="fechamento-do-treino" tabIndex={-1} aria-labelledby="quick-closing-heading">
     <h3 id="quick-closing-heading"><BookOpen size={19}/> Fechamento do treino · 3 min</h3>
-    <p className="smg-muted">Três respostas rápidas nos últimos 10 minutos de organização. Não é prova: até um teste que falhou merece registro.</p>
+    <p className="smg-muted">Três respostas rápidas nos últimos 10 minutos de organização. Não é prova: até um teste que falhou merece registro. No rodízio, informe a versão e o teste para que o técnico possa aproveitar este fechamento na passagem de bastão.</p>
     {record&&<p className="smg-text-good" role="status">Fechamento registrado.</p>}
     <ActionForm onAction={form=>api.write(quickClosingPayload(form,record))} onSuccess={onRefresh} successText="Fechamento salvo.">
       <label>1. O que fiz e qual foi o resultado?<textarea name="delivered" rows={2} minLength={3} maxLength={300} required placeholder="Ex.: Testei a garra V2; funcionou 4 de 5 vezes." defaultValue={record?.delivered}/></label>

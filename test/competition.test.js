@@ -5,8 +5,10 @@ import { saveCompetitionWorkspace, subscribeCompetitionWorkspace } from '../src/
 import { countdownState } from '../src/utils/countdown.js';
 import { SEASON_COLLECTIONS } from '../src/utils/teamProcesses.js';
 import { memoryStore } from './teamProcesses.test.js';
+import { runSeasonPreparationTests } from './seasonPreparation.test.js';
 
 export async function runCompetitionTests() {
+  runSeasonPreparationTests();
   const plan = newCompetitionPlan();
   assert.equal(plan.event.matchSeconds, null, 'a future competition never inherits an assumed round length');
   assert.equal(plan.event.program, '');

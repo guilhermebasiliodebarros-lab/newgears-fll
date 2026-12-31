@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { HANDOFF_TYPE, makeHandoffEvent, handoffFromClosing, getHandoffNotes } from '../src/utils/rotationHandoff.js';
+import { publishRotationHandoff, withdrawRotationHandoff } from '../src/services/rotationHandoff.js';
+
+export async function runRotationHandoffTests() {
+  const base = { seasonId:'test', startDate:'2027-02-01', date:'2027-02-10', today:'2027-02-17', front:'Garras', result:'Garra V2, 2 de 5', evidence:'Foto em Oficina, Garra V2', next:'Diminuir abertura', reviewed:true };
+  const note = makeHandoffEvent(base);
+  assert.equal(note.type,HANDOFF_TYPE);
+  assert.equal(note.status,'concluido');
+  assert.match(note.description,/Garra V2, 2 de 5/);
+  assert.equal(note.author,'Equipe');
+  assert.throws(()=>makeHandoffEvent({...base,reviewed:false}));
+  assert.throws(()=>makeHandoffEvent({...base,date:'2027-02-30'}));
+  assert.throws(()=>makeHandoffEvent({...base,date:'2027-01-10'}));
+  assert.throws(()=>makeHandoffEvent({...base,date:'2027-02-18'}));
+  assert.throws(()=>makeHandoffEvent({...base,front:'foo'}));
+  assert.throws(()=>makeHandoffEvent({...base,evidence:''}));
+  assert.throws(()=>makeHandoffEvent({...base,result:'x'.repeat(301)}));
+  const closing = handoffFromClosing({delivered:'Teste 2 de 5',learned:'Evidência registrada: Oficina V2\nAprendizado anterior: registro privado',next:'Novo teste',help:'pedido privado',studentName:'Aluno fictício'});
+  assert.deepEqual(closing,{result:'Teste 2 de 5',evidence:'Evidência registrada: Oficina V2',next:'Novo teste'});
+  assert.equal(getHandoffNotes([note,{...note,seasonId:'other'},{...note,type:'Treino'}],'test').length,1);
+  assert.equal(getHandoffNotes([],'test').length,0);
+  const settings={activeSeasonId:'test',studentProjectionVersion:1,managementProfile:{version:1,seasonId:'test',startDate:'2027-02-01'}};
+  const docs = new Map([['settings/workspace_season',settings]]);
+  const store = { doc:(_db,...path)=>path.join('/'), runTransaction:async(_db,run)=>{
+    const writes=[];
+    const out=await run({get:async path=>({data:()=>docs.get(path)}),set:(path,data)=>writes.push(()=>docs.set(path,data)),delete:path=>writes.push(()=>docs.delete(path))});
+    writes.forEach(fn=>fn()); return out;
+  }};
+  const props={...base,id:'handoff-demo',user:{type:'admin'},db:{},store};
+  await assert.rejects(publishRotationHandoff({...props,user:{type:'student'}}),/Somente o técnico/);
+  assert.equal(docs.size,1);
+  const record=await publishRotationHandoff(props);
+  const eventPath='events/handoff-demo', projectionPath='studentAgenda/test/events/handoff-demo';
+  assert.deepEqual(docs.get(eventPath),note);
+  assert.deepEqual(docs.get(projectionPath),{...note,active:true});
+  assert.equal(docs.size,3);
+  await publishRotationHandoff(props);
+  assert.equal(docs.size,3);
+  await assert.rejects(publishRotationHandoff({...props,result:'Resultado diferente'}),/já foi publicado/);
+  await assert.rejects(publishRotationHandoff({...props,seasonId:'other'}),/temporada mudou/);
+  await assert.rejects(withdrawRotationHandoff({...props,note:record,user:{type:'student'}}),/Somente o técnico/);
+  await assert.rejects(withdrawRotationHandoff({...props,note:{...record,description:'alterada'}}),/mudou/);
+  await withdrawRotationHandoff({...props,note:record});
+  assert.equal(docs.has(eventPath),false);
+  assert.equal(docs.get(projectionPath).active,false);
+  docs.set('settings/workspace_season',{...settings,transitionLock:true});
+  await assert.rejects(publishRotationHandoff(props),/encerrada/);
+  docs.set('settings/workspace_season',{...settings,studentProjectionVersion:0});
+  await publishRotationHandoff({...props,id:'handoff-coach'});
+  assert.equal(docs.has('events/handoff-coach'),true);
+  assert.equal(docs.has('studentAgenda/test/events/handoff-coach'),false);
+}

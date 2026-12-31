@@ -5,6 +5,7 @@ import { activateUsername } from './services/usernameActivation';
 import { requestStudentEnrollment } from './services/studentEnrollment';
 import { subscribeStudentTasks } from './services/secureStudentTasks';
 import { subscribeStudentAgenda,syncStudentAgenda } from './services/secureStudentAgenda';
+import { isHandoffEvent } from './utils/rotationHandoff';
 import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, setDoc, collectionGroup, orderBy, limit, writeBatch, runTransaction } from "firebase/firestore";
@@ -1161,6 +1162,7 @@ function App() {
   const [logbookEntries, setLogbookEntries] = useState([]);
   const [logbookReadySeason, setLogbookReadySeason] = useState('');
   const [events, setEvents] = useState([]);
+  const [handoffEvents, setHandoffEvents] = useState([]);
   const [activityLogs, setActivityLogs] = useState([]);
   const [adminProfile, setAdminProfile] = useState({ name: 'Tecnico', avatarImage: null, specialty: '' });
   const [isCropping, setIsCropping] = useState(false);
@@ -2558,13 +2560,14 @@ function App() {
         onError:error=>reportClientIssue(error,{area:'student-task-scope'}),
       }) : () => {})
       : listenToSeasonCollection('tasks', setTasks, normalizeTaskRecord);
+    const splitEvents = records => { setEvents(records.filter(event => !isHandoffEvent(event))); setHandoffEvents(records.filter(isHandoffEvent)); };
     const unsubscribeEvents = studentSession
-      ? (seasonLifecycleReady && activeTeamSeasonId ? subscribeStudentAgenda({db,seasonId:activeTeamSeasonId,onData:setEvents,onError:error=>reportClientIssue(error,{area:'student-agenda'})}) : () => {})
+      ? (seasonLifecycleReady && activeTeamSeasonId ? subscribeStudentAgenda({db,seasonId:activeTeamSeasonId,onData:splitEvents,onError:error=>{splitEvents([]);reportClientIssue(error,{area:'student-agenda'});}}) : () => {})
       : onSnapshot(seasonLifecycleReady&&activeTeamSeasonId?query(collection(db,'events'),where('seasonId','==',activeTeamSeasonId)):collection(db,'events'),snapshot=>{
         const records=snapshot.docs.map(item=>normalizeEventRecord({...item.data(),id:item.id}));
-        setEvents(records);
+        splitEvents(records);
         if(!snapshot.metadata.fromCache&&currentUser?.type==='admin'&&activeTeamSeasonId)void syncStudentAgenda({db,seasonId:activeTeamSeasonId,events:records}).catch(error=>reportClientIssue(error,{area:'student-agenda-sync'}));
-      },error=>reportClientIssue(error,{area:'events'}));
+      },error=>{splitEvents([]);reportClientIssue(error,{area:'events'});});
     const unsubscribeAttendance = studentSession ? () => {} : listenToSeasonCollection('attendanceSessions', setAttendanceSessions);
     const unsubscribeRotations = studentSession ? () => {} : listenToSeasonCollection('rotationApplications', setRotationApplications);
     return () => {
@@ -7511,7 +7514,7 @@ const handleFileSelect = (e) => {
   const managementCanUsePrivate = reportsWorkspace.enabled && (currentUser?.type === 'admin' || !isAdmin);
   const renderManagement = (section) => <Suspense fallback={<LazyPanelFallback label="Abrindo a gestão da temporada…" />}>
     <ManagementLive key={trainingScope + '/' + section} section={section} profile={managementProfile} seasons={teamSeasons} name={activeTeamSeasonName} date={managementDate} now={workspaceNow}
-      technical={isAdmin && currentUser?.type === 'admin'} user={currentUser} db={db} authenticated={managementCanUsePrivate && (isAdmin || currentUser?.type === 'student')} student={viewAsStudent} students={allStudents} tasks={tasks} events={events} tokenForCoach={tokenForCoach}
+      technical={isAdmin && currentUser?.type === 'admin'} user={currentUser} db={db} authenticated={managementCanUsePrivate && (isAdmin || currentUser?.type === 'student')} student={viewAsStudent} students={allStudents} tasks={tasks} events={events} handoffs={handoffEvents} tokenForCoach={tokenForCoach}
       attendance={attendanceSessions.find((session) => session.date === managementDate)}
       attendanceSessions={isAdmin && currentUser?.type === 'admin' ? attendanceSessions.filter(session => session.seasonId === activeTeamSeasonId) : []}
       isTrainingDay={effectivePlanning.trainingDays.includes(new Date(managementDate + 'T12:00:00Z').getUTCDay()) && rotationSchedule.some((week) => managementDate >= week.startDate && managementDate <= week.endDate)}

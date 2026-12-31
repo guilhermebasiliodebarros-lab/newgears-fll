@@ -28,6 +28,7 @@ import GuardianPortalCoach from '../../components/GuardianPortalCoach';
 import { appendSkillHistory, emptySkills } from '../../utils/teamSkills';
 import { newCompetitionPlan } from '../../utils/competition';
 import { DialogSurface } from '../../components/InterfacePrimitives';
+import { isHandoffEvent, makeHandoffEvent } from '../../utils/rotationHandoff';
 import './management.css';
 
 const groups = [
@@ -142,7 +143,12 @@ function DemoManagementArea({ store, taskStore, setModel, model, season, page, t
   if (page === 'xp') return <SeasonXp {...{ api, technical, student, season }} store={taskStore} user={technical ? { type: 'admin', name: 'Técnico de teste' } : null} />;
   if (page === 'discipline') return <ManagementConduct preview={technical && !publicPreview ? { tokenForCoach } : null} api={api} students={model.students} date={DEMO_DAY} {...{ student, technical, season }} onNavigate={navigate} />;
   if (page === 'settings') return technical && <ManagementDirectory api={api} students={model.students} onNavigate={navigate} demo />;
-  return <ManagementToday api={api} date={DEMO_DAY} now={demoMorning} preview students={model.students} tasks={model.tasks} events={model.events} attendance={model.attendance} attendanceSessions={technical && !model.activated ? [{ date: "2027-02-01", presentIds: ["leo"] }, { date: "2027-02-08", presentIds: ["leo"] }, { date: "2027-02-15", presentIds: ["leo"] }] : []} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
+  return <ManagementToday api={api} date={DEMO_DAY} now={demoMorning} preview students={model.students} tasks={model.tasks} events={model.events.filter(event=>!isHandoffEvent(event))} handoffs={model.events.filter(isHandoffEvent)} onPublishHandoff={technical ? async input=>{
+    const current=store.snapshot();
+    const record={...makeHandoffEvent({...input,seasonId:season.id,startDate:season.startDate}),id:input.id};
+    if(!current.events.some(event=>event.id===record.id))setModel(store.save({...current,events:[...current.events,record]}));
+    return record;
+  }:null} onWithdrawHandoff={technical ? async note=>{const current=store.snapshot();setModel(store.save({...current,events:current.events.filter(event=>event.id!==note.id)}));}:null} attendance={model.attendance} attendanceSessions={technical && !model.activated ? [{ date: "2027-02-01", presentIds: ["leo"] }, { date: "2027-02-08", presentIds: ["leo"] }, { date: "2027-02-15", presentIds: ["leo"] }] : []} {...{ season, technical, student }} onNavigate={navigate} onOpenTask={openWork} onNewTask={newTask} />;
 }
 
 function previousCompetition(legacy) {
