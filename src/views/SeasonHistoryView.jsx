@@ -92,7 +92,7 @@ export default function SeasonHistoryView({ db, seasons = [], reports = [], repo
           return version?{...row,description:describeCompetitionVersion(version)}:row;
         });
         records.events=(records.events||[]).filter(row=>!isTeamMemoryEvent(row));
-        records.workspaceSnapshots=(records.workspaceSnapshots||[]).filter(row=>row.id!=='official-competition-version');
+        records.workspaceSnapshots=(records.workspaceSnapshots||[]).filter(row=>row.id!=='official-competition-version'&&!row.id.startsWith('selection-candidate-')&&row.kind!=='selection-candidate');
         setArchive({ seasonId: selectedSeason.id, ready: true, records });
       }
     }).catch((loadError) => {

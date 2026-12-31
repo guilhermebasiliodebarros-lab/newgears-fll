@@ -27,6 +27,7 @@ import EngineeringDecisions from './components/EngineeringDecisions';
 import TeamInventory from './components/TeamInventory';
 import WeeklyCoachSummary from './components/WeeklyCoachSummary';
 import TeamSkills from './components/TeamSkills';
+import SelectionCenter from './components/SelectionCenter';
 import LoginScreen from './components/LoginScreen';
 import AccountAccessSettings from './components/AccountAccessSettings';
 import { WorkspaceConnectionNotice, WorkspaceConnectionStatus, WorkspaceMobileNav } from './components/WorkspaceUtilities';
@@ -8244,6 +8245,7 @@ const handleFileSelect = (e) => {
                     {adminTab === 'evaluations' && <Suspense fallback={<LazyPanelFallback label="Carregando avaliações da reta final..." minHeightClass="min-h-[420px]" />}><FinalSprintEvaluationsView key={JSON.stringify([currentUser?.type, evaluationDraftScope, attentionTarget.revision])} {...finalSprintEvaluationViewProps} /></Suspense>}
                     {adminTab === 'students' && (
                       <Suspense fallback={<LazyPanelFallback label="Carregando gerenciamento dos alunos..." minHeightClass="min-h-[420px]" />}>
+                        {managementActive && currentUser?.type==='admin' && <SelectionCenter key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} />}
                         <StudentManagementPanel
                           key={attentionTarget.revision}
                           tasks={tasks} planning={effectivePlanning} generalSeason={managementActive} assignments={finalSprintAssignments} assignmentsLoading={assignmentWorkspace.loading} assignmentsError={assignmentWorkspace.error}

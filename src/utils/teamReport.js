@@ -622,7 +622,7 @@ export function buildTeamReport({
         item.parts[0] === "teamSeasons" &&
         item.parts[1] === seasonId &&
         item.parts[2] === "workspace" &&
-        item.parts[3] !== "project" && item.parts[3] !== "official-competition-version",
+        item.parts[3] !== "project" && item.parts[3] !== "official-competition-version" && !String(item.parts[3]).startsWith("selection-candidate-") && item.data.kind !== "selection-candidate",
     );
     add(
       `Metas e rubricas preservadas · ${seasonName(seasonId)}`,

@@ -11,6 +11,7 @@ import { createDemoStore, DEMO_DAY, DEMO_SEASON, demoStorage } from './demoStore
 import { DemoAgenda, DemoLogbook } from './DemoRecords';
 import DemoKanban from './DemoKanban';
 import DemoStudents from './DemoStudents';
+import {SelectionCenterDemo} from '../../components/SelectionCenter';
 import SeasonXp from './SeasonXp';
 import MailTestPanel from './MailTestPanel';
 import { TaskFeedback } from './TeamTools';
@@ -142,7 +143,7 @@ export default function ManagementDemo({ currentSeasonName = 'Temporada FLL', em
       {page === 'kanban' && <DemoKanban key={scope + openTask} store={taskStore} selected={openTask} creating={creating} onFocusHandled={() => setCreating(false)} {...{ model, technical, student, save }} />}
       {page === 'logbook' && <DemoLogbook key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
       {page === 'agenda' && <DemoAgenda key={scope} {...{ model, technical, student, save }} onOpenTask={openWork} />}
-      {page === 'students' && technical && <DemoStudents model={model} save={save} />}
+      {page === 'students' && technical && <><SelectionCenterDemo model={model} save={save} seasonId={season.id} today={DEMO_DAY}/><DemoStudents model={model} save={save} /></>}
       {page === 'training' && <TrainingHubView key={scope} generalSeason storage={demoStorage} scope={scope} onNavigate={navigate} />}
       {page === 'competition' && <CompetitionHubView key={scope} generalSeason storage={demoStorage} scope={scope} canManage={technical} seasonName={season.name} students={model.students} seasonId={season.id} officialVersion={currentCompetitionVersion(model.events,season.id)} officialVersionReady radarSourceOverride={demoRadarSources} missionTestPreview={technical?missionTestPreview:undefined} tasks={technical ? demoTasks : demoTasks.filter(task => task.participants?.some(person=>person.id===student?.id))} today={DEMO_DAY} onOpenTask={openWork} onNavigate={navigate} record={competitionRecord} onSave={async ({ plan, mutationId }) => {
         const record = { revision: (competitionRecord?.revision || 0) + 1, plan, mutationId };
@@ -217,7 +218,7 @@ function DemoTransition({ model, currentSeasonName, onSave, openToday }) {
       const directory = { ...model.directory, reserves: [] };
       const tasks = values.has('carry') ? model.tasks.filter((task) => task.status !== 'done')
         .map((task) => ({ ...task, participants: [], author: null, assigneeId: '', ...(task.block && { block: { ...task.block, helpFromId: '' } }) })) : [];
-      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => !isTeamMemoryEvent(event) && event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {}, engineeringDemo:[], engineeringDecisions:{revision:0,entries:[]}, inventoryDemo:emptyInventory(), skillDemo:{} });
+      onSave({ ...model, scope: crypto.randomUUID(), entries: [], events: values.has('carryEvents') ? model.events.filter((event) => !isTeamMemoryEvent(event) && event.status !== 'concluido') : [], competitionRecord: null, competition: {}, taskDocuments: {}, attendance: { presentIds: [] }, students, tasks, nextName, archive, directory, activated: true, members: {}, inbox: [], days: {}, trainingAssessments: {}, trainingPhotos: {}, engineeringDemo:[], engineeringDecisions:{revision:0,entries:[]}, inventoryDemo:emptyInventory(), skillDemo:{}, selectionDemo:{} });
     }}>
       <label>Nome do próximo ciclo<input name="name" required maxLength={80} defaultValue={DEMO_SEASON.name} /></label>
       <p className="smg-notebox">A equipe começa vazia para o próximo processo seletivo. Os cadastros de teste ficam no histórico simulado.</p>

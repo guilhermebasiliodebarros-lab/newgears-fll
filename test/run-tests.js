@@ -63,7 +63,10 @@ import { runTeamSkillsTests } from './teamSkills.test.js';
 
 import { runSeasonRhythmTests } from './seasonRhythm.test.js';
 
+import {runSelectionCenterTests} from "./selectionCenter.test.js";
+
 const suites = [
+  { name: "selectionCenter", run: runSelectionCenterTests },
   { name: 'taskDependencies', run: runTaskDependencyTests },
   { name: 'competitionVersionFreeze', run: runCompetitionVersionTests },
   { name: 'rotationHandoff', run: runRotationHandoffTests },
