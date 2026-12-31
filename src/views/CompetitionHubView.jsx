@@ -7,6 +7,7 @@ import CompetitionPreparation from '../components/CompetitionPreparation';
 import SeasonRhythm from '../components/SeasonRhythm';
 import SeasonPreparation from '../components/SeasonPreparation';
 import RubricRadar from '../components/RubricRadar';
+import TournamentDossier from '../components/TournamentDossier';
 import { splitRadarEvidence } from '../utils/rubricRadar';
 import useWorkspaceClock from '../hooks/useWorkspaceClock';
 import { browserStorage } from '../utils/browserStorage';
@@ -15,10 +16,10 @@ import { isActiveStudent } from '../utils/teamProcesses';
 import { competitionDraftKey, competitionItemId, competitionReadiness, competitionReport, competitionSchedule, COMPETITION_CRITERION_STATUSES, COMPETITION_PIT_GROUPS, COMPETITION_SLOT_TYPES, newCompetitionPlan, readCompetitionDraft, validateCompetitionPlan } from '../utils/competition';
 import './CompetitionHubView.css';
 
-const sections = [{ id: 'overview', label: 'Panorama', icon: Target }, { id: 'preparation', label: 'Plano semanal', icon: Flag }, { id: 'pit', label: 'Pit e materiais', icon: ClipboardCheck }, { id: 'schedule', label: 'Programação', icon: CalendarClock }, { id: 'criteria', label: 'Critérios e evidências', icon: ShieldCheck }, { id: 'radar', label: 'Radar da rubrica', icon: Target }];
+const sections = [{ id: 'overview', label: 'Panorama', icon: Target }, { id: 'preparation', label: 'Plano semanal', icon: Flag }, { id: 'pit', label: 'Pit e materiais', icon: ClipboardCheck }, { id: 'schedule', label: 'Programação', icon: CalendarClock }, { id: 'criteria', label: 'Critérios e evidências', icon: ShieldCheck }, { id: 'radar', label: 'Radar da rubrica', icon: Target }, { id: 'dossier', label: 'Dossiê do torneio', icon: ShieldCheck, private: true }];
 const slotDate = (value) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 
-export default function CompetitionHubView({ record, loading = false, error = null, onSave, onRetry, canManage = false, generalSeason = false, storage = browserStorage, scope, seasonName, students = [], scoreHistory = [], tasks = [], tasksReady = true, today, onOpenTask, onNavigate, db, user, seasonId, radarSourceOverride }) {
+export default function CompetitionHubView({ record, loading = false, error = null, onSave, onRetry, canManage = false, generalSeason = false, storage = browserStorage, scope, seasonName, students = [], scoreHistory = [], tasks = [], tasksReady = true, today, onOpenTask, onNavigate, db, user, seasonId, radarSourceOverride, officialVersion, officialVersionReady }) {
   const storageKey = competitionDraftKey(scope);
   const [draftState, setDraftState] = useState(() => canManage ? readCompetitionDraft(storage.getItem(storageKey)) : null);
   const [section, setSection] = useState('overview');
@@ -86,7 +87,7 @@ export default function CompetitionHubView({ record, loading = false, error = nu
     {plan.event.rulebookUrl && <div className="ng-competition__rule-link"><ShieldCheck size={16} /><span>Consulte o documento da modalidade antes de ajustar o plano.</span><a className="ng-text-link" href={plan.event.rulebookUrl} target="_blank" rel="noopener noreferrer">Abrir regulamento<ExternalLink size={14} /></a></div>}
     {!canManage && <p className="ng-competition__reader-note"><Users size={15} />{record ? 'Você está consultando a versão da equipe. O técnico organiza os horários, as conferências e os critérios.' : 'O técnico ainda não publicou um plano nesta temporada. Os itens abaixo são sugestões iniciais.'}</p>}
     {dayMode && timetable.next && <div className="ng-competition__day-call"><span>PRÓXIMO COMPROMISSO · {slotDate(timetable.next.at)}</span><strong>{timetable.next.title}</strong><p>{timetable.next.location || 'Confirme o local com a organização'} · {timetable.next.owner || 'Equipe'}</p></div>}
-    {!dayMode && <nav className="ng-competition__tabs" aria-label="Seções da central de competição">{sections.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}><Icon size={16} />{label}</button>)}</nav>}
+    {!dayMode && <nav className="ng-competition__tabs" aria-label="Seções da central de competição">{sections.filter(item=>!item.private||canManage).map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}><Icon size={16} />{label}</button>)}</nav>}
 
     {!dayMode && (section === 'overview' || section === 'preparation') && <SeasonPreparation compact={section === 'overview'} technical={canManage} {...{tasks,tasksReady,plan,seasonId,today,user,onOpenTask,onNavigate}} onConfigure={editable?()=>openEditor('event'):undefined} onCriteria={()=>setSection('criteria')} onExpand={()=>setSection('preparation')} />}
     {!dayMode && generalSeason && section === 'overview' && <SeasonRhythm tasks={tasks} plan={plan} students={students} today={today} canManage={canManage} onNavigate={onNavigate} onOpenTask={onOpenTask} onSection={setSection} />}
@@ -96,6 +97,7 @@ export default function CompetitionHubView({ record, loading = false, error = nu
     {!dayMode && section === 'schedule' && renderSchedule()}
     {!dayMode && section === 'criteria' && renderCriteria()}
     {!dayMode && section === 'radar' && <RubricRadar plan={plan} db={db} user={user} seasonId={seasonId} generalSeason={generalSeason} tasks={tasks} tasksReady={tasksReady} canManage={canManage} editable={editable} sourceOverride={radarSourceOverride} onChange={change} onEdit={item=>openEditor('criteria',item)} onNavigate={onNavigate} onConfigure={()=>openEditor('event')} onChooseModels={()=>setSection('overview')} />}
+    {!dayMode && section === 'dossier' && canManage && <TournamentDossier key={scope} plan={record?.plan||initial} planVersion={record?.revision} draftPending={dirty} sourceUncertain={Boolean(error||loading)} {...{db,user,seasonId,seasonName,today,tasks,tasksReady,canManage,generalSeason,onNavigate,officialVersion,officialVersionReady}} sourceOverride={radarSourceOverride} onSection={setSection} />}
     {conflict && <p className="ng-error" role="alert">Outra pessoa atualizou o planejamento. Seu rascunho foi mantido. Exporte sua cópia e use a versão atual antes de continuar.</p>}
     {saveError && <p className="ng-error" role="alert">{saveError}</p>}
     <div className="ng-competition__status" role="status" aria-live="polite">{message}</div>

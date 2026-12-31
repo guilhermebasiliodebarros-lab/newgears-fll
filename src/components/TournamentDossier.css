@@ -1,0 +1,51 @@
+.ng-dossier{min-width:0;margin-bottom:20px}
+.ng-dossier p{font-size:12px;line-height:1.65;color:var(--ng-muted);overflow-wrap:anywhere}
+.ng-dossier .ng-section-header{flex-wrap:wrap;align-items:flex-start}
+.ng-dossier .ng-section-header>div{flex:1 1 240px;min-width:0}
+.ng-dossier .ng-section-header p:not(.ng-eyebrow){margin-top:8px}
+.ng-dossier-banner,.ng-dossier-notice{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--ng-border);border-radius:13px;background:var(--ng-primary-soft);padding:16px;margin-top:15px}
+.ng-dossier-banner svg,.ng-dossier-subhead svg{flex-shrink:0;color:var(--ng-primary)}
+.ng-dossier-banner strong{font-size:16px}.ng-dossier-banner p{margin-top:5px}
+.ng-dossier-notice{background:var(--ng-field);border-left:3px solid var(--ng-warning)}
+.ng-dossier-notice svg{flex-shrink:0;color:var(--ng-warning)}
+.ng-dossier-notice .ng-button{margin-top:8px}
+.ng-dossier-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.ng-dossier-metrics article{background:var(--ng-field);padding:14px;border:1px solid var(--ng-border);border-radius:12px;min-width:0}
+.ng-dossier-metrics span{display:block;color:var(--ng-muted);font-size:11px;line-height:1.6}
+.ng-dossier-metrics strong{display:block;font-size:26px;font-weight:650;margin-top:8px;overflow-wrap:anywhere}
+.ng-dossier-card{min-width:0;border:1px solid var(--ng-border);border-radius:13px;background:var(--ng-surface-raised);padding:16px;margin-top:14px}
+.ng-dossier-card p{margin-top:8px}
+.ng-dossier-subhead{display:flex;align-items:center;gap:8px;min-width:0}
+.ng-dossier-subhead h4{font-size:15px;font-weight:680}
+.ng-dossier-gaps{list-style:disc;margin:10px 0 0 19px;color:var(--ng-muted);font-size:12px;line-height:1.7}
+.ng-dossier-gaps li+li{margin-top:6px}
+.ng-dossier-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ng-dossier-record{padding:14px 0;border-top:1px solid var(--ng-border);margin-top:11px}
+.ng-dossier-record:last-child{padding-bottom:0}
+.ng-dossier-record-title{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.ng-dossier-record-title>div{min-width:0;flex:1 1 160px}
+.ng-dossier-record-title h4{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.ng-dossier-record-title>div>span,.ng-dossier-muted{color:var(--ng-muted);font-size:11px;line-height:1.5}
+.ng-dossier-pill{font-size:10px;padding:4px 7px;border-radius:7px;border:1px solid var(--ng-border);color:var(--ng-muted)}
+.ng-dossier-pill[data-tone=ok]{color:var(--ng-success)}.ng-dossier-pill[data-tone=warn],.ng-dossier-gap{color:var(--ng-warning)!important}
+.ng-dossier-card ul:not(.ng-dossier-gaps){list-style:disc;padding-left:15px;font-size:11px;line-height:1.7;color:var(--ng-muted);margin-top:8px}
+.ng-dossier-record dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.ng-dossier-record dl>div{min-width:0;padding:9px;border:1px solid var(--ng-border);border-radius:8px;background:var(--ng-field)}
+.ng-dossier-record dt{font-weight:650;font-size:11px;color:var(--ng-primary)}
+.ng-dossier-record dd{margin:5px 0 0;color:var(--ng-muted);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ng-dossier-record .ng-text-link,.ng-dossier-card>.ng-text-link{margin-top:10px}
+.ng-dossier-photo{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:10px}
+.ng-dossier-photo img{flex:0 1 auto;display:block;max-width:100%;max-height:260px;object-fit:contain;border-radius:10px;border:1px solid var(--ng-border)}
+.ng-dossier-photo img~p,.ng-dossier-photo .ng-dossier-check{flex-basis:100%;width:100%}
+.ng-dossier-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.ng-dossier-controls button{min-height:40px;border:1px solid var(--ng-border);border-radius:8px;padding:9px 12px;color:var(--ng-muted);font-size:12px;font-weight:600}
+.ng-dossier-controls button[aria-pressed=true]{color:var(--ng-text);background:var(--ng-primary-soft);border-color:var(--ng-primary)}
+.ng-dossier-group summary{cursor:pointer;font-size:14px;font-weight:650;line-height:1.6;overflow-wrap:anywhere}
+.ng-dossier-group summary>small{display:block;font-size:11px;color:var(--ng-muted);font-weight:400;margin-top:3px}
+.ng-dossier-group>.ng-button{margin-top:14px}
+.ng-dossier-export{border-color:var(--ng-primary)}
+.ng-dossier-export>.ng-button{margin-top:14px}
+.ng-dossier-check{display:flex;align-items:flex-start;gap:9px;font-size:12px;color:var(--ng-text);line-height:1.6;padding:11px;background:var(--ng-field);border:1px solid var(--ng-border);border-radius:8px;margin-top:10px}
+.ng-dossier-check input{flex-shrink:0;width:17px;height:17px;margin-top:2px;accent-color:var(--ng-primary)}
+@media(max-width:850px){.ng-dossier-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.ng-dossier-card{padding:13px}.ng-dossier-record dl{grid-template-columns:minmax(0,1fr)}.ng-dossier .ng-section-header>.ng-button{width:100%;justify-content:center}.ng-dossier-metrics strong{font-size:23px}.ng-dossier-record-title .ng-dossier-pill{max-width:100%}.ng-dossier-export>.ng-button{width:100%;justify-content:center}.ng-dossier-actions .ng-button{flex:1 1 100px}}

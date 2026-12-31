@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, collectionGroup, getDocs, query, where } from 'firebase/firestore';
 import { getWeeklyReportFile } from '../services/weeklyReports';
+import { isTeamMemoryEvent } from '../utils/teamMemoryEvents';
+import { isCompetitionVersionEvent, competitionVersionHistory, describeCompetitionVersion } from '../utils/competitionVersion';
 import { Archive, CalendarDays, CheckCircle2, ClipboardList, FileText, Loader2, RotateCcw, Users } from 'lucide-react';
 
 const ARCHIVED_COLLECTIONS = [
   { id: 'tasks', label: 'Tarefas', icon: ClipboardList },
   { id: 'events', label: 'Agenda', icon: CalendarDays },
+  { id: 'teamMemory', label: 'Memória técnica · passagens e versão oficial', icon: FileText },
   { id: 'finalSprintAssignments', label: 'Frentes da reta final', icon: RotateCcw },
   { id: 'finalSprintEvaluations', label: 'Avaliações', icon: CheckCircle2 },
   { id: 'finalSprintSelectionScores', label: 'Seleções de torneio', icon: Users },
@@ -53,6 +56,7 @@ const getRecordSummary = (collectionId, record) => {
   if (collectionId === 'workspaceSnapshots') return { title: record.title, detail: record.data?.title || record.data?.name || 'Retrato dos dados coletivos ao encerrar a temporada', status: 'Preservado' };
   if (collectionId === 'studentSubmissions') return { title: record.name || 'Integrante', detail: record.submission?.text || 'Sem entrega ao encerrar o ciclo', status: ({ pending: 'Pendente', approved: 'Aprovada', rejected: 'Devolvida' })[record.submission?.status] || '' };
   if (collectionId === 'tasks') return { title: record.text || 'Tarefa sem título', detail: [record.author, record.dueDate ? `Prazo ${formatArchiveDate(record.dueDate)}` : null].filter(Boolean).join(' · '), status: formatStatus(record.status || 'todo') };
+  if (collectionId === 'teamMemory') return {title:record.title,detail:record.description,status:'Preservado'};
   if (collectionId === 'events') return { title: record.title || 'Evento sem título', detail: [record.date ? formatArchiveDate(record.date) : null, record.time, record.location].filter(Boolean).join(' · '), status: formatStatus(record.status || record.type || 'confirmado') };
   if (collectionId === 'finalSprintAssignments') return { title: `${record.studentName || 'Aluno'} · ${record.frontLabel || 'Frente'}`, detail: record.commitment || record.progressNote || 'Sem atualização registrada', status: formatStatus(record.status || 'planned') };
   if (collectionId === 'finalSprintEvaluations') return { title: `${record.studentName || 'Aluno'} · ${record.type === 'weekly' ? record.weekLabel || 'Avaliação semanal' : record.type === 'presentation' ? 'Apresentação' : 'Relatório'}`, detail: record.improvement || record.strengths || 'Avaliação registrada', status: record.total === undefined ? 'Concluída' : `Nota ${record.total}` };
@@ -74,14 +78,23 @@ export default function SeasonHistoryView({ db, seasons = [], reports = [], repo
   useEffect(() => {
     if (!db || !selectedSeason?.id) return undefined;
     let active = true;
-    Promise.all(ARCHIVED_COLLECTIONS.map(async ({ id }) => {
+    Promise.all(ARCHIVED_COLLECTIONS.filter(item=>item.id!=='teamMemory').map(async ({ id }) => {
       const source = id === 'workspaceSnapshots' ? collection(db, 'teamSeasons', selectedSeason.id, 'workspace') : id === 'studentSubmissions' ? collection(db, 'teamSeasons', selectedSeason.id, 'students') : id === 'logbook' ? collectionGroup(db, 'logbook') : query(collection(db, id), where('seasonId', '==', selectedSeason.id));
       const snapshot = await getDocs(source);
       const records = snapshot.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id })).filter((record) => (record.seasonId || 'legacy') === selectedSeason.id);
       records.sort((left, right) => String(getRecordDate(right)).localeCompare(String(getRecordDate(left))));
       return [id, records];
     })).then((entries) => {
-      if (active) setArchive({ seasonId: selectedSeason.id, ready: true, records: Object.fromEntries(entries) });
+      if (active) {
+        const records=Object.fromEntries(entries);
+        records.teamMemory=(records.events||[]).filter(isTeamMemoryEvent).map(row=>{
+          const version=isCompetitionVersionEvent(row)?competitionVersionHistory([row],selectedSeason.id)[0]:null;
+          return version?{...row,description:describeCompetitionVersion(version)}:row;
+        });
+        records.events=(records.events||[]).filter(row=>!isTeamMemoryEvent(row));
+        records.workspaceSnapshots=(records.workspaceSnapshots||[]).filter(row=>row.id!=='official-competition-version');
+        setArchive({ seasonId: selectedSeason.id, ready: true, records });
+      }
     }).catch((loadError) => {
       console.error('Falha ao abrir o histórico da temporada:', loadError);
       if (active) setArchive({ seasonId: selectedSeason.id, ready: true, error: 'Não foi possível carregar os registros arquivados. Confira a conexão e tente novamente.' });

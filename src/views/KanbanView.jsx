@@ -11,6 +11,7 @@ import { normalizeKanbanTasks } from '../utils/workspaceRecords';
 import DraftForm from '../components/DraftForm';
 import TaskDetailsEditor from '../components/TaskDetailsEditor';
 import WorkloadPanel from '../components/WorkloadPanel';
+import TaskDependencyPanel from '../components/TaskDependencyPanel';
 import { getAgendaDayOffset } from '../utils/agenda';
 import { showDay } from '../utils/seasonManagement';
 
@@ -89,7 +90,7 @@ function TaskCardDetails({ task, blocked, students, tasks, criteriaEnabled, task
 
 export default function KanbanView({
   initialAttention = 'all', initialTaskId = '',
-  user, seasonId = 'legacy', onSaveCapacity, initialShowWorkload = false, criteriaEnabled = false, taskStore,
+  user, seasonId = 'legacy', onSaveCapacity, initialShowWorkload = false, tasksReady = true, criteriaEnabled = false, taskStore,
   focusRequest = 0,
   onFocusRequestHandled,
   assignTaskToStudent,
@@ -146,6 +147,7 @@ export default function KanbanView({
       const [showAllDone, setShowAllDone] = useState(false);
       const [editingTaskId, setEditingTaskId] = useState(null);
       const [showWorkload, setShowWorkload] = useState(initialShowWorkload);
+      const [showDependencies, setShowDependencies] = useState(false);
       const [creationState, setCreationState] = useState({ saving: false, error: '' });
       const [draggedOverCol, setDraggedOverCol] = useState(null);
       const [kanbanTaskDraft, setKanbanTaskDraft] = useState(() =>
@@ -702,6 +704,7 @@ export default function KanbanView({
                       <h2 className="text-2xl md:text-3xl font-black text-white mt-2 leading-tight">{criteriaEnabled ? 'Kanban da equipe' : 'Busca e leitura rapida do kanban'}</h2>
                       {criteriaEnabled && <button type="button" className="ng-button ng-button--primary mt-4" onClick={() => taskComposer.current?.focus()}>Nova tarefa</button>}
                       {isAdmin && <div className="mt-4"><button type="button" aria-expanded={showWorkload} onClick={() => setShowWorkload((value) => !value)} className="ng-button min-h-11">{showWorkload ? "Recolher carga de trabalho" : "Ver carga de trabalho da equipe"}</button>{showWorkload && <div className="mt-4"><WorkloadPanel students={students} tasks={tasks} today={localTodayStr} onSaveCapacity={onSaveCapacity} onOpenTask={(id) => { setAttention("linked"); setSelectedTaskId(id); setShowWorkload(false); }} /></div>}</div>}
+                      {isAdmin && user?.type === 'admin' && <div className="mt-3"><button type="button" aria-expanded={showDependencies} onClick={() => setShowDependencies(value => !value)} className="ng-button min-h-11">{showDependencies ? 'Recolher dependências e gargalos' : 'Ver dependências e gargalos do Kanban'}</button>{showDependencies && <TaskDependencyPanel tasks={tasks} students={students} seasonId={seasonId} today={localTodayStr} ready={tasksReady} onOpenTask={id => { setSearchTerm(''); setOnlyBlocked(false); setAttention('linked'); setSelectedTaskId(id); setShowDependencies(false); }} onOpenBlock={onOpenBlock} />}</div>}
                       <label className="mt-4 block text-sm text-slate-300">Mostrar tarefas<select aria-label="Filtrar tarefas por pendência" value={attention} onChange={(event) => setAttention(event.target.value)} className="ml-2 min-h-11 rounded-xl border border-white/15 bg-[#101520] p-2 text-white"><option value="all">Todas</option>{selectedTaskId && <option value="linked">Tarefa vinculada ao registro</option>}<option value="blocked">Bloqueadas</option><option value="urgent">Vencidas ou para hoje</option><option value="review">Aguardando revisão</option>{!isAdmin && <option value="mine">Minhas tarefas abertas</option>}</select></label>
                       <label className="mt-4 flex min-h-11 items-center gap-2 text-sm text-amber-100"><input type="checkbox" checked={onlyBlocked} onChange={(event) => setOnlyBlocked(event.target.checked)} />Somente bloqueadas ({tasks.filter((task) => task.block && !task.block.resolvedAt && task.status !== 'done').length})</label>
                       <p className="text-sm text-gray-300 mt-3 max-w-3xl">{boardMessage}</p>

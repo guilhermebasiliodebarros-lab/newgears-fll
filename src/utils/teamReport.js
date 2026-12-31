@@ -2,6 +2,8 @@ import { backupValue } from "./backup.js";
 import { ATTENDANCE_LABELS, sessionEntries } from "./teamProcesses.js";
 import { getPresentationEvaluationCriteria } from "./finalSprintEvaluations.js";
 import { isRetiredBadge } from "./studentBadges.js";
+import { isTeamMemoryEvent } from "./teamMemoryEvents.js";
+import { isCompetitionVersionEvent, competitionVersionHistory, describeCompetitionVersion } from "./competitionVersion.js";
 
 const STATUS = {
   todo: "A fazer",
@@ -522,6 +524,7 @@ export function buildTeamReport({
             (name === "logbook"
               ? item.parts.at(-2) === "logbook"
               : item.parts.length === 2 && item.parts[0] === name) &&
+            (name !== "events" || !isTeamMemoryEvent(item.data)) &&
             (item.data.seasonId ||
               (name === "weeklyReports" ? "legacy" : activeSeasonId)) ===
               seasonId,
@@ -587,6 +590,13 @@ export function buildTeamReport({
         }),
       );
     }
+    add(
+      `Memória técnica · ${seasonName(seasonId)}`,
+      records.filter(item=>item.parts.length===2&&item.parts[0]==="events"&&item.data.seasonId===seasonId&&isTeamMemoryEvent(item.data)).map(item=>{
+        const version=isCompetitionVersionEvent(item.data)?competitionVersionHistory([item.data],seasonId)[0]:null;
+        return {title:item.data.title||"Registro técnico",fields:[["Conteúdo",version?describeCompetitionVersion(version):item.data.description||""],["Data",item.data.date||""]]};
+      })
+    );
     const submissions = records.filter(
       (item) =>
         item.parts[0] === "teamSeasons" &&
@@ -612,7 +622,7 @@ export function buildTeamReport({
         item.parts[0] === "teamSeasons" &&
         item.parts[1] === seasonId &&
         item.parts[2] === "workspace" &&
-        item.parts[3] !== "project",
+        item.parts[3] !== "project" && item.parts[3] !== "official-competition-version",
     );
     add(
       `Metas e rubricas preservadas · ${seasonName(seasonId)}`,

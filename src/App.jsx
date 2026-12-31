@@ -6,6 +6,8 @@ import { requestStudentEnrollment } from './services/studentEnrollment';
 import { subscribeStudentTasks } from './services/secureStudentTasks';
 import { subscribeStudentAgenda,syncStudentAgenda } from './services/secureStudentAgenda';
 import { isHandoffEvent } from './utils/rotationHandoff';
+import { isCompetitionVersionEvent, currentCompetitionVersion } from './utils/competitionVersion';
+import { isTeamMemoryEvent } from './utils/teamMemoryEvents';
 import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, setDoc, collectionGroup, orderBy, limit, writeBatch, runTransaction } from "firebase/firestore";
@@ -1163,6 +1165,11 @@ function App() {
   const [logbookReadySeason, setLogbookReadySeason] = useState('');
   const [events, setEvents] = useState([]);
   const [handoffEvents, setHandoffEvents] = useState([]);
+  const [competitionVersionEvents, setCompetitionVersionEvents] = useState([]);
+  const [eventsReadySeason,setEventsReadySeason]=useState('');
+  const [studentProjectionReady,setStudentProjectionReady]=useState(false);
+  const [robotsReadySeason,setRobotsReadySeason]=useState('');
+  const [attachmentsReadySeason,setAttachmentsReadySeason]=useState('');
   const [activityLogs, setActivityLogs] = useState([]);
   const [adminProfile, setAdminProfile] = useState({ name: 'Tecnico', avatarImage: null, specialty: '' });
   const [isCropping, setIsCropping] = useState(false);
@@ -2491,6 +2498,7 @@ function App() {
     const unsubWorkspaceSeason = onSnapshot(doc(db, "settings", "workspace_season"), (docSnap) => {
         const seasonData = docSnap.exists() ? docSnap.data() : {};
         setManagementProfile(activeManagementProfile(seasonData));
+        setStudentProjectionReady(seasonData.studentProjectionVersion===1&&!seasonData.transitionLock);
         const season = seasonData.activeSeason || 'final';
         setPlanningConfig(seasonData.planningConfig || null);
         setSeasonTransitionLock(seasonData.transitionLock || null);
@@ -2533,6 +2541,7 @@ function App() {
   }, [currentUser?.type, isAdmin]);
 
   useEffect(() => {
+    setEventsReadySeason('');
     if (!db || (FIREBASE_AUTH_ENABLED && !currentUser?.type) || isPublicMode || isPublicTvMode) return undefined;
     setTasksReadySeason('');setAttendanceReadySeason('');
     const listenToSeasonCollection = (collectionName, setter, normalize = (record) => record) => {
@@ -2560,14 +2569,22 @@ function App() {
         onError:error=>reportClientIssue(error,{area:'student-task-scope'}),
       }) : () => {})
       : listenToSeasonCollection('tasks', setTasks, normalizeTaskRecord);
-    const splitEvents = records => { setEvents(records.filter(event => !isHandoffEvent(event))); setHandoffEvents(records.filter(isHandoffEvent)); };
+    const splitEvents = (records, confirmed=false) => {
+      setEvents(records.filter(event => !isTeamMemoryEvent(event)));
+      setHandoffEvents(records.filter(isHandoffEvent));
+      const versionRows=records.filter(isCompetitionVersionEvent);
+      setCompetitionVersionEvents(previous=>confirmed?versionRows:[...new Map([...previous.filter(row=>row.seasonId===activeTeamSeasonId),...versionRows].map(row=>[row.id,row])).values()]);
+      setEventsReadySeason(confirmed&&seasonLifecycleReady&&activeTeamSeasonId?activeTeamSeasonId:'');
+    };
+    const eventError=(error,area)=>{setEvents([]);setHandoffEvents([]);setEventsReadySeason('');reportClientIssue(error,{area});};
     const unsubscribeEvents = studentSession
-      ? (seasonLifecycleReady && activeTeamSeasonId ? subscribeStudentAgenda({db,seasonId:activeTeamSeasonId,onData:splitEvents,onError:error=>{splitEvents([]);reportClientIssue(error,{area:'student-agenda'});}}) : () => {})
-      : onSnapshot(seasonLifecycleReady&&activeTeamSeasonId?query(collection(db,'events'),where('seasonId','==',activeTeamSeasonId)):collection(db,'events'),snapshot=>{
+      ? (seasonLifecycleReady && activeTeamSeasonId && studentProjectionReady ? subscribeStudentAgenda({db,seasonId:activeTeamSeasonId,onData:(records,meta)=>splitEvents(records,!meta.fromCache&&!meta.hasPendingWrites),onError:error=>eventError(error,'student-agenda')}) : () => {})
+      : onSnapshot(seasonLifecycleReady&&activeTeamSeasonId?query(collection(db,'events'),where('seasonId','==',activeTeamSeasonId)):collection(db,'events'),{includeMetadataChanges:true},snapshot=>{
         const records=snapshot.docs.map(item=>normalizeEventRecord({...item.data(),id:item.id}));
-        splitEvents(records);
-        if(!snapshot.metadata.fromCache&&currentUser?.type==='admin'&&activeTeamSeasonId)void syncStudentAgenda({db,seasonId:activeTeamSeasonId,events:records}).catch(error=>reportClientIssue(error,{area:'student-agenda-sync'}));
-      },error=>{splitEvents([]);reportClientIssue(error,{area:'events'});});
+        const confirmed=!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites;
+        splitEvents(records,confirmed);
+        if(confirmed&&currentUser?.type==='admin'&&activeTeamSeasonId)void syncStudentAgenda({db,seasonId:activeTeamSeasonId,events:records}).catch(error=>reportClientIssue(error,{area:'student-agenda-sync'}));
+      },error=>eventError(error,'events'));
     const unsubscribeAttendance = studentSession ? () => {} : listenToSeasonCollection('attendanceSessions', setAttendanceSessions);
     const unsubscribeRotations = studentSession ? () => {} : listenToSeasonCollection('rotationApplications', setRotationApplications);
     return () => {
@@ -2576,7 +2593,7 @@ function App() {
       unsubscribeAttendance();
       unsubscribeRotations();
     };
-  }, [seasonLifecycleReady, activeTeamSeasonId, currentUser?.uid, currentUser?.type, isPublicMode, isPublicTvMode, isTvOnlyView, showNotification]);
+  }, [seasonLifecycleReady, activeTeamSeasonId, studentProjectionReady, currentUser?.uid, currentUser?.type, isPublicMode, isPublicTvMode, isTvOnlyView, showNotification]);
 
   useEffect(() => {
     if (!db || !shouldLoadStrategyWorkspaceData || (FIREBASE_AUTH_ENABLED && !currentUser?.type)) return;
@@ -2635,16 +2652,22 @@ function App() {
   }, [shouldLoadStrategyWorkspaceData, seasonLifecycleReady, activeTeamSeasonId, currentUser?.uid, currentUser?.type, currentUser?.studentId, currentUser?.data?.id, isPublicMode, isPublicTvMode, isTvOnlyView, showNotification]);
 
   useEffect(() => {
+    setRobotsReadySeason('');setAttachmentsReadySeason('');
     if (!db || !shouldLoadRobotWorkspaceData || (FIREBASE_AUTH_ENABLED && !currentUser?.type)) return;
 
     const createListener = (colName, setter) => {
         const source = collection(db, colName);
         const studentId = currentUser?.studentId || currentUser?.data?.id;
         const scoped = currentUser?.type === 'student' && studentId && ['xpLossRecords', 'leaderPenaltyRequests'].includes(colName) ? query(source, where(colName === 'xpLossRecords' ? 'studentId' : 'requestedByLeaderId', '==', studentId)) : source;
-        return onSnapshot(scoped, (snapshot) => {
+        return onSnapshot(scoped, {includeMetadataChanges:['robotVersions','attachments'].includes(colName)}, (snapshot) => {
+            const ready=!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites&&seasonLifecycleReady&&activeTeamSeasonId?activeTeamSeasonId:'';
+            if(colName==='robotVersions')setRobotsReadySeason(ready);
+            if(colName==='attachments')setAttachmentsReadySeason(ready);
             const data = snapshot.docs.map(doc => normalizeWorkspaceRecord(colName, { ...doc.data(), id: doc.id }));
             setter(SEASON_COLLECTIONS.includes(colName) && seasonLifecycleReady ? data.filter((record) => !record.seasonId || record.seasonId === activeTeamSeasonId) : data);
         }, (error) => {
+            if(colName==='robotVersions')setRobotsReadySeason('');
+            if(colName==='attachments')setAttachmentsReadySeason('');
             reportClientIssue(error, { area: colName });
             console.error(`Erro critico em ${colName}:`, error);
             showNotification(`Erro de conexao: ${error.code}`, "error");
@@ -4862,7 +4885,7 @@ const handleDeleteRound = async (id) => {
   const currentWorkspaceTabs = (isAdmin ? adminWorkspaceTabs : studentWorkspaceTabs).filter((tab) => seasonTab(tab.id, managementActive) === tab.id);
   const currentWorkspaceTab = currentWorkspaceTabs.find((tab) => tab.id === (isAdmin ? adminTab : studentTab));
   const trainingScope = JSON.stringify([currentUser?.type, currentUser?.studentId || currentUser?.data?.id || currentUser?.uid || currentUser?.name, activeTeamSeasonId || 'legacy']);
-  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} generalSeason={managementActive} students={students} scoreHistory={scoreHistory} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} today={today} onOpenTask={openLinkedTask} onNavigate={navigateWorkspace} /></Suspense>;
+  const renderCompetitionWorkspace = () => <Suspense fallback={<LazyPanelFallback label="Abrindo a central de competição…" />}><CompetitionWorkspaceView key={trainingScope} scope={trainingScope} db={db} user={currentUser} seasonId={activeTeamSeasonId || 'legacy'} seasonName={activeTeamSeasonName} canManage={currentUser?.type === 'admin' && isAdmin} generalSeason={managementActive} students={students} scoreHistory={scoreHistory} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} officialVersion={currentCompetitionVersion(competitionVersionEvents,activeTeamSeasonId)} officialVersionReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} today={today} onOpenTask={openLinkedTask} onNavigate={navigateWorkspace} /></Suspense>;
   const workspaceProfileStudent = viewAsStudent || (currentUser?.type === 'student' ? currentUser.data || { name: currentUser.name } : null);
   const navigateWorkspace = (tabId, { keepAttention = false } = {}) => {
       setQuickAction('');
@@ -6539,7 +6562,7 @@ const handleFileSelect = (e) => {
           {modal.type === 'robotForm' && (
             <DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="robot" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleRobotSubmit}>
               <h3 className="text-xl font-bold mb-6 flex items-center gap-2 text-white"><GitCommit className="text-blue-500"/> {modal.data ? 'Editar versão do robô' : 'Nova versão do robô'}</h3>
-              <EngineeringVersionFields kind="robot" record={modal.data} today={today} selectedFile={selectedFile} onFileSelect={handleFileSelect} managementActive={managementActive} />
+              <EngineeringVersionFields kind="robot" record={modal.data} today={today} selectedFile={selectedFile} onFileSelect={handleFileSelect} managementActive={managementActive} officialVersion={currentCompetitionVersion(competitionVersionEvents,activeTeamSeasonId)} officialVersionReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} />
               <button className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg">Salvar Versão</button>
             </DraftForm>
           )}
@@ -6762,7 +6785,7 @@ const handleFileSelect = (e) => {
           {modal.type === 'attachmentForm' && (
               <DraftForm key={JSON.stringify([currentUser?.studentId || currentUser?.data?.id || currentUser?.name, activeTeamSeasonId, modal.type, modal.data?.id])} kind="attachment" recordId={modal.data?.id} onDiscard={() => setSelectedFile(null)} onSubmit={handleAttachmentSubmit}>
                   <h3 className="text-xl font-bold mb-6 flex items-center gap-2 text-white"><Wrench className="text-blue-500"/> {modal.data ? 'Editar' : 'Nova'} Garra / Anexo</h3>
-                  <EngineeringVersionFields kind="attachment" record={modal.data} today={today} selectedFile={selectedFile} onFileSelect={handleFileSelect} rounds={rounds} managementActive={managementActive} />
+                  <EngineeringVersionFields kind="attachment" record={modal.data} today={today} selectedFile={selectedFile} onFileSelect={handleFileSelect} rounds={rounds} managementActive={managementActive} officialVersion={currentCompetitionVersion(competitionVersionEvents,activeTeamSeasonId)} officialVersionReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} />
                   <button className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg">Salvar Garra</button>
               </DraftForm>
           )}
@@ -7524,6 +7547,7 @@ const handleFileSelect = (e) => {
 
   const kanbanViewProps = {
       user: currentUser, seasonId: activeTeamSeasonId || "legacy", criteriaEnabled: managementActive, initialShowWorkload: attentionTarget.kind === "workload",
+      tasksReady: Boolean(activeTeamSeasonId && tasksReadySeason === activeTeamSeasonId),
       onSaveCapacity: (studentId, minutes, expected) => saveWeeklyCapacity({ db, user: currentUser, studentId, minutes, expected }),
       initialTaskId: attentionTarget.taskId || "",
       initialAttention: ['blocked', 'urgent', 'review', 'mine', 'linked'].includes(attentionTarget.kind) ? attentionTarget.kind : 'all',
@@ -8080,7 +8104,7 @@ const handleFileSelect = (e) => {
           {!managementActive && adminTab !== 'training' && adminTab !== 'preview_next_season' && <TrainingQuickActions technical onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("urgent")} />}
           {adminTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {adminTab === 'competition' && renderCompetitionWorkspace()}
-          {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringEvidenceArchive robotVersions={robotVersions} attachments={attachments} seasonId={activeTeamSeasonId} isAdmin onOpenRobot={openRobotModal} onOpenAttachment={openAttachmentModal} onOpenRobotEdit={openRobotModal} onOpenAttachmentEdit={openAttachmentModal} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
+          {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringEvidenceArchive robotVersions={robotVersions} attachments={attachments} seasonId={activeTeamSeasonId} versionEvents={competitionVersionEvents} versionEventsReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} versionSourcesReady={Boolean(activeTeamSeasonId&&robotsReadySeason===activeTeamSeasonId&&attachmentsReadySeason===activeTeamSeasonId)} db={db} user={currentUser} isAdmin onOpenRobot={openRobotModal} onOpenAttachment={openAttachmentModal} onOpenRobotEdit={openRobotModal} onOpenAttachmentEdit={openAttachmentModal} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <EngineeringDecisions key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} robotVersions={robotVersions} attachments={attachments} />}
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <TeamInventory key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} />}
           {managementActive && isAdmin && adminTab==='guardian_portal' && currentUser?.type==='admin' && <Suspense fallback={<LazyPanelFallback label="Abrindo portal de acompanhamento…"/>}><GuardianPortalCoach db={db} user={currentUser} students={students} seasonId={activeTeamSeasonId} today={managementDate} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} sessions={attendanceSessions} attendanceReady={attendanceReadySeason===activeTeamSeasonId} startDate={managementProfile?.startDate}/></Suspense>}
@@ -8310,7 +8334,7 @@ const handleFileSelect = (e) => {
           {!managementActive && studentTab !== 'training' && <TrainingQuickActions onTest={() => { setRobotSubTab("overview"); navigateWorkspace("rounds"); setQuickAction("test"); }} onTasks={() => openAttention("mine")} onDiary={() => { navigateWorkspace("logbook"); setQuickAction("diary"); }} />}
           {studentTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {studentTab === 'competition' && renderCompetitionWorkspace()}
-          {managementActive && studentTab === 'engineering' && <EngineeringEvidenceArchive seasonId={activeTeamSeasonId} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
+          {managementActive && studentTab === 'engineering' && <EngineeringEvidenceArchive seasonId={activeTeamSeasonId} versionEvents={competitionVersionEvents} versionEventsReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
           {managementActive && studentTab === 'skills' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} student={viewAsStudent} onNavigate={navigateWorkspace}/>}
           {studentTab === 'xp' && managementActive && renderManagement('xp')}
           {studentTab === 'discipline' && managementActive && renderManagement('conduct')}

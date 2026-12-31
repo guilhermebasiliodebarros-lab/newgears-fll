@@ -1,0 +1,26 @@
+.ng-version-panel { display:grid;gap:16px;min-width:0;color:var(--ng-text); }
+.ng-version-status,.ng-version-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.ng-version-panel small,.ng-version-panel p { color:var(--ng-muted); overflow-wrap:anywhere; }
+.ng-version-config { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px; }
+.ng-version-config>div,.ng-version-form,.ng-version-history article { display:grid;gap:8px;background:var(--ng-field);border:1px solid var(--ng-border);border-radius:12px;padding:14px;min-width:0; }
+.ng-version-config span,.ng-version-config small { font-size:13px;color:var(--ng-muted); }
+.ng-version-config strong { display:block;overflow-wrap:anywhere;color:var(--ng-text); }
+.ng-version-config ul,.ng-version-picker { display:grid;gap:10px;margin:0;padding:0; }
+.ng-version-config ul { list-style:none; }
+.ng-version-config li+li { border-top:1px solid var(--ng-border);padding-top:8px; }
+.ng-version-form { gap:14px; }
+.ng-version-form h3,.ng-version-history h3 { font-size:16px;font-weight:700; }
+.ng-version-form label { display:grid;gap:4px;min-width:0; }
+.ng-version-form :is(select,input:not([type=checkbox])) { background:var(--ng-surface);border:1px solid var(--ng-border);color:var(--ng-text);padding:10px 12px;min-height:44px;border-radius:8px;width:100%;min-width:0; }
+.ng-version-picker { border:1px solid var(--ng-border);padding:12px;border-radius:10px; }
+.ng-version-picker legend { padding:0 6px;font-weight:650; }
+.ng-version-form label.ng-version-check { display:flex;align-items:flex-start;gap:10px; }
+.ng-version-check input[type=checkbox] { margin-top:4px;flex:none; }
+.ng-version-check span { min-width:0;overflow-wrap:anywhere; }
+.ng-version-check small { display:block; }
+.ng-version-warning { display:flex;align-items:flex-start;gap:9px;background:var(--ng-field);border:1px solid var(--ng-warning);border-radius:10px;padding:12px;color:var(--ng-text); }
+.ng-version-warning svg { flex:none;color:var(--ng-warning); }
+.ng-version-history { min-width:0; }
+.ng-version-history summary { cursor:pointer;font-weight:650;padding-block:8px; }
+.ng-version-history article { margin-top:12px; }
+.ng-version-panel :is(button,input,select,summary):focus-visible { outline:2px solid var(--ng-focus);outline-offset:2px; }

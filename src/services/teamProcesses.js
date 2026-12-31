@@ -2,6 +2,7 @@ import { collection, collectionGroup, doc, getDocs, runTransaction, writeBatch }
 import { attendanceContribution, isActiveStudent, sessionEntries, SEASON_COLLECTIONS, defaultPlanning, validDate, ATTENDANCE_LABELS } from '../utils/teamProcesses.js';
 import { activeManagementProfile, nextManagementProfile } from '../utils/seasonManagement.js';
 import { DEFAULT_PROJECT_SUMMARY, PROJECT_MAIN_DOC_ID } from '../utils/projectSummary.js';
+import { isTeamMemoryEvent } from '../utils/teamMemoryEvents.js';
 const firestoreAdapter = { collection, collectionGroup, doc, getDocs, runTransaction, writeBatch };
 
 export async function assertActiveSeason(transaction, db, seasonId, store = firestoreAdapter) {
@@ -107,12 +108,14 @@ export async function transitionSeason({ db, seasonId, options, actor, weeklySta
   const records = snapshots.flatMap((snapshot) => snapshot.docs.filter(belongs));
   const counts = Object.fromEntries(collections.map((name, index) => [name, snapshots[index].docs.filter(belongs).length]));
   counts.weeklyReports = reportCount;
+  counts.teamMemory = records.filter(item=>item.ref.parent.id==='events'&&isTeamMemoryEvent(item.data())).length;
+  counts.events = (counts.events||0)-counts.teamMemory;
   for (let offset = 0; offset < records.length; offset += 400) {
     const batch = writeBatch(db);
     records.slice(offset, offset + 400).forEach((item) => batch.update(item.ref, { seasonId }));
     await batch.commit();
   }
-  const copies = records.filter((item) => (item.ref.parent.id === 'tasks' && lock.options.carryTasks && item.data().status !== 'done') || (item.ref.parent.id === 'events' && lock.options.carryEvents && !['concluido', 'concluida', 'concluído', 'done', 'cancelado', 'complete'].includes(item.data().status)));
+  const copies = records.filter((item) => (item.ref.parent.id === 'tasks' && lock.options.carryTasks && item.data().status !== 'done') || (item.ref.parent.id === 'events' && lock.options.carryEvents && !isTeamMemoryEvent(item.data()) && !['concluido', 'concluida', 'concluído', 'done', 'cancelado', 'complete'].includes(item.data().status)));
   const copiedTasks = new Map(copies.filter((item) => item.ref.parent.id === 'tasks').map((item) => [item.id, `${lock.nextSeasonId}__${item.id}`]));
   for (let offset = 0; offset < copies.length; offset += 400) {
     const batch = writeBatch(db);

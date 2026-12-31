@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Camera, GitBranch, Wrench, CheckCircle2, ClipboardList, AlertCircle } from 'lucide-react';
 import { engineeringRecords } from '../utils/engineeringEvidence';
+import { currentCompetitionVersion, versionReferenceWarning } from '../utils/competitionVersion';
+import CompetitionVersionPanel from './CompetitionVersionPanel';
 
-export default function EngineeringEvidenceArchive({ robotVersions = [], attachments = [], seasonId, isAdmin = false, onOpenRobot, onOpenAttachment, onOpenRobotEdit, onOpenAttachmentEdit, onOpenDiary, onOpenTraining }) {
+export default function EngineeringEvidenceArchive({ robotVersions = [], attachments = [], seasonId, isAdmin = false, onOpenRobot, onOpenAttachment, onOpenRobotEdit, onOpenAttachmentEdit, onOpenDiary, onOpenTraining, versionEvents=[], versionEventsReady=false, versionSourcesReady=false, db, user, onSaveVersion, preview=false }) {
   const [filter, setFilter] = useState('all');
   const all = engineeringRecords(robotVersions, attachments, seasonId);
+  const officialVersion=currentCompetitionVersion(versionEvents,seasonId);
   const pending = all.filter(row => row.missing.length);
   const shown = all.filter(row => filter === 'all' || (filter === 'pending' ? row.missing.length : row.kind === filter));
   return <div className="space-y-5">
@@ -14,7 +17,8 @@ export default function EngineeringEvidenceArchive({ robotVersions = [], attachm
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Uma foto agora vale mais que uma reconstrução no dia do torneio. Escolha um nome para a solução, identifique sua versão, registre o teste e tire uma foto do equipamento real antes de desmontá-lo. Não recrie evidências como se fossem antigas.</p>
       <div className="mt-5 grid gap-2 sm:grid-cols-3">{['Nome + versão','Mudança + resultado','Foto real do equipamento'].map((text,i) => <div key={text} className="rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-slate-200"><span className="mr-2 font-black text-sky-300">{i+1}</span>{text}</div>)}</div>
       <div className="mt-5 flex flex-wrap gap-3">
-        {isAdmin ? <><button type="button" onClick={() => onOpenRobot?.()} className="ng-button min-h-11 flex items-center gap-2"><GitBranch size={16} /> Nova versão de robô</button><button type="button" onClick={() => onOpenAttachment?.()} className="ng-button min-h-11 flex items-center gap-2"><Wrench size={16} /> Nova versão de garra</button></> : <button type="button" onClick={onOpenDiary} className="ng-button min-h-11 flex items-center gap-2"><ClipboardList size={16}/> Registrar no meu Diário</button>}
+        <CompetitionVersionPanel key={seasonId} {...{seasonId,db,user,preview}} events={versionEvents} robots={isAdmin?robotVersions:[]} attachments={isAdmin?attachments:[]} canManage={isAdmin} eventsReady={preview||versionEventsReady} sourcesReady={preview||versionSourcesReady} onSave={onSaveVersion}/>
+    {isAdmin ? <><button type="button" onClick={() => onOpenRobot?.()} className="ng-button min-h-11 flex items-center gap-2"><GitBranch size={16} /> Nova versão de robô</button><button type="button" onClick={() => onOpenAttachment?.()} className="ng-button min-h-11 flex items-center gap-2"><Wrench size={16} /> Nova versão de garra</button></> : <button type="button" onClick={onOpenDiary} className="ng-button min-h-11 flex items-center gap-2"><ClipboardList size={16}/> Registrar no meu Diário</button>}
         {!isAdmin && onOpenTraining && <button type="button" onClick={onOpenTraining} className="ng-button min-h-11 flex items-center gap-2"><Camera size={16}/> Registrar foto na Central de treino</button>}
       </div>
     </section>
@@ -30,6 +34,7 @@ export default function EngineeringEvidenceArchive({ robotVersions = [], attachm
         <div className="space-y-3">{shown.map(item => <article key={item.kind+':'+item.id} className="grid gap-3 rounded-xl border border-white/10 bg-black/20 p-3 sm:grid-cols-[96px,minmax(0,1fr),auto] sm:items-start">
           {(!item.missing.includes('foto')) ? <img src={item.image} alt={`Foto de ${item.name || item.version}`} className="max-h-36 h-24 w-24 rounded-xl object-cover" loading="lazy" /> : <div className="flex h-24 w-24 flex-col items-center justify-center rounded-xl border border-dashed border-amber-400/30 text-amber-200"><Camera size={22}/><span className="mt-1 text-xs">Sem foto</span></div>}
           <div className="min-w-0 break-words"><p className="text-xs text-slate-400">{item.kind==='robot' ? 'Robô' : 'Garra'} · {item.date || 'sem data'} · {item.version || 'sem versão'}</p><h4 className="mt-1 text-lg font-bold text-white">{item.name || 'Sem nome'}</h4><p className="mt-1 text-sm text-slate-300 whitespace-pre-wrap">{item.changes}</p>{item.testResult && <p className="mt-2 text-sm text-slate-200 whitespace-pre-wrap"><strong>Teste:</strong> {item.testResult}</p>}
+          {(preview||versionEventsReady&&versionSourcesReady)&&officialVersion?.action==='freeze'&&<p className="mt-2 text-sm"><span className={'ng-badge'+(versionReferenceWarning(item,officialVersion,item.kind)==='Versão oficial'?'':' ng-badge--warning')}>{versionReferenceWarning(item,officialVersion,item.kind)}</span></p>}
           {item.missing.length ? <p className="mt-2 flex gap-2 text-sm text-amber-200"><AlertCircle size={15} className="shrink-0 mt-0.5"/> Falta: {item.missing.join(', ')}.</p> : <p className="mt-2 flex items-center gap-2 text-xs text-emerald-200"><CheckCircle2 size={15}/> Registro completo</p>}</div>
           <button type="button" className="ng-button min-h-11" onClick={() => (item.kind==='robot' ? onOpenRobotEdit : onOpenAttachmentEdit)?.(item)}>{item.missing.length ? 'Completar registro' : 'Revisar registro'}</button>
         </article>)}</div>

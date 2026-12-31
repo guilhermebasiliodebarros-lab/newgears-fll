@@ -5,9 +5,10 @@ import { evidencePhoto } from '../utils/engineeringEvidence';
 const inputClass = 'mt-1 w-full bg-black/50 border border-white/20 rounded-lg p-3 text-white focus:border-blue-500 outline-none';
 const labelClass = 'block text-xs text-gray-300 font-semibold';
 
-export default function EngineeringVersionFields({ record, kind, today, rounds=[], managementActive, selectedFile, onFileSelect }) {
+export default function EngineeringVersionFields({ record, kind, today, rounds=[], managementActive, selectedFile, onFileSelect, officialVersion, officialVersionReady=false }) {
   const robot = kind === 'robot';
   return <div className="space-y-4 mb-6">
+    {officialVersion?.action==='freeze'&&<p className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-3 text-sm text-amber-100" role="note"><strong>{officialVersionReady?'Configuração oficial congelada.':'Último registro conhecido: configuração congelada (confirmação pendente).'}</strong> Esta alteração não substitui a versão oficial. Registre a mudança como nova versão, preserve o histórico e confirme a configuração após reabrir no painel da Oficina. Faça correções necessárias de segurança sem esperar pelo sistema.</p>}
     <p className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm text-sky-100">Se a solução mudou, crie uma nova versão com o mesmo nome. Identifique a peça real antes de fotografar. Registre o teste de hoje; se ele ainda não ocorreu, deixe uma pendência para retomar.</p>
     <label className={labelClass}>Nome {robot ? 'do robô' : 'da garra'} <input name="name" defaultValue={record?.name || ''} required maxLength={100} className={inputClass} placeholder={robot ? 'Ex.: Atlas' : 'Ex.: Garra Colibri'} /></label>
     <div className="grid gap-3 sm:grid-cols-2">

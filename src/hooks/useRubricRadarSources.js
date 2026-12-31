@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { collection, collectionGroup, doc, getDocFromServer, getDocsFromServer, query, where, limit } from 'firebase/firestore';
 import { buildRadarSource } from '../utils/rubricRadar';
+import { buildDossierSource } from '../utils/tournamentDossier';
 const STEP=40, MAX_CAP=200;
 const definitions = [
  ['robot','robotVersions'], ['attachment','attachments'], ['test','score_history'], ['diary','logbook',true],
  ['document','weeklyReports'], ['prototype','prototypeIterations'], ['code','codeSnippets'], ['training','trainingAssessments'], ['decision','engineering-decisions'],
 ];
-export default function useRubricRadarSources({db,seasonId,user,enabled}) {
+export default function useRubricRadarSources({db,seasonId,user,enabled,forDossier=false}) {
  const [result,setResult]=useState(null),[attempt,setAttempt]=useState(0),[cap,setCap]=useState(STEP);
- const scope=JSON.stringify([seasonId,user?.uid,user?.type,attempt,cap]);
+ const scope=JSON.stringify([seasonId,user?.uid,user?.type,attempt,cap,forDossier]);
  const active=!!(db&&seasonId&&user?.type==='admin'&&enabled);
  useEffect(()=>{
   if(!active)return;
   let live=true;
+  const project=forDossier?buildDossierSource:buildRadarSource;
   Promise.all(definitions.map(async ([kind,name,group])=>{
    try {
     if(kind==='decision'){
@@ -20,7 +22,7 @@ export default function useRubricRadarSources({db,seasonId,user,enabled}) {
      const raw=record.data();
      if(raw&&raw.seasonId!==seasonId)return {kind,error:true,sources:[]};
      const entries=Array.isArray(raw?.entries)?raw.entries:[];
-     return {kind,sources:entries.slice(0,cap).map(item=>buildRadarSource(kind,{...item,seasonId,path:record.ref.path+'/'+item.id},seasonId)).filter(Boolean),truncated:entries.length>cap};
+     return {kind,sources:entries.slice(0,cap).map(item=>project(kind,{...item,seasonId,path:record.ref.path+'/'+item.id},seasonId)).filter(Boolean),truncated:entries.length>cap};
     }
     const source=kind==='training'?collection(db,'seasonManagement',seasonId,name):group?collectionGroup(db,name):collection(db,name);
     const q=kind==='training'?query(source,limit(cap+1)):query(source,where('seasonId','==',seasonId),limit(cap+1));
@@ -41,15 +43,19 @@ export default function useRubricRadarSources({db,seasonId,user,enabled}) {
     const docs=fallback?.docs||snapshot.docs.slice(0,cap);
     const sources=docs.flatMap(doc=>{
      const raw={...doc.data(),id:doc.id,path:doc.ref.path};
-     if(kind==='training')return ['first','second'].flatMap(block=>
-      raw.evidence?.[block]?[buildRadarSource(kind,{...raw.evidence[block],id:doc.id,path:doc.ref.path+'/'+block,seasonId,date:raw.date},seasonId)]:[]);
-     return [buildRadarSource(kind,raw,seasonId)];
+     if(kind==='training'){
+      const blocks=forDossier?['first','second','result']:['first','second'];
+      const sources=blocks.flatMap(block=>raw.evidence?.[block]?[project(kind,{...raw.evidence[block],id:doc.id,path:doc.ref.path+'/'+block,seasonId,date:raw.date,...(forDossier?{photoPath:doc.ref.path+'/photos/'+block}:{})},seasonId)]:[]);
+      if(forDossier&&raw.presentation)sources.push(project('presentation',{...raw,seasonId},seasonId));
+      return sources;
+     }
+     return [project(kind,raw,seasonId)];
     }).filter(Boolean);
     return {kind,sources,truncated:fallback?.truncated??snapshot.size>cap};
    }catch{return {kind,error:true,sources:[]};}
   })).then(rows=>{if(live)setResult({scope,sources:rows.flatMap(row=>row.sources),unavailable:rows.filter(row=>row.error).map(row=>row.kind),truncated:rows.filter(row=>row.truncated).map(row=>row.kind)});});
   return ()=>{live=false};
- },[db,scope,active,seasonId,cap]);
+ },[db,scope,active,seasonId,cap,forDossier]);
  const current=result?.scope===scope&&active?result:null;
- return {sources:current?.sources||[],loaded:Boolean(current),loading:active&&!current,unavailable:current?.unavailable||[],truncated:current?.truncated||[],limit:cap,canLoadMore:cap<MAX_CAP,loadMore:()=>setCap(value=>Math.min(MAX_CAP,value+STEP)),refresh:()=>setAttempt(value=>value+1)};
+ return {sources:current?.sources||[],...(forDossier?{dossierSources:current?.sources||[]}:{ }),loaded:Boolean(current),loading:active&&!current,unavailable:current?.unavailable||[],truncated:current?.truncated||[],limit:cap,canLoadMore:cap<MAX_CAP,loadMore:()=>setCap(value=>Math.min(MAX_CAP,value+STEP)),refresh:()=>setAttempt(value=>value+1)};
 }

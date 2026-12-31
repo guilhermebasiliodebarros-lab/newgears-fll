@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import {versionReference,nextCompetitionVersion,competitionVersionEvent,competitionVersionHistory,currentCompetitionVersion,versionReferenceWarning,missingOfficialReferences} from '../src/utils/competitionVersion.js';
+import {isTeamMemoryEvent} from '../src/utils/teamMemoryEvents.js';
+import {saveOfficialCompetitionVersion} from '../src/services/competitionVersion.js';
+
+export async function runCompetitionVersionTests(){
+ const seasonId='mock-cycle',date='2027-02-17',now=()=>new Date(date+'T12:00:00Z');
+ const robot={id:'r',seasonId,name:'Robô teste',version:'V2',date,changes:'Base reforçada',testResult:'4 de 5',image:'data:image/png;base64,abcd'};
+ const gripper={...robot,id:'g',name:'Garra teste',version:'V1'};
+ const selectedRobot=versionReference(robot,seasonId),selectedGrippers=[versionReference(gripper,seasonId)];
+ const base={expectedRevision:0,action:'freeze',selectedRobot,selectedGrippers,reason:'Versões revisadas',confirmed:true,allowPending:false,seasonId,robots:[robot],attachments:[gripper],now:now()};
+ const frozen=nextCompetitionVersion(base);
+ assert.equal(frozen.action,'freeze');assert.equal(frozen.revision,1);
+ assert.throws(()=>nextCompetitionVersion({...base,confirmed:false}));
+ assert.throws(()=>nextCompetitionVersion({...base,robots:[{...robot,seasonId:'past'}]}));
+ assert.throws(()=>nextCompetitionVersion({...base,robots:[{...robot,version:'V3'}]}),/mudou/);
+ assert.throws(()=>nextCompetitionVersion({...base,robots:[]}));
+ assert.throws(()=>nextCompetitionVersion({...base,selectedGrippers:[...selectedGrippers,...selectedGrippers]}));
+ const pending={...robot,testResult:'',image:null};
+ assert.deepEqual(versionReference(pending,seasonId),versionReference({...pending,image:''},seasonId));
+ assert.throws(()=>nextCompetitionVersion({...base,robots:[pending],selectedRobot:versionReference(pending,seasonId)}),/pendências/);
+ assert.equal(nextCompetitionVersion({...base,robots:[pending],selectedRobot:versionReference(pending,seasonId),allowPending:true}).robot.complete,false);
+ assert.throws(()=>nextCompetitionVersion({...base,expectedRevision:1,previous:frozen}),/Reabra/);
+ assert.throws(()=>nextCompetitionVersion({...base,expectedRevision:1,previous:frozen,action:'reopen',reason:''}));
+ const reopened=nextCompetitionVersion({...base,expectedRevision:1,previous:frozen,action:'reopen',reason:'Ajuste após teste'});
+ assert.deepEqual(reopened.robot,frozen.robot);assert.equal(reopened.revision,2);assert.equal(reopened.action,'reopen');
+ const event=competitionVersionEvent(frozen,seasonId);assert.equal(event.status,'concluido');assert.equal(event.author,'Equipe');assert(isTeamMemoryEvent(event));assert(!isTeamMemoryEvent({type:'Treino'}));
+ assert.equal(currentCompetitionVersion([event,competitionVersionEvent(reopened,seasonId)],seasonId).action,'reopen');
+ assert.equal(competitionVersionHistory([event,{...event,seasonId:'past'}],seasonId).length,1);
+ assert.equal(versionReferenceWarning(robot,frozen,'robot'),'Versão oficial');
+ assert.match(versionReferenceWarning({...robot,testResult:'Outro resultado'},frozen,'robot'),/alterada/);
+ assert.match(versionReferenceWarning({...robot,id:'r3'},frozen,'robot'),/diferente/);
+ assert.equal(missingOfficialReferences(frozen,[],[gripper]).length,1);
+ const cycle={activeSeasonId:seasonId,studentProjectionVersion:1};
+ const docs=new Map([['settings/workspace_season',cycle],['robotVersions/r',robot],['attachments/g',gripper]]);
+ const store={doc:(_db,...path)=>path.join('/'),runTransaction:async(_db,fn)=>{
+   const writes=[];const out=await fn({get:async path=>({data:()=>docs.get(path)}),set:(path,data)=>writes.push([path,data])});writes.forEach(([k,v])=>docs.set(k,v));return out;
+ }};
+ const input={...base,db:{},user:{type:'admin'},store,now,mutationId:'mock-freeze'};
+ await assert.rejects(saveOfficialCompetitionVersion({...input,user:{type:'student'}}),/Somente o técnico/);
+ const official=await saveOfficialCompetitionVersion(input);
+ assert.deepEqual(official,frozen);
+ const prefix='version-'+seasonId+'-0000000';
+ assert.deepEqual(docs.get('events/'+prefix+'1'),event);
+ assert.deepEqual(docs.get('studentAgenda/'+seasonId+'/events/'+prefix+'1'),{...event,active:true});
+ assert.deepEqual(await saveOfficialCompetitionVersion(input),frozen);
+ await assert.rejects(saveOfficialCompetitionVersion({...input,mutationId:'another'}),/mudou/);
+ await assert.rejects(saveOfficialCompetitionVersion({...input,seasonId:'past'}),/temporada mudou/);
+ await assert.rejects(saveOfficialCompetitionVersion({...input,reason:'different'}),/outros dados/);
+ const savedReopen=await saveOfficialCompetitionVersion({...input,expectedRevision:1,action:'reopen',reason:'Ajuste após teste',mutationId:'mock-reopen'});
+ assert.deepEqual(savedReopen,reopened);
+ assert.ok(docs.has('events/'+prefix+'1'));assert.ok(docs.has('events/'+prefix+'2'));
+ docs.set('settings/workspace_season',{...cycle,transitionLock:true});
+ await assert.rejects(saveOfficialCompetitionVersion({...input,expectedRevision:2,mutationId:'freeze-two'}),/encerrada/);
+}

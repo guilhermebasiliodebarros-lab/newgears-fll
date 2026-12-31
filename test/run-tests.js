@@ -1,3 +1,5 @@
+import {runTaskDependencyTests} from './taskDependencies.test.js';
+import { runCompetitionVersionTests } from './competitionVersion.test.js';
 import { runRotationHandoffTests } from './rotationHandoff.test.js';
 import {runGuardianCapabilityTests} from './guardianCapability.test.js';
 import { runGuardianPortalTests } from './guardianPortal.test.js';
@@ -62,6 +64,8 @@ import { runTeamSkillsTests } from './teamSkills.test.js';
 import { runSeasonRhythmTests } from './seasonRhythm.test.js';
 
 const suites = [
+  { name: 'taskDependencies', run: runTaskDependencyTests },
+  { name: 'competitionVersionFreeze', run: runCompetitionVersionTests },
   { name: 'rotationHandoff', run: runRotationHandoffTests },
   { name: 'guardianCapability', run: runGuardianCapabilityTests },
   {name:'guardianPortal',run:runGuardianPortalTests},

@@ -1,3 +1,5 @@
+import {saveOfficialCompetitionVersion} from '../src/services/competitionVersion.js';
+import {versionReference} from '../src/utils/competitionVersion.js';
 import {publishRotationHandoff,withdrawRotationHandoff} from '../src/services/rotationHandoff.js';
 import {testGuardianCapability} from './guardian-capability-boundaries.mjs';
 import {testGuardianPortalBoundaries} from './guardian-portal-boundaries.mjs';
@@ -321,6 +323,35 @@ try{
  await assertFails(getDoc(handoffRef(b.db)));
  assert.equal((await getDoc(handoffRef(coach.db))).data().description,'');
  console.log('PASS private handoff: active students see reviewed team projection, coach-only publish/withdraw, archived/unauthenticated denied, stale sync cannot restore it');
+
+ // Version freeze uses the existing coach-only engineering workspace and
+ // curated team projection. No source images or private engineering records
+ // are included and re-opening preserves the previous immutable entry.
+ const sampleRobot={id:'official-robot',seasonId,name:'Robô fictício',version:'V2',date:today,changes:'Chassi revisado',testResult:'4 de 5',image:'data:image/png;base64,abcd'};
+ const sampleGripper={...sampleRobot,id:'official-gripper',name:'Garra fictícia'};
+ await assertSucceeds(setDoc(doc(coach.db,'robotVersions',sampleRobot.id),sampleRobot));
+ await assertSucceeds(setDoc(doc(coach.db,'attachments',sampleGripper.id),sampleGripper));
+ const freezeInput={db:coach.db,user:{...coachUser,type:'admin'},seasonId,expectedRevision:0,action:'freeze',mutationId:'mock-official-version',selectedRobot:versionReference(sampleRobot,seasonId),selectedGrippers:[versionReference(sampleGripper,seasonId)],reason:'Teste fictício revisado',confirmed:true};
+ const frozen=await assertSucceeds(saveOfficialCompetitionVersion(freezeInput));
+ assert.equal(frozen.robot.version,'V2');
+ const verId='version-'+seasonId+'-00000001';
+ const versionRef=db=>doc(db,'studentAgenda',seasonId,'events',verId);
+ const projection=(await assertSucceeds(getDoc(versionRef(b.db)))).data();
+ assert.match(projection.description,/Robô fictício/);
+ assert.equal(projection.description.includes('data:image'),false);
+ await assertFails(getDoc(doc(b.db,'events',verId)));
+ await assertFails(getDoc(doc(b.db,'robotVersions',sampleRobot.id)));
+ await assertFails(getDoc(doc(b.db,'teamSeasons',seasonId,'workspace','official-competition-version')));
+ await assertFails(updateDoc(versionRef(b.db),{description:'forged'}));
+ await assertFails(getDoc(versionRef(visitorDb)));
+ await assertFails(getDoc(versionRef(unverified.db)));
+ const reopened=await assertSucceeds(saveOfficialCompetitionVersion({...freezeInput,expectedRevision:1,action:'reopen',reason:'Ajuste óptico fictício',mutationId:'mock-reopen-version'}));
+ assert.equal(reopened.action,'reopen');
+ assert.equal((await assertSucceeds(getDoc(versionRef(b.db)))).data().description,projection.description);
+ const reopenedRef=doc(b.db,'studentAgenda',seasonId,'events','version-'+seasonId+'-00000002');
+ assert.match((await assertSucceeds(getDoc(reopenedRef))).data().description,/"action":"reopen"/);
+ console.log('PASS frozen competition version: explicit coach action, exact refs, private source denied, team projection and reopen history');
+
 
  // Revocation is enforced by the backend even when an old auth token still exists.
  await assertSucceeds(updateDoc(doc(coach.db,'students','a'),{status:'inactive'}));
