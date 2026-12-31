@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {defaultManualSections,validateManualSections,nextMemberManual,memberManualEvent,memberManualHistory,manualEventId,currentMemberManual} from '../src/utils/memberManual.js';
+import {isTeamMemoryEvent} from '../src/utils/teamMemoryEvents.js';
+import {publishMemberManual,acknowledgeMemberManual,readManualAcknowledgements} from '../src/services/memberManual.js';
+export async function runMemberManualTests(){
+ const seasonId='mock-cycle',now=()=>new Date('2027-02-17T12:00:00Z'),sections=defaultManualSections();
+ assert.deepEqual(validateManualSections(sections),sections);
+ assert.match(sections.routine,/10h40 às 11h/);assert.match(sections.routine,/11h às 11h20/);
+ assert.match(sections.support,/Não é punição ou saída automática/);
+ assert.throws(()=>validateManualSections({...sections,evidence:''}));
+ assert.throws(()=>validateManualSections({...sections,private:'x'}));
+ const options={sections,expectedRevision:0,confirmed:true,now:now()};
+ assert.throws(()=>nextMemberManual({...options,confirmed:false}));
+ const v1=nextMemberManual(options);
+ assert.throws(()=>nextMemberManual({...options,previous:v1,expectedRevision:1}),/Altere/);
+ const v2=nextMemberManual({...options,previous:v1,expectedRevision:1,sections:{...sections,commitment:sections.commitment+' Compartilhe testes.'}});
+ const event1={...memberManualEvent(v1,seasonId),id:manualEventId(seasonId,1)};
+ const event2={...memberManualEvent(v2,seasonId),id:manualEventId(seasonId,2)};
+ assert.equal(event1.status,'concluido');assert.ok(isTeamMemoryEvent(event1));
+ assert.equal(memberManualHistory([event1,event2],seasonId).length,2);
+ assert.equal(currentMemberManual([event1,event2],seasonId).revision,2);
+ assert.equal(currentMemberManual([event1], 'other'),null);
+ const cycle={activeSeasonId:seasonId,studentProjectionVersion:1};
+ const docs=new Map([['settings/workspace_season',cycle]]);
+ const snap=path=>({id:path.split('/').at(-1),data:()=>docs.get(path)});
+ const tick={toDate:now};
+ const store={doc:(_db,...path)=>path.join('/'),collection:(_db,...path)=>path.join('/'),runTransaction:async(_db,fn)=>{
+  const writes=[];const out=await fn({get:async path=>snap(path),set:(path,data)=>writes.push([path,data])});writes.forEach(([k,v])=>docs.set(k,v));return out;
+ },getDocFromServer:async ref=>snap(ref),getDocsFromServer:async ref=>({docs:[...docs.keys()].filter(path=>path.startsWith(ref+'/')).map(snap)}),serverTimestamp:()=>tick};
+ const input={db:{},store,user:{type:'admin',uid:'fake-coach'},seasonId,sections,expectedRevision:0,confirmed:true,mutationId:'ack-manual-v1',now};
+ await assert.rejects(publishMemberManual({...input,user:{type:'student'}}),/Somente o técnico/);
+ const saved=await publishMemberManual(input);
+ assert.equal(saved.revision,1);assert.equal(saved.id,event1.id);
+ assert.deepEqual(docs.get('studentAgenda/'+seasonId+'/events/'+saved.id),{...memberManualEvent(v1,seasonId),active:true});
+ assert.deepEqual(await publishMemberManual(input),saved);
+ const student={type:'student',studentId:'a',uid:'fake-a'};
+ const acknowledgeInput={db:{},store,user:student,seasonId,eventId:saved.id,confirmed:true};
+ assert.deepEqual(await readManualAcknowledgements(acknowledgeInput),[]);
+ await assert.rejects(acknowledgeMemberManual({...acknowledgeInput,confirmed:false}));
+ const receipt=await acknowledgeMemberManual(acknowledgeInput);
+ assert.deepEqual(receipt,{studentId:'a',at:now().toISOString()});
+ assert.deepEqual(await acknowledgeMemberManual(acknowledgeInput),receipt);
+ assert.deepEqual(await readManualAcknowledgements({...acknowledgeInput,user:{type:'student',studentId:'b',uid:'fake-b'}}),[]);
+ assert.equal((await readManualAcknowledgements({...acknowledgeInput,user:{type:'admin'}})).length,1);
+ const second=await publishMemberManual({...input,sections:v2.sections,expectedRevision:1,mutationId:'ack-manual-v2'});
+ assert.equal(second.revision,2);assert.deepEqual(await readManualAcknowledgements({...acknowledgeInput,eventId:second.id}),[]);
+ assert.ok(docs.has('events/'+saved.id));
+ docs.set('settings/workspace_season',{...cycle,transitionLock:true});
+ await assert.rejects(publishMemberManual({...input,expectedRevision:2,mutationId:'ack-manual-v3'}),/encerrada/);
+ await assert.rejects(acknowledgeMemberManual({...acknowledgeInput,eventId:second.id}),/encerrada/);
+ // None of these acknowledgments creates a task, diary, XP or student profile.
+ for(const key of docs.keys())assert(!/^(tasks|students|xpRecords|studentGearProfiles)\//.test(key));
+}

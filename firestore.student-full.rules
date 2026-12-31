@@ -1285,6 +1285,26 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
+    // The member manual acknowledgment is not a grade, diary or game
+    // activity. Only the selected active student may acknowledge the current
+    // coach-published version once; the coach sees the roster privately.
+    function currentPublishedManual(season,manual) {
+      let header = get(/databases/$(database)/documents/teamSeasons/$(season)/workspace/member-manual).data;
+      let projection = get(/databases/$(database)/documents/studentAgenda/$(season)/events/$(manual)).data;
+      return header.seasonId==season && header.currentEventId==manual
+        && projection.seasonId==season && projection.active==true && projection.type=='Manual do integrante';
+    }
+    match /memberManualAcknowledgements/{season}/versions/{manual}/members/{id} {
+      allow get: if coach() || (ownActiveStudent(id) && projectionStage(season));
+      allow list: if coach();
+      allow create: if ownActiveStudent(id) && projectionStage(season) && currentPublishedManual(season,manual)
+        && request.resource.data.keys().hasOnly(['seasonId','manualId','studentId','actorUid','acknowledgedAt'])
+        && request.resource.data.seasonId==season && request.resource.data.manualId==manual
+        && request.resource.data.studentId==id && request.resource.data.actorUid==request.auth.uid
+        && request.resource.data.acknowledgedAt==request.time;
+      allow update, delete: if false;
+    }
+
     match /studentStageControl/{season} {
       allow get: if coach();
       allow create, update: if coach()

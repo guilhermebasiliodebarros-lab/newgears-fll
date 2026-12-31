@@ -1,0 +1,23 @@
+.ng-member-manual {display:grid;gap:16px;color:var(--ng-text);min-width:0}
+.ng-member-status,.ng-member-actions {display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ng-member-manual p,.ng-member-status small {color:var(--ng-muted);overflow-wrap:anywhere}
+.ng-member-sections {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.ng-member-sections article,.ng-member-editor,.ng-member-readings {border:1px solid var(--ng-border);background:var(--ng-field);border-radius:14px;padding:16px;min-width:0}
+.ng-member-sections article {display:grid;grid-template-columns:auto 1fr;gap:12px;align-content:start}
+.ng-member-section-number {color:var(--ng-primary);font-weight:800}
+.ng-member-manual h3 {color:var(--ng-text);font-weight:700;font-size:1rem;margin-bottom:6px}
+.ng-member-sections p {line-height:1.6;white-space:pre-wrap}
+.ng-member-editor,.ng-member-readings {display:grid;gap:14px}
+.ng-member-editor label {display:grid;gap:6px;font-size:.9rem;font-weight:650}
+.ng-member-editor textarea {border:1px solid var(--ng-border);background:var(--ng-surface);color:var(--ng-text);border-radius:9px;padding:10px;width:100%;min-width:0;resize:vertical}
+.ng-member-manual label.ng-member-check {display:flex;gap:10px;align-items:flex-start;font-weight:500;color:var(--ng-text)}
+.ng-member-check input {flex:none;margin-top:4px}
+.ng-member-roster {list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.ng-member-roster li {display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between;border:1px solid var(--ng-border);border-radius:9px;padding:10px;overflow-wrap:anywhere}
+.ng-member-roster li span {font-size:.82rem}
+.ng-member-confirmed {display:flex;gap:10px;align-items:center}
+.ng-member-confirmed svg {flex:none;color:var(--ng-success)}
+.ng-member-history summary {cursor:pointer;font-weight:650;padding:8px}
+.ng-member-manual :is(button,textarea,input,summary):focus-visible {outline:2px solid var(--ng-focus);outline-offset:2px}
+
+.ng-member-reading-select {display:grid;gap:6px;max-width:32rem}.ng-member-reading-select select{padding:10px;border:1px solid var(--ng-border);border-radius:8px;background:var(--ng-surface);color:var(--ng-text);min-height:44px;width:100%}

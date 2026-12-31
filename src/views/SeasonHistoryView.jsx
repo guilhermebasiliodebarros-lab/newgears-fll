@@ -3,12 +3,13 @@ import { collection, collectionGroup, getDocs, query, where } from 'firebase/fir
 import { getWeeklyReportFile } from '../services/weeklyReports';
 import { isTeamMemoryEvent } from '../utils/teamMemoryEvents';
 import { isCompetitionVersionEvent, competitionVersionHistory, describeCompetitionVersion } from '../utils/competitionVersion';
+import { isMemberManualEvent,memberManualHistory,describeMemberManual } from '../utils/memberManual';
 import { Archive, CalendarDays, CheckCircle2, ClipboardList, FileText, Loader2, RotateCcw, Users } from 'lucide-react';
 
 const ARCHIVED_COLLECTIONS = [
   { id: 'tasks', label: 'Tarefas', icon: ClipboardList },
   { id: 'events', label: 'Agenda', icon: CalendarDays },
-  { id: 'teamMemory', label: 'Memória técnica · passagens e versão oficial', icon: FileText },
+  { id: 'teamMemory', label: 'Memória da equipe · passagens, versão oficial e manual', icon: FileText },
   { id: 'finalSprintAssignments', label: 'Frentes da reta final', icon: RotateCcw },
   { id: 'finalSprintEvaluations', label: 'Avaliações', icon: CheckCircle2 },
   { id: 'finalSprintSelectionScores', label: 'Seleções de torneio', icon: Users },
@@ -89,10 +90,11 @@ export default function SeasonHistoryView({ db, seasons = [], reports = [], repo
         const records=Object.fromEntries(entries);
         records.teamMemory=(records.events||[]).filter(isTeamMemoryEvent).map(row=>{
           const version=isCompetitionVersionEvent(row)?competitionVersionHistory([row],selectedSeason.id)[0]:null;
-          return version?{...row,description:describeCompetitionVersion(version)}:row;
+          const manual=isMemberManualEvent(row)?memberManualHistory([row],selectedSeason.id)[0]:null;
+          return version?{...row,description:describeCompetitionVersion(version)}:manual?{...row,description:describeMemberManual(manual)}:row;
         });
         records.events=(records.events||[]).filter(row=>!isTeamMemoryEvent(row));
-        records.workspaceSnapshots=(records.workspaceSnapshots||[]).filter(row=>row.id!=='official-competition-version');
+        records.workspaceSnapshots=(records.workspaceSnapshots||[]).filter(row=>!['official-competition-version','member-manual'].includes(row.id));
         setArchive({ seasonId: selectedSeason.id, ready: true, records });
       }
     }).catch((loadError) => {

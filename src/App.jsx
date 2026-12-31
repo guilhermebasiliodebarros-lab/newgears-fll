@@ -8,6 +8,8 @@ import { subscribeStudentAgenda,syncStudentAgenda } from './services/secureStude
 import { isHandoffEvent } from './utils/rotationHandoff';
 import { isCompetitionVersionEvent, currentCompetitionVersion } from './utils/competitionVersion';
 import { isTeamMemoryEvent } from './utils/teamMemoryEvents';
+import { isMemberManualEvent } from './utils/memberManual';
+import MemberManual from './components/MemberManual';
 import { syncSecureDirectory } from './services/secureDirectory';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, setDoc, collectionGroup, orderBy, limit, writeBatch, runTransaction } from "firebase/firestore";
@@ -1166,6 +1168,7 @@ function App() {
   const [events, setEvents] = useState([]);
   const [handoffEvents, setHandoffEvents] = useState([]);
   const [competitionVersionEvents, setCompetitionVersionEvents] = useState([]);
+  const [memberManualEvents,setMemberManualEvents]=useState([]);
   const [eventsReadySeason,setEventsReadySeason]=useState('');
   const [studentProjectionReady,setStudentProjectionReady]=useState(false);
   const [robotsReadySeason,setRobotsReadySeason]=useState('');
@@ -2573,6 +2576,8 @@ function App() {
       setEvents(records.filter(event => !isTeamMemoryEvent(event)));
       setHandoffEvents(records.filter(isHandoffEvent));
       const versionRows=records.filter(isCompetitionVersionEvent);
+      const manualRows=records.filter(isMemberManualEvent);
+      setMemberManualEvents(previous=>confirmed?manualRows:[...new Map([...previous.filter(row=>row.seasonId===activeTeamSeasonId),...manualRows].map(row=>[row.id,row])).values()]);
       setCompetitionVersionEvents(previous=>confirmed?versionRows:[...new Map([...previous.filter(row=>row.seasonId===activeTeamSeasonId),...versionRows].map(row=>[row.id,row])).values()]);
       setEventsReadySeason(confirmed&&seasonLifecycleReady&&activeTeamSeasonId?activeTeamSeasonId:'');
     };
@@ -4805,6 +4810,7 @@ const handleDeleteRound = async (id) => {
       { label: 'Agenda', onClick: () => setStudentTab('agenda'), icon: <CalendarDays size={14} />, style: 'bg-indigo-500/10 text-indigo-300 border-indigo-500/20 hover:bg-indigo-500 hover:text-white' }
   ];
 
+  const manualWorkspaceTab = {id:'member_manual',label:'Manual do integrante',icon:<BookOpen size={16}/>,description:'Combinados da equipe, rotina de treino, evidências e confirmação individual de leitura.'};
   const trainingWorkspaceTab = { id: 'training', label: 'Central de treino', icon: <Timer size={16} />, description: 'Planeje um objetivo, treine com foco e registre suas descobertas com checklist e cronômetro.' };
   const competitionWorkspaceTab = { id: 'competition', label: 'Central de competição', icon: <Trophy size={16} />, description: 'Modalidade configurável, programação do evento, checklist do pit e preparação com evidências.' };
   const engineeringWorkspaceTab = { id: 'engineering', label: 'Oficina de engenharia', icon: <ListTodo size={16} />, description: 'Histórico da temporada, versões, testes, fotos, inventário e manutenção.' };
@@ -4820,7 +4826,7 @@ const handleDeleteRound = async (id) => {
       ...(managementActive && currentUser?.type==='admin' ? [{id:'guardian_portal',label:'Família e gestão',icon:<Users size={16}/>,description:'Resumo individual e autorizações privadas por e-mail.'}] : []),
       trainingWorkspaceTab,
       competitionWorkspaceTab,
-      ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab] : []),
+      ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab, manualWorkspaceTab] : []),
       ...(managementActive && currentUser?.type==='admin' ? [{id:'weekly_summary',label:'Resumo semanal do técnico',icon:<FileText size={16}/>,description:'Entregas, evidências, impedimentos e prioridades da próxima semana.'}] : []),
       { id: 'shop', label: 'Loja New Gears', icon: <Sparkles size={16} />, description: 'Conheça o Giro e personalize seu perfil com Gears conquistados nas contribuições.', pill: 'Giro', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'students', label: 'Alunos', icon: <Users size={16} />, description: 'Cadastro, estações e acompanhamento individual da equipe.', pill: `${students.length} alunos`, badge: incompleteStudentRecords.length || null, pillTone: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200', activeClass: 'bg-emerald-400 text-black shadow-lg shadow-emerald-900/20', inactiveClass: 'text-gray-300 hover:text-emerald-200 hover:bg-emerald-500/10' },
@@ -4848,7 +4854,7 @@ const handleDeleteRound = async (id) => {
       ...(managementActive ? [conductWorkspaceTab] : []),
       trainingWorkspaceTab,
       competitionWorkspaceTab,
-      ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab] : []),
+      ...(managementActive ? [engineeringWorkspaceTab, skillsWorkspaceTab, manualWorkspaceTab] : []),
       { id: 'shop', label: 'Loja New Gears', icon: <Sparkles size={16} />, description: 'Conheça o Giro e personalize seu perfil com Gears conquistados nas contribuições.', pill: 'Giro', pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-slate-950 shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'weekly_reports', label: 'Relatórios Semanais', icon: <FileText size={16} />, description: 'Compartilhe seu relatório e consulte os registros da equipe.', badge: reportsWorkspace.unreadReports.length || null, pillTone: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100', activeClass: 'bg-cyan-300 text-black shadow-lg', inactiveClass: 'text-gray-400 hover:text-cyan-200 hover:bg-cyan-300/10' },
       { id: 'sprint', label: 'Reta final', icon: <Flag size={16} />, description: 'Escolha onde contribuir e mantenha seus próximos passos registrados.', pillTone: 'border-amber-500/20 bg-amber-500/10 text-amber-200', activeClass: 'bg-amber-400 text-black shadow-lg shadow-amber-900/20', inactiveClass: 'text-gray-400 hover:text-amber-300 hover:bg-amber-500/10' },
@@ -8109,6 +8115,7 @@ const handleFileSelect = (e) => {
           {managementActive && adminTab === 'engineering' && currentUser?.type === 'admin' && <TeamInventory key={activeTeamSeasonId} db={db} user={currentUser} seasonId={activeTeamSeasonId} />}
           {managementActive && isAdmin && adminTab==='guardian_portal' && currentUser?.type==='admin' && <Suspense fallback={<LazyPanelFallback label="Abrindo portal de acompanhamento…"/>}><GuardianPortalCoach db={db} user={currentUser} students={students} seasonId={activeTeamSeasonId} today={managementDate} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} sessions={attendanceSessions} attendanceReady={attendanceReadySeason===activeTeamSeasonId} startDate={managementProfile?.startDate}/></Suspense>}
           {managementActive && isAdmin && adminTab==='weekly_summary' && currentUser?.type==='admin' && <WeeklyCoachSummary key={activeTeamSeasonId} user={currentUser} seasonId={activeTeamSeasonId} today={managementDate} tasks={tasks} tasksReady={tasksReadySeason===activeTeamSeasonId} diary={logbookEntries} diaryReady={logbookReadySeason===activeTeamSeasonId} reports={reportsWorkspace.reports} reportsReady={reportsWorkspace.reportsServerReady} onNavigate={navigateWorkspace} />}
+          {managementActive && adminTab==='member_manual' && currentUser?.type==='admin' && <MemberManual key={activeTeamSeasonId} seasonId={activeTeamSeasonId} events={memberManualEvents} eventsReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} technical students={allStudents} db={db} user={currentUser}/>}
           {managementActive && adminTab === 'skills' && currentUser?.type === 'admin' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} students={students} onNavigate={navigateWorkspace}/>}
           <div className="mb-6" hidden={adminTab !== 'overview'}>
             {adminTab === 'overview' && managementActive && renderManagement('today')}
@@ -8335,6 +8342,7 @@ const handleFileSelect = (e) => {
           {studentTab === 'training' && <Suspense fallback={<LazyPanelFallback label="Preparando a central de treino…" />}><TrainingHubView key={trainingScope} scope={trainingScope} generalSeason={managementActive} onNavigate={navigateWorkspace} /></Suspense>}
           {studentTab === 'competition' && renderCompetitionWorkspace()}
           {managementActive && studentTab === 'engineering' && <EngineeringEvidenceArchive seasonId={activeTeamSeasonId} versionEvents={competitionVersionEvents} versionEventsReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} onOpenDiary={()=>navigateWorkspace('logbook')} onOpenTraining={()=>navigateWorkspace('overview')} />}
+          {managementActive && studentTab==='member_manual' && <MemberManual key={activeTeamSeasonId+'/'+currentUser?.uid} seasonId={activeTeamSeasonId} events={memberManualEvents} eventsReady={Boolean(activeTeamSeasonId&&eventsReadySeason===activeTeamSeasonId)} db={db} user={currentUser}/>}
           {managementActive && studentTab === 'skills' && <TeamSkills db={db} user={currentUser} seasonId={activeTeamSeasonId} student={viewAsStudent} onNavigate={navigateWorkspace}/>}
           {studentTab === 'xp' && managementActive && renderManagement('xp')}
           {studentTab === 'discipline' && managementActive && renderManagement('conduct')}

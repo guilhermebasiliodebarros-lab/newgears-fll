@@ -1,3 +1,6 @@
+import {publishMemberManual,acknowledgeMemberManual,readManualAcknowledgements} from '../src/services/memberManual.js';
+import {defaultManualSections} from '../src/utils/memberManual.js';
+import {serverTimestamp} from 'firebase/firestore';
 import {saveOfficialCompetitionVersion} from '../src/services/competitionVersion.js';
 import {versionReference} from '../src/utils/competitionVersion.js';
 import {publishRotationHandoff,withdrawRotationHandoff} from '../src/services/rotationHandoff.js';
@@ -351,6 +354,39 @@ try{
  const reopenedRef=doc(b.db,'studentAgenda',seasonId,'events','version-'+seasonId+'-00000002');
  assert.match((await assertSucceeds(getDoc(reopenedRef))).data().description,/"action":"reopen"/);
  console.log('PASS frozen competition version: explicit coach action, exact refs, private source denied, team projection and reopen history');
+
+ // Manual confirmation is immutable, individually scoped and bound to the
+ // currently published edition, without touching student performance data.
+ const manualInput={db:coach.db,user:{...coachUser,type:'admin'},seasonId,sections:defaultManualSections(),expectedRevision:0,confirmed:true,mutationId:'manual-v1'};
+ const manualOne=await assertSucceeds(publishMemberManual(manualInput));
+ assert.equal(manualOne.revision,1);
+ const manualProjection=db=>doc(db,'studentAgenda',seasonId,'events',manualOne.id);
+ await assertSucceeds(getDoc(manualProjection(a.db)));
+ await assertFails(getDoc(manualProjection(visitorDb)));
+ const ownUser={type:'student',studentId:'a',uid:a.account.uid};
+ const ownAck={db:a.db,user:ownUser,seasonId,eventId:manualOne.id,confirmed:true};
+ const receipt=await assertSucceeds(acknowledgeMemberManual(ownAck));
+ assert.equal(receipt.studentId,'a');
+ assert.ok(receipt.at);
+ assert.equal((await assertSucceeds(readManualAcknowledgements({...ownAck,db:coach.db,user:{type:'admin'}}))).length,1);
+ const ackRef=(db,edition,id)=>doc(db,'memberManualAcknowledgements',seasonId,'versions',edition,'members',id);
+ await assertFails(getDoc(ackRef(b.db,manualOne.id,'a')));
+ await assertFails(getDoc(ackRef(visitorDb,manualOne.id,'a')));
+ await assertFails(getDoc(ackRef(unverified.db,manualOne.id,'a')));
+ await assertFails(getDocs(collection(a.db,'memberManualAcknowledgements',seasonId,'versions',manualOne.id,'members')));
+ await assertFails(updateDoc(ackRef(a.db,manualOne.id,'a'),{acknowledgedAt:serverTimestamp()}));
+ await assertFails(deleteDoc(ackRef(coach.db,manualOne.id,'a')));
+ const bUser={type:'student',studentId:'b',uid:b.account.uid};
+ const forged={seasonId,manualId:manualOne.id,studentId:'b',actorUid:a.account.uid,acknowledgedAt:serverTimestamp()};
+ await assertFails(setDoc(ackRef(b.db,manualOne.id,'b'),forged));
+ const manualTwo=await assertSucceeds(publishMemberManual({...manualInput,expectedRevision:1,sections:{...manualInput.sections,commitment:manualInput.sections.commitment+' Dividam o trabalho.'},mutationId:'manual-v2'}));
+ await assertFails(acknowledgeMemberManual({db:b.db,user:bUser,seasonId,eventId:manualOne.id,confirmed:true}));
+ await assertSucceeds(acknowledgeMemberManual({db:b.db,user:bUser,seasonId,eventId:manualTwo.id,confirmed:true}));
+ assert.equal((await assertSucceeds(readManualAcknowledgements({...ownAck,eventId:manualTwo.id}))).length,0);
+ assert.equal((await assertSucceeds(readManualAcknowledgements({...ownAck}))).length,1);
+ await assertFails(setDoc(ackRef(coach.db,manualTwo.id,'a'),{seasonId,manualId:manualTwo.id,studentId:'a',actorUid:a.account.uid,acknowledgedAt:serverTimestamp()}));
+ console.log('PASS member manual: coach publication, current-version acknowledgment, individual scope, immutable server timestamp and new edition reset');
+
 
 
  // Revocation is enforced by the backend even when an old auth token still exists.
