@@ -376,12 +376,12 @@ try{
  await assertFails(getDocs(collection(a.db,'memberManualAcknowledgements',seasonId,'versions',manualOne.id,'members')));
  await assertFails(updateDoc(ackRef(a.db,manualOne.id,'a'),{acknowledgedAt:serverTimestamp()}));
  await assertFails(deleteDoc(ackRef(coach.db,manualOne.id,'a')));
- const bUser={type:'student',studentId:'b',uid:b.account.uid};
+ const bManualUser={type:'student',studentId:'b',uid:b.account.uid};
  const forged={seasonId,manualId:manualOne.id,studentId:'b',actorUid:a.account.uid,acknowledgedAt:serverTimestamp()};
  await assertFails(setDoc(ackRef(b.db,manualOne.id,'b'),forged));
  const manualTwo=await assertSucceeds(publishMemberManual({...manualInput,expectedRevision:1,sections:{...manualInput.sections,commitment:manualInput.sections.commitment+' Dividam o trabalho.'},mutationId:'manual-v2'}));
- await assertFails(acknowledgeMemberManual({db:b.db,user:bUser,seasonId,eventId:manualOne.id,confirmed:true}));
- await assertSucceeds(acknowledgeMemberManual({db:b.db,user:bUser,seasonId,eventId:manualTwo.id,confirmed:true}));
+ await assertFails(acknowledgeMemberManual({db:b.db,user:bManualUser,seasonId,eventId:manualOne.id,confirmed:true}));
+ await assertSucceeds(acknowledgeMemberManual({db:b.db,user:bManualUser,seasonId,eventId:manualTwo.id,confirmed:true}));
  assert.equal((await assertSucceeds(readManualAcknowledgements({...ownAck,eventId:manualTwo.id}))).length,0);
  assert.equal((await assertSucceeds(readManualAcknowledgements({...ownAck}))).length,1);
  await assertFails(setDoc(ackRef(coach.db,manualTwo.id,'a'),{seasonId,manualId:manualTwo.id,studentId:'a',actorUid:a.account.uid,acknowledgedAt:serverTimestamp()}));
